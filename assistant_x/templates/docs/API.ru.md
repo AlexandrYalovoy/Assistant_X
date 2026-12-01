@@ -13,6 +13,8 @@
 
 ## Как устроено
 
+Для подключения API в качестве источника умения см. [контракт и минимальный пример](SKILL_CLIENT.ru.md).
+
 ```
 your program ──HTTP──┐
 Claude Desktop ─stdio─ bridge ──┐

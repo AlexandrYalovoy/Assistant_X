@@ -739,6 +739,9 @@ def test_the_thin_skill_and_its_outdated_copy():
     mcp_server.guided(guided)
     again = mcp_server.first_rules(guided)  # the form comes with the first search even after the guide
     assert again.startswith("The rules of the answers") and mcp_server.SKILL_OUTDATED not in again
+    client = Ctx("document-reviewer")
+    assert "calling skill" in mcp_server.library_guide(detail="evidence", ctx=client)
+    assert mcp_server.first_rules(client) == ""
     assert "Independent assessment" in skill.rules("general") and "Independent assessment" in mcp_server.OLD_SKILL
 
 

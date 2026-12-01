@@ -314,12 +314,17 @@ def library_guide(
     """Call this first when the user asks to work with the library (connect to the library or the knowledge base, the
     key "AX:"): the rules of the answers (search, read, cite the code and the page, check quotes) and the shelves of
     this library. detail="reader" gives only the reading rules, without intake and package administration.
+    detail="evidence" gives a calling skill the page evidence workflow in its own role.
     skill: the id the skill of the app passes (an outdated one is said once)."""
     from assistant_x.setup import skill as sk
 
     guided(ctx)
     notes = setup_notes()  # first: the compact cut keeps the top
     stale = skill_note(skill, client_name(ctx), ctx)
+    if detail == "evidence" and not (reference or COMPACT):
+        if (key := session_key(ctx)) is not None:
+            _searched.add(key)  # The next search must not inject the full AX session's answer format.
+        return "\n\n".join(part for part in (notes, stale, texts.EVIDENCE_GUIDE) if part)
     reference = COMPACT if reference is None else reference
     intake = detail == "intake" or ACTIVE_TOOLSET == "one_intake"
     reader = intake or detail == "reader" or ACTIVE_TOOLSET in ("reader", "one_reader")

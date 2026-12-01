@@ -2,7 +2,7 @@ English | [Русский](API.ru.md)
 
 # The library from your own program (API)
 
-Version 0.7.2. Every app of Assistant X (Claude, Codex, LM Studio and the others) reaches the library through
+Version 0.8.0. Every app of Assistant X (Claude, Codex, LM Studio and the others) reaches the library through
 one local service, by the Model Context Protocol (MCP). Your own program can do the same, with no AI at all: it sends
 JSON-RPC messages over HTTP to `127.0.0.1` and gets the same answers the apps get. This page says how the service is
 built, how to reach it, every command with its parameters, and three examples run against a real library.
@@ -11,6 +11,8 @@ Prefer the API to reading the files of the workspace: the API checks the argumen
 form and reports model readiness. Package changes and document removal require a confirmed plan. Inbox intake normally requires one too. The local `auto_apply` setting permits automatic application of clean batches.
 
 ## How it is built
+
+To use this API as a source for a skill, see [the client contract and minimal example](SKILL_CLIENT.md).
 
 ```
 your program ──HTTP──┐
@@ -68,7 +70,7 @@ Through `library` a command goes as `{"action": "search_library", "args": {"quer
 
 ## The commands
 
-Generated from the server schemas (0.7.2). Bold parameters are required. Commands accepting a confirmation
+Generated from the server schemas (0.8.0). Bold parameters are required. Commands accepting a confirmation
 token describe their plan and confirmation steps in the command help. Check the local intake policy before applying a batch.
 
 | Command | Parameters | What it does | Changes the library |

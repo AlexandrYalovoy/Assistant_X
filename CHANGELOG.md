@@ -4,6 +4,11 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
+## 0.8.0 — unreleased
+
+- Skills can request read-only page evidence from their first question, keep their own role and cite the source without starting a full AX session. The MCP bridge preserves the evidence guide.
+- The local context command emits UTF-8 JSON and reports matches without readable source pages. Added a minimal client skill example.
+
 ## 0.7.2 — 2026-11-26
 
 - Base installation and update now place only files in the package inventory, preserving code remapping and excluding transient files created in the staging folder.

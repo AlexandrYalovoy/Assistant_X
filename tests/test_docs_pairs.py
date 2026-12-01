@@ -26,6 +26,7 @@ DOCS = [
     "docs/CLIENTS.md",
     "docs/LMSTUDIO.md",
     "docs/API.md",
+    "docs/SKILL_CLIENT.md",
     "docs/COST.md",
     "docs/AUDIT-0.7.2.md",
 ]

@@ -1,0 +1,29 @@
+English | [Русский](SKILL_CLIENT.ru.md)
+
+# Using Assistant X from another skill
+
+Add a source-selection rule to the calling skill. Its description should identify the user's task so the host can select it. For example, a document reviewer's SKILL.md can contain:
+
+```markdown
+---
+name: document-reviewer
+description: Check design requirements against the cited project standard.
+---
+When the answer needs a clause or limit, consult Assistant X for page evidence
+from the first question. Follow its client lookup instructions. Respect AX stop
+and user opt-outs. Cite the document code, clause and PDF page you read.
+```
+
+No role registration is needed. In a host with the connected MCP server, discover `assistant-x library` and call `library(action="library_guide", args={"detail":"evidence"})` once. Use `answer_context` with the question and inspect the page text. Older servers can return the general guide for this argument. Keep the reviewer's role and restrict the lookup to reading. Prefer the existing `one_reader` connection.
+
+If MCP is unavailable, a local host with permission to read the installed library can run `assistant-x context "question" --mode balanced`. On Windows PowerShell:
+
+```powershell
+$python = Get-Content -LiteralPath "$env:USERPROFILE/.assistant_x/python.txt" -Encoding utf8 -TotalCount 1
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+& $python -X utf8 -m assistant_x context "question" --mode balanced
+```
+
+Decode the redirected JSON as UTF-8. Reuse its page bodies within the question. Each CLI process can reload models. Repeat only for a specific evidence gap. Check the passage and any truncation even with status `ok`. An empty library, no matches, or hits without a supporting page leave the claim unconfirmed. Without MCP or local execution, report the library as unavailable. A web source needs its own attribution.
+
+Clients with a managed skills folder receive the generated skill on connect. An application update reconnects configured clients. On reconnect, an unchanged generated skill is refreshed and a hand-edited copy gets a sibling `SKILL.md.new`. For an uploaded skill, replace the upload. Open a fresh client session to test discovery. The tool list, the model's choice to use it, and the page actually read are separate observations.

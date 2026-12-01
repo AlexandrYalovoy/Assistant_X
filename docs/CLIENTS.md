@@ -129,7 +129,7 @@ Assistant X web reading, intake and confirmation are unverified. See [OpenAI con
 | Local Codex bridge, `one_intake` | MCP protocol tested | Supported for local files | Plan and token, subject to local `auto_apply` |
 | ChatGPT web | Pilot required | Pilot required | Pilot required |
 
-## The tools (0.7.2)
+## The tools (0.8.0)
 
 | Tool | What it does | Set | Changes the library |
 | --- | --- | --- | --- |

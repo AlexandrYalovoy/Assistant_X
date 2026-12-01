@@ -12,6 +12,8 @@ form and reports model readiness. Package changes and document removal require a
 
 ## How it is built
 
+To use this API as a source for a skill, see [the client contract and minimal example](SKILL_CLIENT.md).
+
 ```
 your program ──HTTP──┐
 Claude Desktop ─stdio─ bridge ──┐

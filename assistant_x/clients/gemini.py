@@ -61,12 +61,14 @@ def text_of(p):
 def guide():
     from assistant_x.setup import skill
 
+    from assistant_x.server.texts import EVIDENCE_ROUTE
+
     head = (
         f"# The document library of the user (the MCP server {K.SERVER})\n\n"
         'Use it when a message starts with "AX:" or asks for the library, the documents or the standards; call its '
         "tool library_guide once when the work with the library starts.\n\n"
     )
-    return head + skill.guide()
+    return head + EVIDENCE_ROUTE + "\n\nFor full AX sessions:\n" + skill.guide()
 
 
 def connect(e, dry):

@@ -391,8 +391,12 @@ class Bridge:
                         },
                     }
                 )
-            if name == "library_guide" and self.toolset in ("reader", "one_reader", "one_intake"):
-                args = dict(args, detail="intake" if self.toolset == "one_intake" else "reader")
+            if (
+                name == "library_guide"
+                and self.toolset in ("reader", "one_reader", "one_intake")
+                and (args or {}).get("detail") != "evidence"
+            ):
+                args = dict(args or {}, detail="intake" if self.toolset == "one_intake" else "reader")
                 args = toolsets.wrap(params.get("arguments"), name, args) if tool == toolsets.ONE else args
                 msg = dict(msg, params=dict(params, arguments=args))
                 params = msg["params"]

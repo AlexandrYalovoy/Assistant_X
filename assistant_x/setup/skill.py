@@ -20,6 +20,7 @@ import argparse, hashlib, re, sys
 from pathlib import Path
 
 from assistant_x.core import config, workspace
+from assistant_x.server.texts import EVIDENCE_ROUTE
 
 TEMPLATES = Path(__file__).resolve().parent.parent / "templates" / "skill"
 TEMPLATE = TEMPLATES / "SKILL.md"
@@ -66,6 +67,7 @@ def fill(text, profile=None, app="claude"):
         "shelves": shelves,
         "card_languages": ", ".join(config.card_languages(raw)),
         "skill_id": skill_id(),
+        "evidence_route": EVIDENCE_ROUTE,
     }.items():
         text = text.replace("{{" + k + "}}", v)
     left = re.findall(r"\{\{(\w+)\}\}", text)

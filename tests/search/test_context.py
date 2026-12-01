@@ -35,6 +35,16 @@ def test_cost_modes_have_deliberate_limits():
     assert context.MODES["fast"][2] < context.MODES["balanced"][2] < context.MODES["deep"][2]
 
 
+def test_missing_page_text_keeps_hits_without_fabricating_a_page(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.setattr(lib, "page_text", lambda *_: "")
+    out = context.build("pipeline")
+    assert out["matches"] and out["pages"] == []
+    assert any(hit["text"] for hit in out["matches"])
+    assert any("no supporting page text" in note for note in out["notes"])
+
+
 def test_deep_reads_pages_beside_the_best_fragments(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())

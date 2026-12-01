@@ -39,10 +39,12 @@ for anyone who works from documents: engineers, researchers, students, doctors, 
 - **Easy to install.** Ask your agent to install it, double-click [`Setup.bat`](Setup.bat), or use an offline medium;
   no administrator rights needed.
 
-Version 0.7.2 (prototype) · Windows and Linux · GNU AGPL-3.0-or-later, the data folders also CC-BY-4.0 (see
+Version 0.8.0 (prototype) · Windows and Linux · GNU AGPL-3.0-or-later, the data folders also CC-BY-4.0 (see
 [License](#license)) · Author: Alexandr Yalovoy.
 
 ## Features in detail
+
+Skill authors can use Assistant X as a read-only source from the first question. [Client instructions and a minimal skill](docs/SKILL_CLIENT.md)
 
 ### Fast, ordinary and deep answers
 

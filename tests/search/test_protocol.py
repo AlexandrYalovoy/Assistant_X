@@ -343,6 +343,18 @@ def test_one_reader_bridge_adds_the_short_guide_and_refuses_a_change():
         }
     )
     assert sent[0]["params"]["arguments"]["args"]["detail"] == "reader"
+    for connection in ("one_reader", "one_intake"):
+        b.toolset = connection
+        b.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 3,
+                "method": "tools/call",
+                "params": {"name": "library", "arguments": {"action": "library_guide", "args": {"detail": "evidence"}}},
+            }
+        )
+        assert sent.pop()["params"]["arguments"]["args"] == {"detail": "evidence"}
+    b.toolset = "one_reader"
     b.handle(
         {
             "jsonrpc": "2.0",
