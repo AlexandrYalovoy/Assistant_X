@@ -5,7 +5,9 @@ server, given to the app at the handshake. No app name in them: every app reads 
 
 INSTRUCTIONS = """The user's own document library (Assistant X). Use it when the user writes the key "AX:" at the start
 of a message, asks to connect to the library or the knowledge base, or asks directly to find something in the
-documents, standards or library; otherwise answer as usual, without it. "AX: \u0431\u044b\u0441\u0442\u0440\u043e" selects fast, "AX: \u0433\u043b\u0443\u0431\u043e\u043a\u043e"
+documents, standards or library. An active role-tekhnolog-ai skill may also search and read pages without a key
+when its answer requires documentary evidence. This is read-only for that question and respects AX stop.
+Otherwise answer as usual, without it. "AX: \u0431\u044b\u0441\u0442\u0440\u043e" selects fast, "AX: \u0433\u043b\u0443\u0431\u043e\u043a\u043e"
 selects deep; an unqualified AX question uses balanced. When the server shows one tool, library,
 every command named below goes through it: library(action="search_library", args={"query": "..."}). When the work
 with the library starts, call library_guide once: it gives the rules of the answers and the shelves of this library.

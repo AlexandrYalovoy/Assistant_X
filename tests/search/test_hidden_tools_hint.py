@@ -11,3 +11,8 @@ from assistant_x.setup import skill
 def test_the_instructions_and_the_skill_say_how_to_find_hidden_tools():
     for text in (texts.INSTRUCTIONS, skill.render("general", "agent"), skill.render("general", "claude")):
         assert "search of tools" in text and "assistant-x library library_guide" in text and "no resources" in text
+
+
+def test_engineering_evidence_route_is_discoverable_and_read_only():
+    for text in (texts.INSTRUCTIONS, skill.render("general", "agent")):
+        assert "role-tekhnolog-ai" in text and "read-only" in text and "AX stop" in text
