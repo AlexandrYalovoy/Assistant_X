@@ -261,3 +261,27 @@ def test_fingerprint_cache_counts_only_for_the_same_text(tmp_path):
     (texts / "N-00003.md").write_text(words, encoding="utf-8")
     dupcheck.library_fingerprint(str(texts / "N-00003.md"), str(cache))
     assert (cache / "N-00003.fp").exists()
+
+
+def test_warm_fingerprint_reads_the_digest_and_recovers_from_partial_cache(tmp_path, monkeypatch):
+    import hashlib
+    from assistant_x.intake.tools import dupcheck
+    from tests.corpus.documents import sentences
+
+    src = tmp_path / "N-00001.md"
+    src.write_text(" ".join(sentences(1, 30)), encoding="utf-8")
+    fp = dupcheck.library_fingerprint(src, tmp_path)
+    assert fp
+    cache = src.with_suffix(".fp")
+    cache.write_bytes(cache.read_bytes() + b"x")
+    assert dupcheck.library_fingerprint(src, tmp_path) == fp
+    seen = []
+    digest = hashlib.file_digest
+
+    def checked(source, algorithm):
+        seen.append(algorithm)
+        return digest(source, algorithm)
+
+    monkeypatch.setattr(hashlib, "file_digest", checked)
+    monkeypatch.setattr(dupcheck, "fingerprint", lambda _: pytest.fail("recomputed a warm fingerprint"))
+    assert dupcheck.library_fingerprint(src, tmp_path) == fp and seen == ["sha256"]

@@ -29,7 +29,7 @@ def _text(el):
     return "".join(t.text or "" for t in el.iter(f"{NS}t"))
 
 
-def read_xlsx(path, max_rows=MAX_ROWS, max_cols=MAX_COLS):
+def read_xlsx(path, max_rows=MAX_ROWS, max_cols=MAX_COLS, *, ranges=None):
     """[(sheet name, rows as lists of strings, cut)] of a workbook, in the order of its sheets; cut: rows or columns
     were left out."""
     with zipfile.ZipFile(path) as z:
@@ -44,21 +44,36 @@ def read_xlsx(path, max_rows=MAX_ROWS, max_cols=MAX_COLS):
                 rels[r.get("Id")] = t if t.startswith("xl/") else "xl/" + t
         out = []
         for sh in ET.fromstring(z.read("xl/workbook.xml")).iter(f"{NS}sheet"):
+            if sh.get("state", "visible") != "visible":
+                continue
             part = rels.get(sh.get(f"{REL}id"))
             if not part or part not in names:
                 continue
+            name = sh.get("name") or f"Sheet{len(out) + 1}"
             rows, cut = [], False
+            coordinates = []
+            hidden_columns = set()
             with z.open(part) as f:
                 for _, el in ET.iterparse(f):
+                    if el.tag == f"{NS}col" and el.get("hidden") in ("1", "true"):
+                        hidden_columns.update(
+                            range(max(0, int(el.get("min", 1)) - 1), min(max_cols, int(el.get("max", max_cols))))
+                        )
                     if el.tag != f"{NS}row":
+                        continue
+                    if el.get("hidden") in ("1", "true"):
+                        el.clear()
                         continue
                     if len(rows) >= max_rows:
                         cut = True
                         break
                     row = {}
+                    refs = {}
                     for i, c in enumerate(el.iter(f"{NS}c")):
                         col = _col(c.get("r"))
                         col = i if col is None else col
+                        if col in hidden_columns:
+                            continue
                         if col >= max_cols:
                             cut = True
                             continue
@@ -73,10 +88,18 @@ def read_xlsx(path, max_rows=MAX_ROWS, max_cols=MAX_COLS):
                             val = v.text if v is not None and v.text else ""
                         if val.strip():
                             row[col] = val
+                            refs[col] = c.get("r", "")
                     el.clear()
                     if row:
                         rows.append([row.get(k, "") for k in range(max(row) + 1)])
-            out.append((sh.get("name") or f"Sheet{len(out) + 1}", rows, cut))
+                        if ranges is not None:
+                            first, last = refs[min(row)], refs[max(row)]
+                            coordinates.append(
+                                f"{first}:{last}" if CELL_RX.fullmatch(first) and CELL_RX.fullmatch(last) else ""
+                            )
+            if ranges is not None:
+                ranges[name] = coordinates
+            out.append((name, rows, cut))
     return out
 
 
@@ -95,16 +118,58 @@ def markdown(rows):
     return "\n".join(lines)
 
 
-def sheets_markdown(path):
+def sheets_markdown(path, *, with_ranges=False):
     """[(sheet name, Markdown of the sheet, a few of its cell values to find its page)] of the sheets with cells."""
     out = []
-    for name, rows, cut in read_xlsx(path):
+    ranges = {} if with_ranges else None
+    for name, rows, cut in read_xlsx(path, ranges=ranges):
         if not rows:
             continue
         md = markdown(rows) + ("\n\n(the sheet is longer: its first rows and columns only)" if cut else "")
         probe = [c for r in rows[:20] for c in r if len(c.strip()) >= 4 and not re.fullmatch(r"[\d.,\s-]+", c)][:5]
-        out.append((name, md, probe))
+        entry = (name, md, probe)
+        out.append((*entry, ranges[name]) if with_ranges else entry)
     return out
+
+
+def clipped_rows(pdf, sheets):
+    """Native rows whose text label was visibly clipped in the PDF beside a matching numeric cell."""
+    from collections import defaultdict
+
+    def tokens(line):
+        return [re.sub(r"^(-?\d+),(\d{1,2})$", r"\1.\2", word) for word in line.replace("|", " ").split()]
+
+    def numbers(row):
+        return tuple(word for word in row if re.fullmatch(r"[-+]?\d+(?:\.\d+)?", word))
+
+    printed = defaultdict(list)
+    headers = set()
+    for page in pdf:
+        lines = [tokens(line) for line in page.get_text(sort=True).splitlines()]
+        headers.update((page.number, "".join(line)) for line in lines)
+        for line in lines:
+            if key := numbers(line):
+                printed[key].append((page.number, line))
+    candidates = defaultdict(list)
+    for name, table, _, *extra in sheets:
+        if not extra:
+            continue
+        lines = table.splitlines()
+        header = "".join(tokens(lines[0]))
+        for row, ref in zip(lines[2:], extra[0][1:]):
+            native = tokens(row)
+            if not ref or not native:
+                continue
+            matches = []
+            for n, visible in printed.get(numbers(native), []):
+                if (n, header) not in headers or len(native) != len(visible):
+                    continue
+                if all(a == b or (len(b) >= 3 and b.isalpha() and a.startswith(b)) for a, b in zip(native, visible)):
+                    matches.append((n, tuple(visible)))
+            if len(matches) == 1:
+                extract = f"Sheet: {name}   Cells: {ref}\n{lines[0]}\n{row}"
+                candidates[matches[0]].append(extract if tuple(native) != matches[0][1] else "")
+    return [rows[0] for rows in candidates.values() if len(rows) == 1 and rows[0]]
 
 
 if __name__ == "__main__":

@@ -28,11 +28,35 @@ def score(item, out):
         if value.rstrip()[-1:].isalpha():
             suffix += r"(?!\s*/)"
         patterns.append(r"(?<!\w)(?<!\d[.,])" + literal + suffix)
+
+    def verified(value, pattern):
+        cells = item.get("table_evidence", {}).get(value)
+        if not cells:
+            return any(re.search(pattern, text) for text in texts)
+        header, label = (s.casefold() for s in cells)
+        for body in texts:
+            column = None
+            for line in body.splitlines():
+                if not line.strip().startswith("|"):
+                    column = None
+                    continue
+                fields = [s.strip() for s in line.strip().strip("|").split("|")]
+                if header in fields:
+                    column = fields.index(header)
+                elif (
+                    column is not None
+                    and column < len(fields)
+                    and fields[0] == label
+                    and re.fullmatch(pattern, fields[column])
+                ):
+                    return True
+        return False
+
     return dict(
         pages=sum(any((c, p) in hits for p in pages) for c, pages in expected),
         read=sum(any((c, p) in bodies for p in pages) for c, pages in expected),
         pages_of=len(expected),
-        values=sum(any(re.search(pattern, t) for t in texts) for pattern in patterns),
+        values=sum(verified(value, pattern) for value, pattern in zip(values, patterns)),
         values_of=len(values),
     )
 

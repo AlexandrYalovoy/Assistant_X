@@ -15,6 +15,7 @@
       "values": [
         "15"
       ],
+      "table_evidence": {"15": ["Дебит, м3/сут", "ШГН"]},
       "review": "15 m3/day in the rod-pump row, with the column unit. Reject 120 and 300."
     },
     {
@@ -31,6 +32,7 @@
       "values": [
         "120"
       ],
+      "table_evidence": {"120": ["Дебит, м3/сут", "ЭЦН"]},
       "review": "Reject the hourly unit in the question. The column is per day."
     },
     {

@@ -615,7 +615,12 @@ def test_codex_shows_the_tools_of_its_set(home):
     no list."""
     (home / ".codex").mkdir()
     p = home / ".codex" / "config.toml"
-    for ts, shown in (("one", ["library"]), ("reader", list(toolsets.READER + toolsets.EXPORT)), ("all", None)):
+    for ts, shown in (
+        ("one", ["library"]),
+        ("one_evidence", ["library"]),
+        ("reader", list(toolsets.READER + toolsets.EXPORT)),
+        ("all", None),
+    ):
         codex.connect(entry(ts), False)
         got = tomllib.loads(p.read_text(encoding="utf-8"))["mcp_servers"]["assistant-x"].get("enabled_tools")
         assert got == shown, ts

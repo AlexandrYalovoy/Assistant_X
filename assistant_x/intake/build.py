@@ -515,6 +515,10 @@ def build(cfg, work, date=None, personal=False):
         for e in events:
             f.write("\t".join(re.sub(r"[\t\r\n]+", " ", str(x)) for x in e) + "\n")
     ocr_score.write_tsv(out / "ocr.tsv", ocr_rows)
+    for mv in moves:
+        if mv.get("tid"):
+            row = by[mv["tid"]]
+            mv["source_sha256"] = row.get("sha256") or hash_file(cfg.inbox.joinpath(*row["rel"].split("/")))
     (out / "moves.json").write_text(json.dumps(moves, ensure_ascii=False, indent=0), encoding="utf-8")
     (out / "pdfcopies.json").write_text(json.dumps(pdfs, ensure_ascii=False, indent=0), encoding="utf-8")
     (out / "versions.json").write_text(json.dumps(versions, ensure_ascii=False, indent=0), encoding="utf-8")

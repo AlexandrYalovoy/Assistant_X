@@ -42,7 +42,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
 
     missing = m.empty_library()
     if missing:
-        return {"status": "empty", "query": query, "matches": [], "pages": [], "notes": [missing]}
+        return {
+            "status": "empty",
+            "evidence_status": "no_pages",
+            "query": query,
+            "matches": [],
+            "pages": [],
+            "notes": [missing],
+        }
     stats = {}
     res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes)
     lang = m.answer_lang()
@@ -75,7 +82,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 if page < 1 or (r["code"], page) in seen:
                     continue
                 text = m.lib().page_text(r["code"], page)
-                if text is None:
+                if not text or not text.strip():
                     continue
                 label, score, flags = m.lib().page_info(r["code"], page, page).get(page, (None, None, None))
                 expanded.append(
@@ -90,15 +97,18 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 )
                 seen.add((r["code"], page))
         primary_keys = {(r["code"], r["page"]) for r in primary}
-        chosen = (primary + expanded + [r for r in candidates if (r["code"], r["page"]) not in primary_keys])[:pages]
+        chosen = primary + expanded + [r for r in candidates if (r["code"], r["page"]) not in primary_keys]
     else:
-        chosen = candidates[: max(1, pages)]
+        chosen = candidates
     page_rows = []
     remaining = max_chars
     for i, r in enumerate(chosen):
-        per_page = remaining // (len(chosen) - i)
+        slots = max(1, pages) - len(page_rows)
+        if slots == 0:
+            break
+        per_page = remaining // min(slots, len(chosen) - i)
         code, page = r["code"], r["page"]
-        body = m.lib().page_text(code, page) or ""
+        body = (r["text"] if r.get("expanded") else m.lib().page_text(code, page)) or ""
         if not body.strip():
             continue
         prefix = page_marker(page) + "\n\n"
@@ -140,6 +150,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.append("Matches found, but no supporting page text was returned. Read a source page before citing.")
     return {
         "status": "ok" if res else "not_found",
+        "evidence_status": "pages_available" if page_rows else "no_pages",
         "query": query,
         "matches": matches,
         "pages": page_rows,

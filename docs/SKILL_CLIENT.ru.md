@@ -14,7 +14,7 @@ from the first question. Follow its client lookup instructions. Respect AX stop
 and user opt-outs. Cite the document code, clause and PDF page you read.
 ```
 
-Регистрировать имя роли в Assistant X не требуется. Найдите инструмент MCP `assistant-x library`. Один раз вызовите `library(action="library_guide", args={"detail":"evidence"})`, затем `answer_context` с вопросом. Прочитайте текст в `pages`. Старый сервер может вернуть общее руководство. Сохраните роль рецензента и ограничьтесь чтением. Для подключения подходит существующий режим `one_reader`.
+Регистрировать имя роли в Assistant X не требуется. Найдите инструмент MCP `assistant-x library`. Один раз вызовите `library(action="library_guide", args={"detail":"evidence"})`, затем `answer_context` с вопросом. Проверьте `evidence_status` и прочитайте текст в `pages`. Значение `no_pages` означает, что подтверждающая страница не получена. Старый сервер может вернуть общее руководство. Сохраните роль рецензента и ограничьтесь чтением. Для выделенного подключения выполните `assistant-x connect APP --tools one_evidence`. Сервер и мост ограничат набор команд чтением и проверкой цитат. У обычного подключения `one_reader` также доступен экспорт.
 
 Если MCP недоступен, а приложение имеет разрешение на локальный доступ к установленной библиотеке, выполните `assistant-x context "вопрос" --mode balanced`. Пример для Windows PowerShell:
 

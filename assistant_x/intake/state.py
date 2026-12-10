@@ -45,6 +45,32 @@ class State:
         self.con.commit()
         return tid
 
+    def replace_source(self, rel, size):
+        """Use a fresh task id so old metadata, PDF copies and OCR caches cannot name the replacement."""
+        with self.con:
+            seq = self.con.execute("SELECT max(CAST(substr(tid, 2) AS INTEGER)) + 1 FROM files").fetchone()[0]
+            rows = self.all()
+            affected = {r["tid"] for r in rows if r["rel"] == rel}
+            # Similarity decisions can depend on decisions earlier in this same batch.
+            # Retire the entire dependency chain in the same transaction as the changed original.
+            while True:
+                before = len(affected)
+                for r in rows:
+                    refs = {r.get("dup_of"), r.get("suspect"), r.get("rival")}
+                    for field in ("similar", "pair"):
+                        refs.update(code for _, code in (r.get(field) or []))
+                    if r["status"] != "applied" and refs & affected:
+                        affected.add(r["tid"])
+                if len(affected) == before:
+                    break
+            for r in rows:
+                if r["tid"] in affected:
+                    self.con.execute(
+                        "UPDATE files SET tid=?, size=?, status='queued', why=NULL, data='{}', updated=? WHERE tid=?",
+                        (f"T{seq:04d}", size if r["rel"] == rel else r["size"], time.time(), r["tid"]),
+                    )
+                    seq += 1
+
     def get(self, tid):
         return self._row(self.con.execute("SELECT * FROM files WHERE tid=?", (tid,)).fetchone())
 

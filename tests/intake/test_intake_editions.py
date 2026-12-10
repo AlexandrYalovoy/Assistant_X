@@ -227,3 +227,30 @@ def test_text_layer_of_a_scan_kept_beside_its_ocr(tmp_path, monkeypatch):
     text = (out / "T0001.md").read_text(encoding="utf-8")
     assert "Давление насыщения" in text and "КОПИЯ ВЕРНА" in text
     assert json.loads((out / "T0001.pages.json").read_text(encoding="utf-8"))["pages"]["1"]["source"] == "ocr"
+
+
+def test_indexed_similarity_agrees_with_exhaustive_scores(batch):
+    from assistant_x.intake.batch import PARTIAL
+
+    b, tid = batch
+    b.lib = {str(i): set(range(i * 10, i * 10 + 100)) for i in range(350)}
+    for i in (0, 50, 300, 900):
+        cand = set(range(i, i + 100))
+        b.mine.update({tid: cand, "T0002": cand})
+        expected = sorted(((len(fp & cand) / len(cand), k) for k, fp in (b.lib | b.mine).items() if k != tid), reverse=True)
+        assert b.similar(cand, tid) == [(round(s, 2), k) for s, k in expected[:3] if s >= PARTIAL]
+    assert not b.similar(set(range(90000, 90100)), tid)
+
+
+def test_short_batches_avoid_building_a_library_index(batch, monkeypatch):
+    from assistant_x.intake.process import Inline
+
+    b, tid = batch
+    monkeypatch.setattr(intake_work, "lib_fp", lambda _: ("N-00005", list(range(100))))
+    b.ex = Inline()
+    b.library_fingerprints(1)
+    b.lib.update({str(i): set(range(i, i + 45)) for i in range(300)})
+    direct = b.similar(set(range(100)), tid)
+    assert b.phrase_index is False
+    b.library_fingerprints(120)
+    assert b.similar(set(range(100)), tid) == direct and isinstance(b.phrase_index, tuple)

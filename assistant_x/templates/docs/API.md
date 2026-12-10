@@ -233,3 +233,5 @@ the card.
 
 The files are written by the intake and the base commands: never change them by hand. Read the SQLite base only
 read-only (`file:…?mode=ro`); its tables may change between versions, the API does not.
+
+`answer_context` returns `evidence_status` (`pages_available` or `no_pages`). `verify_answer` reports citation and quote checks in `citation_checks_ok`. If a number, unit or interpretation extends beyond a verbatim extract, review the value, unit and conditions against the page (`claim_status=needs_review`, `ok=false`). The reader assesses the meaning of the claim. Use `--tools one_evidence` for a reading-only connection.

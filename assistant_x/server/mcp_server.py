@@ -321,7 +321,7 @@ def library_guide(
     guided(ctx)
     notes = setup_notes()  # first: the compact cut keeps the top
     stale = skill_note(skill, client_name(ctx), ctx)
-    if detail == "evidence" and not (reference or COMPACT):
+    if ACTIVE_TOOLSET == "one_evidence" or (detail == "evidence" and not (reference or COMPACT)):
         if (key := session_key(ctx)) is not None:
             _searched.add(key)  # The next search must not inject the full AX session's answer format.
         return "\n\n".join(part for part in (notes, stale, texts.EVIDENCE_GUIDE) if part)
@@ -555,20 +555,30 @@ def verify_answer(answer: str) -> dict:
     """Check citations and verbatim quotes in a finished answer. Every [code, …, PDF N] is checked against an existing
     document and page. A multi-word «quote» or “quote” on the same line as one citation is checked against that page;
     a single quoted word is ordinary emphasis (check a critical word or number separately with verify_quote). The tool
-    does not prove that an unquoted paraphrase is complete or correct. Fix every failed item before giving the answer."""
+    reports unquoted numbers as needs_review. Check their values, units and conditions on the source page."""
     import re
 
     missing = empty_library()
     if missing:
-        return {"status": "empty", "ok": False, "references": [], "quotes": [], "warnings": [missing]}
+        return {
+            "status": "empty",
+            "ok": False,
+            "citation_checks_ok": False,
+            "claim_status": "not_assessed",
+            "references": [],
+            "quotes": [],
+            "warnings": [missing],
+        }
     rx_code = re.compile(r"^([A-Z]-\d{5}(?:-\d{2})?)\b")
     rx_page = re.compile(r"\bPDF\s+(\d{1,7})(?:\s*[-–—]\s*(\d{1,7}))?\s*\)?\s*$")
     rx_quote = re.compile(r"«([^»\n]+)»|“([^”\n]+)”")
     refs, quotes, warnings = [], [], []
     unverified_quote = False
+    numeric_review = False
     seen = set()
     for line in answer.splitlines():
         line_refs = []
+        citation_spans = []
         for match in re.finditer(r"\[([^\[\]\n]+)(\]|(?=\[|$))", line):
             bracket = match[1]
             code = rx_code.match(bracket.strip())
@@ -587,6 +597,7 @@ def verify_answer(answer: str) -> dict:
                 refs.append({"citation": bracket, "ok": False, "status": "invalid_reference"})
                 warnings.append("Use a document code and a PDF page or a range of up to 1000 pages.")
                 continue
+            citation_spans.append(match.span())
             for number in range(start, end + 1):
                 key = (code[1], number)
                 if key not in line_refs:
@@ -603,7 +614,20 @@ def verify_answer(answer: str) -> dict:
                         "status": "ok" if exists else "no_such_document_or_page",
                     }
                 )
-        found_quotes = [a or b for a, b in rx_quote.findall(line) if len((a or b).split()) > 1]
+        # A number outside a cited extract can be a calculation, paraphrase or a different unit.
+        # Matching the page alone cannot establish its meaning.
+        prose = line
+        for start, end in reversed(citation_spans):
+            prose = prose[:start] + prose[end:]
+        found_quotes = []
+        for match in reversed(list(rx_quote.finditer(prose))):
+            phrase = match[1] or match[2]
+            if len(phrase.split()) > 1:
+                found_quotes.insert(0, phrase)
+                prose = prose[: match.start()] + prose[match.end() :]
+        numeric_extract = any(re.search(r"\d", phrase) for phrase in found_quotes)
+        if re.search(r"\d", prose) or (numeric_extract and re.search(r"[\w%°‰≤≥<>±]", prose)):
+            numeric_review = True
         if found_quotes and len(line_refs) != 1:
             unverified_quote = True
             warnings.append("A quote needs exactly one citation on its line to be checked automatically.")
@@ -629,7 +653,13 @@ def verify_answer(answer: str) -> dict:
     if not refs:
         warnings.append("No [code, …, PDF N] references were found in the answer.")
     ok = bool(refs) and not unverified_quote and all(r["ok"] for r in refs) and all(r["ok"] for r in quotes)
+    citation_ok = ok
+    if numeric_review:
+        warnings.append("Review the value, unit and conditions of any numerical claim extending beyond a verbatim extract.")
+    ok = ok and not numeric_review
     return {
+        "claim_status": "needs_review" if numeric_review else "not_assessed",
+        "citation_checks_ok": citation_ok,
         "status": "ok" if ok else "failed",
         "ok": ok,
         "references": refs,

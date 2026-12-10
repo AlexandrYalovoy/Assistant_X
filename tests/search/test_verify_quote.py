@@ -122,3 +122,13 @@ def test_the_tool_warns_about_the_page(rich, monkeypatch):
     out = mcp_server.verify_quote("N-00001", 3, "ЭЦН 120")
     assert out.startswith("Found word for word on PDF 3 (p. 9) of N-00001.")
     assert "\nPage: recognition score 55 of 100" in out and "complex table on this page" in out
+
+
+def test_quantities_keep_token_boundaries_sign_and_unit_case(pages, monkeypatch):
+    monkeypatch.setattr(
+        pages, "page_text", lambda code, number: "Limits are 15 mm, -8 kPa, 0.7 MPa and 6 MW." if number == 4 else None
+    )
+    for wrong in ("5 mm", "15 m", "8 kPa", "7 MPa", "6 mW", "Limits are … 5 mm"):
+        assert not pages.verify_quote("L-00009", 4, wrong)["exact"], wrong
+    for right in ("15 mm", "-8 kPa", "0.7 MPa", "6 MW", "Limits are … 15 mm"):
+        assert pages.verify_quote("L-00009", 4, right)["exact"], right

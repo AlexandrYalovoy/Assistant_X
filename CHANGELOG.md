@@ -4,6 +4,14 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
+## 0.8.1 — 2026-12-10
+
+- Quantitative quotes preserve signs, decimal boundaries and unit case. Answer checks flag numerical interpretations for review. Search falls back to another ranked page and reports when it found no readable evidence.
+- The `one_evidence` MCP connection allows reading and citation checks. Both the bridge and the server block export and library changes. `AX stop` takes priority over session activation.
+- Workbook rows carry their printed page and source cell range. When a visible label is clipped, a uniquely matched row gets a citable extract appended to the PDF copy. Hidden sheets, rows and columns are excluded from native extracts.
+- Mixed PDFs can retry weak prose pages with OCR while preserving the other pages. An incomplete hidden-text check stops the file. Replaced originals invalidate dependent intake decisions and transfer plans check the source SHA-256.
+- Large batches use an indexed fingerprint comparison. The cost fixture checks the value, row and unit column and compares both reading routes against the 0.8.0 tag.
+
 ## 0.8.0 — 2026-12-01
 
 - Skills can request read-only page evidence from their first question, keep their own role and cite the source without starting a full AX session. The MCP bridge preserves the evidence guide.

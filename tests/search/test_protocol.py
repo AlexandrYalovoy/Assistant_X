@@ -364,3 +364,21 @@ def test_one_reader_bridge_adds_the_short_guide_and_refuses_a_change():
         }
     )
     assert len(sent) == 1 and b"one_reader" in b.out.getvalue()
+
+
+def test_evidence_connection_enforces_read_only_guide_server_and_bridge(server, monkeypatch):
+    from assistant_x.server.bridge import Bridge
+
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one_evidence")
+    b = Bridge(toolset="one_evidence", out=io.BytesIO())
+    sent = []
+    b.forward = sent.append
+    for action in ("library_guide", "export_references", "intake_run", "base_install"):
+        args = {"detail": "intake"} if action == "library_guide" else {}
+        params = {"name": "library", "arguments": {"action": action, "args": args}}
+        reply = called("library", params["arguments"]).content[0].text
+        b.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": params})
+        if action == "library_guide":
+            assert "answer_context" in reply and sent.pop()["params"]["arguments"]["args"] == {"detail": "evidence"}
+        else:
+            assert "No command" in reply and not sent and action.encode() in b.out.getvalue()

@@ -44,3 +44,17 @@ def test_reader_guide_is_short_and_has_no_administration():
 def test_one_reader_schema_is_not_larger_than_one_and_much_smaller_than_reader():
     assert size("one_reader") == size("one")
     assert size("one_reader") < size("reader") * 0.2
+
+
+def test_marked_number_must_be_in_the_right_row_and_unit_column():
+    from tests.golden.context_cost import score
+
+    item = {"expect": [["N-00001", [2]]], "values": ["15"], "table_evidence": {"15": ["Rate, m3/day", "Rod pump"]}}
+
+    def grade(header, row):
+        text = f"| Equipment | {header} | Other |\n|---|---|---|\n{row}"
+        return score(item, {"matches": [], "pages": [{"code": "N-00001", "pdf_page": 2, "text": text}]})["values"]
+
+    assert grade("Rate, m3/day", "| Rod pump | 15 | 10 |") == 1
+    assert grade("Rate, m3/hr", "| Rod pump | 15 | 10 |") == 0
+    assert grade("Rate, m3/day", "| ESP | 15 | 10 |\n| Rod pump | 10 | 15 |") == 0

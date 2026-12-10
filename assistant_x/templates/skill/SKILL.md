@@ -7,6 +7,8 @@ description: "Assistant X: answers from the user's own library of documents citi
 
 ## Switching on by the key — check this first
 
+First check for `AX stop` and explicit opt-outs. Stop the lookup immediately, including when the stop command also matches the space-prefixed activation form.
+
 The key starts a full library session. The key is `AX:` at the very start of the user's message (case does not matter, a
 space may replace the colon: `AX:`, `ax:`, `AX `). Example: "{{example}}".
 

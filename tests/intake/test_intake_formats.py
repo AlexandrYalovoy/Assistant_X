@@ -204,13 +204,16 @@ def test_spreadsheet_sheets_as_markdown_tables(tmp_path):
     assert [n for n, _, _ in found] == ["Скважины"]
     assert found[0][1] == "| Скважина | Дебит, т/сут |\n|---|---|\n| Скв-101 | 12.5 |\n| Скв-102 | 8 |"
     assert "Скважина" in found[0][2]
+    assert sheets.sheets_markdown(book, with_ranges=True)[0][3] == ["A1:B1", "A2:B2", "A3:B3"]
 
 
 def test_sheets_go_into_the_page_that_shows_them(tmp_path):
     w = tmp_path / "work"
     (w / "md").mkdir(parents=True)
     (w / "sheets").mkdir()
-    (w / "md" / "T0001.md").write_text("=== page 1 ===\n\nОбложка\n\n=== page 2 ===\n\nСкважина Дебит\n", encoding="utf-8")
+    (w / "md" / "T0001.md").write_text(
+        "=== page 1 ===\n\nОбложка\n\n=== page 2 ===\n\nСкважина Дебит\nСкв-101 12\n", encoding="utf-8"
+    )
     (w / "md" / "T0001.pages.json").write_text(
         json.dumps(
             {
@@ -812,3 +815,72 @@ def test_a_doc_libreoffice_cannot_draw_is_read_from_its_docx(tmp_path, monkeypat
     assert "Ректификация" in "".join(p.get_text() for p in pymupdf.open(res["pdf"]))
     job.update(memory_retried=False, work=str(tmp_path / "w2"))
     assert intake_work.prep(job).get("retry") == "memory"  # the first time: the doubled cap first
+
+
+def test_sheet_values_stay_on_the_printed_page(tmp_path):
+    (tmp_path / "md").mkdir()
+    (tmp_path / "sheets").mkdir()
+    md = tmp_path / "md/T1.md"
+    md.write_text(
+        "=== page 1 ===\n\nAsset Limit\nUnit A 15 kPa\n\n=== page 2 ===\n\nAsset Limit\nUnit B 42 kPa", encoding="utf-8"
+    )
+    table = "| Asset | Limit |\n|---|---|\n| Unit A | 15 kPa |\n| Unit B | 42 kPa |\n| Unit C | 99 kPa |"
+    (tmp_path / "sheets/T1.json").write_text(
+        json.dumps([["Limits", table, ["Asset"], ["A1:B1", "A2:B2", "A9:B9", "A10:B10"]]]), encoding="utf-8"
+    )
+    intake_work.finish_text(tmp_path, "T1")
+    pages = dict(split_pages(md.read_text(encoding="utf-8")))
+    assert "42 kPa" not in pages[1] and "99 kPa" not in md.read_text(encoding="utf-8")
+    assert "| Unit B | 42 kPa | A9:B9 |" in pages[2] and "A9:B9" not in pages[1]
+
+
+def test_clipped_workbook_identifier_gets_its_own_citable_page(tmp_path):
+    pdf = tmp_path / "printed.pdf"
+    with pymupdf.open() as doc:
+        p = doc.new_page()
+        p.insert_text((40, 50), "EquipmentVelocity")
+        p.insert_text((40, 70), "Separator     12,5")
+        doc.save(pdf)
+    source = tmp_path / "cells.json"
+    source.write_text(
+        json.dumps(
+            [
+                [
+                    "Assets",
+                    "| Equipment | Velocity |\n|---|---|\n| SeparatorXZ | 12.5 |\n| Invisible | 88 |",
+                    [],
+                    ["A1:B1", "A2:B2", "A3:B3"],
+                ]
+            ]
+        )
+    )
+    for _ in range(2):
+        assert intake_work.add_clipped_cells(pdf, source) is None
+    with pymupdf.open(pdf) as doc:
+        assert len(doc) == 2 and "SeparatorXZ" not in doc[0].get_text()
+        extract = doc[1].get_text()
+        assert all(s in extract for s in ("Assets", "A2:B2", "SeparatorXZ", "12.5"))
+        assert "Invisible" not in extract
+
+
+def test_hidden_workbook_cells_are_excluded_from_native_extracts(tmp_path):
+    source = xlsx(
+        tmp_path / "original.xlsx",
+        {
+            "Assets": [["Asset", "Hidden column"], ["Visible", "Secret"], ["Hidden row", 9]],
+            "Hidden sheet": [["Secret sheet"]],
+        },
+    )
+    target = tmp_path / "visibility.xlsx"
+    with zipfile.ZipFile(source) as original, zipfile.ZipFile(target, "w") as derived:
+        for name in original.namelist():
+            raw = original.read(name)
+            if name == "xl/workbook.xml":
+                raw = raw.replace(b'name="Hidden sheet"', b'name="Hidden sheet" state="hidden"')
+            if name == "xl/worksheets/sheet1.xml":
+                raw = raw.replace(b"<sheetData>", b'<cols><col min="2" max="2" hidden="1"/></cols><sheetData>')
+                raw = raw.replace(b'<row r="3">', b'<row r="3" hidden="1">')
+            derived.writestr(name, raw)
+    rows = sheets.sheets_markdown(target, with_ranges=True)
+    assert len(rows) == 1 and rows[0][3] == ["A1:A1", "A2:A2"]
+    assert rows[0][1] == "| Asset |\n|---|\n| Visible |"

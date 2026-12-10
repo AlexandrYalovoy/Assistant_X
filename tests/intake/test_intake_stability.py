@@ -335,3 +335,21 @@ def test_settings_template_has_no_paths_of_this_pc():
     assert not {"soffice", "tesseract", "tessdata", "sevenzip"} & set(template["intake"])
     for p in ("assistant_x.local.toml", ".assistant_x/db/x.sqlite", "programs/x.exe"):
         assert git_call("check-ignore", "-q", p).returncode == 0
+
+
+def test_incomplete_hidden_text_check_stops_before_conversion(tmp_path, monkeypatch):
+    task = job(tmp_path)
+    for failure in ("timeout", "memory", "no report", "no cleaned copy"):
+
+        def check_tool(name, *args, **kwargs):
+            assert name == "hidden.py"
+            if failure in ("timeout", "memory"):
+                return intake_work._fail(failure, "the hidden text check"), failure
+            if failure == "no cleaned copy":
+                Path(args[-1]).write_text('{"hidden":1,"hidden_pages":[1]}', encoding="utf-8")
+            return None, None
+
+        monkeypatch.setattr(intake_work, "_tool", check_tool)
+        result = intake_work.prep(task)
+        assert result["status"] == "error", failure
+        assert "pdf" not in result

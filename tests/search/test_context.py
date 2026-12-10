@@ -13,6 +13,7 @@ def test_balanced_context_is_bounded_and_has_full_pages(lib, monkeypatch, capsys
     monkeypatch.setattr(mcp_server, "_owner", object())
     out = context.build("обводнённости", k=4, pages=2, max_chars=4000)
     assert out["status"] == "ok" and 1 <= len(out["pages"]) <= 2
+    assert out["evidence_status"] == "pages_available"
     assert len(out["matches"]) <= 4
     assert all("=== page " in p["text"] and p["citation"] for p in out["pages"])
     chosen = {(p["code"], p["pdf_page"]) for p in out["pages"]}
@@ -40,6 +41,7 @@ def test_missing_page_text_keeps_hits_without_fabricating_a_page(lib, monkeypatc
     monkeypatch.setattr(mcp_server, "_owner", object())
     monkeypatch.setattr(lib, "page_text", lambda *_: "")
     out = context.build("pipeline")
+    assert out["status"] == "ok" and out["evidence_status"] == "no_pages"
     assert out["matches"] and out["pages"] == []
     assert any(hit["text"] for hit in out["matches"])
     assert any("no supporting page text" in note for note in out["notes"])
@@ -61,3 +63,16 @@ def test_internal_key_norms_cannot_exceed_the_public_match_budget(lib, monkeypat
     monkeypatch.setattr(mcp_server, "find_fragments", lambda *a, **kw: extra)
     out = context.build("обводнённости", k=2, pages=1, max_chars=3000)
     assert len(out["matches"]) == 2 and len(out["pages"]) == 1
+
+
+def test_empty_best_page_falls_back_to_another_ranked_hit(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    sample = lib.search("pipeline", k=4)[0]
+    monkeypatch.setattr(
+        mcp_server, "find_fragments", lambda *a, **kw: [dict(sample, code="N-00001", page=p, kind="text") for p in (1, 2)]
+    )
+    read = lib.page_text
+    monkeypatch.setattr(lib, "page_text", lambda c, p: "" if p == 1 else read(c, p))
+    out = context.build("pipeline", k=2, pages=1)
+    assert out["evidence_status"] == "pages_available" and [p["pdf_page"] for p in out["pages"]] == [2]

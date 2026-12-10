@@ -197,7 +197,22 @@ def apply(cfg, work, dry=False, date=None, resume=False):
         problems = resume_problems(cfg, moves, set(jr.data["moved"]))
     else:
         problems = check(cfg, moves, pdfs, cards, texts, set(versions["replaced"]))
+    from assistant_x.intake.prepare import sha256
+
+    for i, mv in enumerate(moves):
+        if not mv.get("tid"):
+            continue
+        row = state.get(mv["tid"])
+        if row is None:
+            problems.append(f"Source task changed: rebuild the plan for {mv['src']}")
+            continue
+        digest = mv.get("source_sha256") or row.get("sha256")
+        src, dst = resolve(cfg, mv["src"]), resolve(cfg, mv["dst"])
+        current = dst if jr.data and (i in jr.data["moved"] or not exists(src)) else src
+        if digest and exists(current) and sha256(current) != digest:
+            problems.append(f"Source changed: review and rebuild the batch for {mv['src']}")
     if problems:
+        state.close()
         print("Apply stopped:")
         for p in problems[:50]:
             print(f"  {p}")
@@ -220,6 +235,7 @@ def apply(cfg, work, dry=False, date=None, resume=False):
         if missing:
             print(f"  missing index files are made empty first: {', '.join(missing)}")
         print("Trial run: nothing changed.")
+        state.close()
         return 0
     if not jr.data:
         for p in index_files.ensure(cfg.index, date, templates=False):

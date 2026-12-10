@@ -14,7 +14,7 @@ from the first question. Follow its client lookup instructions. Respect AX stop
 and user opt-outs. Cite the document code, clause and PDF page you read.
 ```
 
-No role registration is needed. In a host with the connected MCP server, discover `assistant-x library` and call `library(action="library_guide", args={"detail":"evidence"})` once. Use `answer_context` with the question and inspect the page text. Older servers can return the general guide for this argument. Keep the reviewer's role and restrict the lookup to reading. Prefer the existing `one_reader` connection.
+No role registration is needed. In a host with the connected MCP server, discover `assistant-x library` and call `library(action="library_guide", args={"detail":"evidence"})` once. Use `answer_context` with the question, check `evidence_status`, and inspect the page text. A value of `no_pages` means no supporting page was retrieved. Older servers can return the general guide for this argument. Keep the reviewer's role and restrict the lookup to reading. For a dedicated connection use `assistant-x connect APP --tools one_evidence`. The server and bridge restrict it to reading and citation checks. An ordinary `one_reader` connection also permits reference export.
 
 If MCP is unavailable, a local host with permission to read the installed library can run `assistant-x context "question" --mode balanced`. On Windows PowerShell:
 

@@ -94,6 +94,26 @@ QUALITY_SQL = "d.quality, d.issue"  # warnings about the source: scan, lost symb
 PAGE_SQL = "p.label, p.ocr_score AS page_score, p.flags AS page_flags"
 
 
+def numeric_quote_on_page(page, parts):
+    """Match quantitative extracts in reading order with unit case, decimals, signs and token boundaries intact."""
+    # Whitespace and GFM cell dividers vary with extraction. Unit prefixes and powers are case- and glyph-sensitive.
+    page = " ".join(page.replace("|", " ").split())
+    offset = 0
+    for part in parts:
+        part = " ".join(part.replace("|", " ").split())
+        if not part:
+            continue
+        left = r"(?<!\w)" if part[0].isalnum() else ""
+        if part[0].isdigit():
+            left += r"(?<![.,+\-−±<>≤≥])(?<![+\-−±<>≤≥] )"
+        right = r"(?!\w|[.,]\d|\s*[/^])" if part[-1].isalnum() else ""
+        match = re.compile(left + re.escape(part) + right).search(page, offset)
+        if not match:
+            return False
+        offset = match.end()
+    return True
+
+
 class OldBase(RuntimeError):
     """A search base of another schema: it is built anew (assistant-x build --full), never read half-way."""
 
@@ -805,19 +825,25 @@ class Library:
         want = skeleton(text)
         if not texts or not want:
             return result("not_found", page, False, diff="no text of this page in the library" if want else "an empty quote")
+        numeric = DIGIT_RX.search(text) is not None
         for p, t in texts:
-            if want in skeleton(t):
+            matched = numeric_quote_on_page(t, [text]) if numeric else want in skeleton(t)
+            if matched:
                 return result("found" if p == page else "found_nearby", p, True, 1.0, closest_window(t, text)[1])
         parts = [s for s in (skeleton(x) for x in ELLIPSIS.split(text)) if s]
         if len(parts) > 1:
             for p, t in texts:
-                body, at = skeleton(t), 0
-                for s in parts:
-                    at = body.find(s, at)
-                    if at < 0:
-                        break
-                    at += len(s)
+                if numeric:
+                    matched = numeric_quote_on_page(t, ELLIPSIS.split(text))
                 else:
+                    body, at = skeleton(t), 0
+                    for s in parts:
+                        at = body.find(s, at)
+                        if at < 0:
+                            break
+                        at += len(s)
+                    matched = at >= 0
+                if matched:
                     first = closest_window(t, ELLIPSIS.split(text)[0])[1]
                     return result(
                         "found" if p == page else "found_nearby", p, True, 1.0, first, "an elided quote: its parts in order"

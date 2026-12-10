@@ -3,7 +3,8 @@
 """Processing a batch (intake run, step 2): the files of inbox registered, the exact and the content duplicates,
 the pool of workers (PDF, hidden text, Markdown, OCR), the state of every file."""
 
-import collections, json, os, re, shutil, time
+import collections, heapq, json, os, re, shutil, time
+from itertools import chain, islice
 from array import array
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, ThreadPoolExecutor, wait
 from concurrent.futures.process import BrokenProcessPool
@@ -135,6 +136,7 @@ class Batch:
             "web_pages": cfg.get("web_pages", "include"),
         }
         self.lib, self.mine, self.crashed = {}, {}, collections.Counter()
+        self.phrase_index = None
         self.lib_editions = {}  # code -> (pages, designation) of a library text, read once
         self.ex = None
 
@@ -149,13 +151,21 @@ class Batch:
             return ex
         return ProcessPoolExecutor(self.workers, initializer=intake_work.init_worker, initargs=args)
 
-    def library_fingerprints(self):
+    def library_fingerprints(self, candidate_count):
         from assistant_x.intake import work as intake_work
 
         texts = sorted(p for p in (self.cfg.index / "texts").glob("*.md") if not p.name.startswith("_"))
+        # A one-file intake is faster with direct intersections, even in a large library.
+        self.phrase_index = None if candidate_count >= 32 else False
         t0 = time.time()
-        futs = [self.ex.submit(intake_work.lib_fp, str(p)) for p in texts]
-        for p, f in zip(texts, futs):
+        paths = iter(texts)
+        pending = collections.deque(
+            (p, self.ex.submit(intake_work.lib_fp, str(p))) for p in islice(paths, 2 * max(1, self.workers))
+        )
+        while pending:
+            p, f = pending.popleft()
+            if (following := next(paths, None)) is not None:
+                pending.append((following, self.ex.submit(intake_work.lib_fp, str(following))))
             try:
                 k, fp = f.result()
             except Exception as e:  # noqa: BLE001 — one text without a fingerprint must not stop the batch
@@ -167,15 +177,38 @@ class Batch:
     def similar(self, cand, tid):
         if len(cand) < 30:
             return []
-        best = sorted(
-            (
-                (len(cand & fp) / len(cand), k)
-                for k, fp in list(self.lib.items()) + list(self.mine.items())
-                if k != tid and fp
-            ),
-            reverse=True,
-        )[:3]
-        return [(round(a, 2), k) for a, k in best if a >= PARTIAL]
+        sources = self.lib.items()
+        if len(self.lib) >= 256 and self.phrase_index is None:
+            # Sorting needs several temporary arrays. Keep the extra working memory within 256 MiB.
+            if sum(map(len, self.lib.values())) > (256 * 1024**2) // 24:
+                self.phrase_index = False
+        if len(self.lib) >= 256 and self.phrase_index is not False:
+            import numpy as np
+
+            # Library fingerprints are immutable during a run. Store sorted uint32 phrase/document
+            # pairs once; the smaller, growing intake batch is still checked directly.
+            if self.phrase_index is None:
+                codes = tuple(self.lib)
+                sizes = [len(fp) for fp in self.lib.values()]
+                hashes = np.fromiter(chain.from_iterable(self.lib.values()), dtype=np.uint32, count=sum(sizes))
+                docs = np.repeat(np.arange(len(codes), dtype=np.uint32), sizes)
+                order = np.argsort(hashes)
+                self.phrase_index = (codes, hashes[order], docs[order])
+            codes, hashes, docs = self.phrase_index
+            keys = np.fromiter(cand, dtype=np.uint32, count=len(cand))
+            starts = hashes.searchsorted(keys)
+            ends = hashes.searchsorted(keys, side="right")
+            blocks = [docs[a:b] for a, b in zip(starts, ends) if a < b]
+            if blocks:
+                indexes, counts = np.unique(np.concatenate(blocks), return_counts=True)
+                scores = [(int(count) / len(cand), codes[i]) for i, count in zip(indexes, counts) if codes[i] != tid]
+            else:
+                scores = []
+            sources = ()
+        else:
+            scores = []
+        scores.extend((len(cand & fp) / len(cand), k) for k, fp in chain(sources, self.mine.items()) if k != tid and fp)
+        return [(round(a, 2), k) for a, k in heapq.nlargest(3, scores) if a >= PARTIAL]
 
     def dup_verdict(self, tid, row, cand):
         """Status update for the content check: dup, or suspect/rival notes. A file is a duplicate by itself only
@@ -312,7 +345,7 @@ class Batch:
             return
         self.ex = self.pool()
         try:
-            self.library_fingerprints()
+            self.library_fingerprints(len(queue))
             for r in self.state.all("done"):
                 self.mine[r["tid"]] = load_fp(self.work, r["tid"])
             inflight, total, t0 = {}, len(queue), time.time()
@@ -705,6 +738,7 @@ class Batch:
 
         if (
             row.get("imgocr")
+            or res.get("ocr_page_attempts")
             or row.get("layer_text")
             or not self.base["ocr"]
             or not str(row.get("rel", "")).lower().endswith(".pdf")
@@ -786,7 +820,11 @@ def register(cfg, state, only=None):
     for full, rel in walk(cfg.inbox):
         if only is not None and rel not in only and state.by_rel(rel) is None:
             continue
-        if state.by_rel(rel) is None:
+        row = state.by_rel(rel)
+        if row and row.get("sha256") and row["sha256"] != sha256(full):
+            state.replace_source(rel, os.path.getsize(full))
+            n += 1
+        elif row is None:
             state.add(rel, os.path.getsize(full))
             n += 1
         name = rel.rsplit("/", 1)[-1]

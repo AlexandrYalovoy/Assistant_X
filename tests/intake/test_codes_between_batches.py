@@ -3,7 +3,7 @@
 """Between batches: the codes of two batches built one after the other (the second gets the next free ones when the
 first is applied in between), the library vocabulary rebuilt by every apply."""
 
-import json
+import hashlib, json
 
 
 # ---------- the codes of batches built one after the other ----------
@@ -21,7 +21,9 @@ def batch(cfg, name, rel_title):
     intake.register(cfg, state)
     t = state.by_rel(rel_title)["tid"]
     (work / "md" / f"{t}.md").write_text(GOST_MD, encoding="utf-8")
-    state.update(t, status="done", pages=2, ocr_pages=0, sha=name * 4, sha256=name * 16)
+    state.update(
+        t, status="done", pages=2, ocr_pages=0, sha256=hashlib.sha256((cfg.inbox / rel_title).read_bytes()).hexdigest()
+    )
     state.con.close()
     (work / "meta.jsonl").write_text(
         json.dumps(doc_line(t, "N", "Сепараторы нефтегазовые", "Separators-" + name)) + "\n", encoding="utf-8"

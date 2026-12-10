@@ -45,3 +45,9 @@ def test_context_writes_utf8_even_when_redirected_to_a_legacy_stream(monkeypatch
     monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="ascii", errors="replace"))
     assert context.main([query]) == 0
     assert json.loads(raw.getvalue().decode("utf-8"))["query"] == query
+
+
+def test_stop_is_checked_before_session_activation():
+    for client in ("agent", "claude"):
+        rendered = skill.render("general", client)
+        assert rendered.index("First check for `AX stop`") < rendered.index("The key starts a full library session")

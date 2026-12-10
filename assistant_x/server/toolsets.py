@@ -31,7 +31,7 @@ READER = (
 # what a reading app may write, besides: copies of the files and pages cited, into a folder the user names
 EXPORT = ("export_references",)
 INTAKE = ("intake_list", "intake_run", "intake_status", "intake_card", "intake_save_meta", "intake_apply", "intake_reindex")
-RESTRICTED = {"one_reader": READER + EXPORT, "one_intake": READER + EXPORT + INTAKE}
+RESTRICTED = {"one_evidence": READER, "one_reader": READER + EXPORT, "one_intake": READER + EXPORT + INTAKE}
 SINGLE = ("one", *RESTRICTED)
 TOOLSETS = ("reader", "all", *SINGLE)
 ONE = "library"  # the one tool of the set "one"

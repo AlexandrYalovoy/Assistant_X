@@ -99,3 +99,5 @@ python scripts/release_check.py --fast
 
 The search and JSON fields: [`SEARCH.md`](SEARCH.md) and [`API.md`](API.md). Change and release rules:
 [`CONTRIBUTING.md`](../CONTRIBUTING.md).
+
+On 10 December 2026, after adding `evidence_status`, the five fixture prompts in balanced mode took 5 calls and 11,308 response characters versus 14 calls and 13,620 characters for separate search and reading. Both routes delivered 5/5 expected page groups and 2/2 values in the required row and unit column. Compared with separate calls, serialized output fell by 17.0%. Running the same fixture against the unmodified v0.8.0 tag produced 11,128 characters for the single-call route. Adding the evidence status cost 180 characters across five prompts (+1.6%) with the same retrieval coverage. This fixture has no client billing data.

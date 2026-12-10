@@ -103,6 +103,11 @@ def test_prepare_build_apply(project):
     assert card["intake"] == {"batch": "2026-10-23", "date": "2026-10-23", "personal": False}
     assert C.load(work / "out" / "cards" / "X-00001.json")["file"]["issues"][0]["what"].startswith("1 of 1 pages")
 
+    original = (inbox / "text.pdf").read_bytes()
+    (inbox / "text.pdf").write_bytes(b"x" * len(original))
+    assert intake_apply.apply(cfg, work, date="2026-10-23") == 1
+    assert not (work / "out/apply.journal.json").exists()
+    (inbox / "text.pdf").write_bytes(original)
     before = tree(root)
     assert intake_apply.apply(cfg, work, dry=True, date="2026-10-23") == 0 and tree(root) == before
     assert intake_apply.apply(cfg, work, date="2026-10-23") == 0
@@ -211,6 +216,16 @@ def test_whole_pipeline(tmp_path):
         library = Library(load_config(str(path)))
         hits = library.search("SeparatorXZ", k=5, dense=False, rerank=False)
         assert any("12.5" in (library.page_text(h["code"], h["page"]) or "") for h in hits if h.get("page"))
+        # A clipped Excel label is citable only on a PDF page that displays the complete value.
+        import pymupdf
+
+        for hit in hits:
+            if hit.get("page") and "SeparatorXZ" in (library.page_text(hit["code"], hit["page"]) or ""):
+                with pymupdf.open(next(cfg.library.rglob(f"{hit['code']}_*.pdf"))) as doc:
+                    assert "SeparatorXZ" in doc[hit["page"] - 1].get_text()
+                break
+        else:
+            raise AssertionError("No page with the complete workbook identifier")
         library.con.close()
     from assistant_x.intake.tools import ocr_score  # the scores of the new texts reach index/ocr_quality.tsv
 
@@ -277,4 +292,28 @@ def test_a_failed_file_is_no_duplicate_when_it_comes_again(project):
     state.update(tid, sha256=None)
     intake.Batch(cfg, work, state, 0).hash_all()
     assert state.get(tid)["status"] == "dup" and state.get(tid)["dup_of"] == "N-00013"
+    state.close()
+
+
+def test_resume_requeues_only_changed_original(project):
+    _, cfg = project
+    state = State(cfg.inbox.parent / "resume.sqlite")
+    intake.register(cfg, state)
+    old = state.by_rel("text.pdf")
+    import hashlib
+
+    path = cfg.inbox / old["rel"]
+    raw = path.read_bytes()
+    state.update(old["tid"], status="done", sha256=hashlib.sha256(raw).hexdigest())
+    copy = state.add("old-copy.pdf", len(raw))
+    state.update(copy, status="dup", dup_of=old["tid"])
+    independent = state.add("untouched.pdf", 31)
+    state.update(independent, status="done")
+    path.write_bytes(b"x" * len(raw))
+    assert intake.register(cfg, state) == 1
+    new = state.by_rel(old["rel"])
+    assert new["status"] == "queued" and new["tid"] != old["tid"]
+    assert state.get(copy) is None and state.by_rel("old-copy.pdf")["status"] == "queued"
+    assert state.get(independent)["status"] == "done"
+    assert not new.get("sha256")
     state.close()

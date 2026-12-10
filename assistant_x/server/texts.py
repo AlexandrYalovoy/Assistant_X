@@ -10,7 +10,7 @@ EVIDENCE_ROUTE = (
 )
 
 EVIDENCE_GUIDE = """Keep the calling skill's role and answer format. Use the library only for evidence on this question.
-Start with answer_context (query, mode="balanced"). Read the relevant pages[].text and check truncation and warnings.
+Start with answer_context (query, mode="balanced"). Require readable pages[].text and check truncation and warnings. With evidence_status=no_pages, report the gap.
 If unavailable, search_library then read_pages. Cite the code and PDF page of the passage you actually read, plus
 the clause and printed page when known. Check verbatim quotes with verify_quote when available. For uncertain OCR
 or complex tables, inspect page_image before relying on figures. If no page supports the claim, report that gap.

@@ -18,6 +18,7 @@ app ──stdio──> assistant-x mcp ─────────────�
 - **The service** (`assistant-x service`): one per workspace, the models loaded once (on the video card when there is
   one), every request with the bearer token, only the Host and Origin of 127.0.0.1 and localhost; it exits after 30
   minutes without a request, so a local model gets the video memory back.
+- Use `--tools one_evidence` for reading and citation checks with export and library changes disabled.
 - **The tool sets**: `one_reader` (one `library` schema, reading and export only, the short guide; the default of
   every cloud agent), `one_intake` (reader plus inbox intake), `one` (the same schema with every command, explicitly selected for library changes), `all`
   (every tool apart) or `reader` ({{reader_tools}}). `--compact`: one-sentence
@@ -29,7 +30,7 @@ app ──stdio──> assistant-x mcp ─────────────�
 {{apps_table}}
 
 The legacy `--full` (every tool apart) and `--reader` (the reading tools apart) remain. An explicit
-`assistant-x connect APP --tools one_reader|one_intake|one|reader|all` is kept by `assistant-x update`; without an explicit choice,
+`assistant-x connect APP --tools one_reader|one_evidence|one_intake|one|reader|all` is kept by `assistant-x update`; without an explicit choice,
 the current default applies. `--compact` gives short answers. A copy of a settings file is kept beside it before a change
 (`<name>.backup-<date>`, the newest three), the entries and comments of others stay, a second `connect` changes nothing,
 and a file that cannot be read is left alone: the command prints the entry to add by hand. `assistant-x disconnect APP`

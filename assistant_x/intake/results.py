@@ -62,6 +62,7 @@ class Convert(TypedDict, total=False):
     tables: int
     invisible_chars: int
     no_ocr_pages: int  # scan pages left without OCR (no Tesseract)
+    ocr_page_attempts: dict  # selected PDF pages and whether their first reading or OCR was kept
     convert_seconds: float
     ocr_score: float  # the recognition score (work.ocr_measures)
     ocr_seconds: float  # the seconds of OCR of its pages (the sum of ocr_page.STATS)

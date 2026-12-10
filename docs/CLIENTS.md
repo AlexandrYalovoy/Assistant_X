@@ -18,6 +18,7 @@ app ──stdio──> assistant-x mcp ─────────────�
 - **The service** (`assistant-x service`): one per workspace, the models loaded once (on the video card when there is
   one), every request with the bearer token, only the Host and Origin of 127.0.0.1 and localhost; it exits after 30
   minutes without a request, so a local model gets the video memory back.
+- Use `--tools one_evidence` for reading and citation checks with export and library changes disabled.
 - **The tool sets**: `one_reader` (one `library` schema, reading and export only, the short guide; the default of
   every cloud agent), `one_intake` (reader plus inbox intake), `one` (the same schema with every command, explicitly selected for library changes), `all`
   (every tool apart) or `reader` (`library_guide`, `search_library`, `search_library_data`, `answer_context`, `verify_answer`, `read_pages`, `book_map`, `page_image`, `verify_quote`, `document_info`, `list_documents`, `export_references`). `--compact`: one-sentence
@@ -40,7 +41,7 @@ app ──stdio──> assistant-x mcp ─────────────�
 | Kimi CLI / Kimi Code | `kimi` | `~/.kimi/mcp.json` and `~/.kimi-code/mcp.json` (`KIMI_CODE_HOME`), `mcpServers`; the rules in `AGENTS.md` | one_reader | a block of the short rules in `AGENTS.md` of the folder (whether the Kimi CLI reads the global one is not verified; the instructions of the server and `library_guide` carry the rules regardless) |
 
 The legacy `--full` (every tool apart) and `--reader` (the reading tools apart) remain. An explicit
-`assistant-x connect APP --tools one_reader|one_intake|one|reader|all` is kept by `assistant-x update`; without an explicit choice,
+`assistant-x connect APP --tools one_reader|one_evidence|one_intake|one|reader|all` is kept by `assistant-x update`; without an explicit choice,
 the current default applies. `--compact` gives short answers. A copy of a settings file is kept beside it before a change
 (`<name>.backup-<date>`, the newest three), the entries and comments of others stay, a second `connect` changes nothing,
 and a file that cannot be read is left alone: the command prints the entry to add by hand. `assistant-x disconnect APP`
@@ -129,7 +130,7 @@ Assistant X web reading, intake and confirmation are unverified. See [OpenAI con
 | Local Codex bridge, `one_intake` | MCP protocol tested | Supported for local files | Plan and token, subject to local `auto_apply` |
 | ChatGPT web | Pilot required | Pilot required | Pilot required |
 
-## The tools (0.8.0)
+## The tools (0.8.1)
 
 | Tool | What it does | Set | Changes the library |
 | --- | --- | --- | --- |

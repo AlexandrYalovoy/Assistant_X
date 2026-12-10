@@ -449,6 +449,35 @@ def sheets_pdf(sheets_json, md, pdf):
     return reflow_to_pdf(md, pdf, "md")
 
 
+def add_clipped_cells(pdf, sheets_json):
+    """Keep the original print pages and append citable native cell extracts to the generated workbook PDF."""
+    import tempfile
+    import pymupdf
+    from assistant_x.intake.tools import sheets
+
+    marker = "Assistant X workbook cell extracts"
+    with tempfile.TemporaryDirectory(dir=pdf.parent) as tmp:
+        merged = Path(tmp) / "merged.pdf"
+        with pymupdf.open(pdf) as doc:
+            metadata = doc.metadata or {}
+            if marker in (metadata.get("keywords") or ""):
+                return None
+            rows = sheets.clipped_rows(doc, json.loads(sheets_json.read_text(encoding="utf-8")))
+            if not rows:
+                return None
+            text, supplement = Path(tmp) / "cells.txt", Path(tmp) / "cells.pdf"
+            text.write_text(marker + "\n\n" + "\n\n".join(rows), encoding="utf-8")
+            if error := reflow_to_pdf(text, supplement, "txt"):
+                return error
+            with pymupdf.open(supplement) as pages:
+                doc.insert_pdf(pages)
+            metadata["keywords"] = ((metadata.get("keywords") or "") + "; " + marker).lstrip("; ")
+            doc.set_metadata(metadata)
+            doc.save(merged, garbage=3, deflate=True)
+        os.replace(merged, pdf)
+    return None
+
+
 def sheets_of(job, src, ext, w, log):
     """The sheets of a spreadsheet as Markdown into <work>/sheets/<tid>.json ([[name, Markdown, probe values]]);
     XLS, XLSB and ODS are made XLSX by LibreOffice first. None, or the error dict of the file."""
@@ -463,7 +492,7 @@ def sheets_of(job, src, ext, w, log):
             if err:
                 return err
     try:
-        found = sheets.sheets_markdown(book)
+        found = sheets.sheets_markdown(book, with_ranges=True)
     except Exception as e:  # noqa: BLE001 — the PDF of the book still carries its text
         found = []
         with open(log, "a", encoding="utf-8") as f:
@@ -578,6 +607,8 @@ def prep(job: Job) -> Prep:
                 if err:
                     return lo_failed
                 lo_why = f"{lo_failed['why']}: the cells of its sheets read directly"
+            elif err := add_clipped_cells(pdf, w / "sheets" / f"{tid}.json"):
+                return err
     elif ext == "chm":  # a help file: its pages as one HTML, laid out like any HTML
         if not pdf.exists():
             from assistant_x.intake.tools import chm
@@ -667,19 +698,28 @@ def prep(job: Job) -> Prep:
     else:
         # text a reader does not see (planted instructions): report it and convert a copy without it
         rep, clean = w / "log" / f"{tid}.hidden.json", w / "pdf" / f"{tid}.clean.pdf"
-        err, why = _tool(
+        rep.unlink(missing_ok=True)
+        clean.unlink(missing_ok=True)
+        err, _ = _tool(
             "hidden.py", pdf, "--clean", clean, "--json", rep, job=job, log=log, timeout=job["timeouts"]["hidden"]
         )
-        if why == "code":
-            return err  # the check crashed: the file must not pass as checked
+        if err:
+            return err
         try:
             hid = json.loads(rep.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            hid = {}
-        res.update(hidden=hid.get("hidden") or 0, hidden_pages=hid.get("hidden_pages", [])[:20])
-        if why:
-            res["hidden_check"] = f"the hidden text check did not finish: {why}"
-        if hid.get("hidden") and clean.exists():
+            hid = None
+        if (
+            not isinstance(hid, dict)
+            or type(hid.get("hidden")) is not int
+            or hid["hidden"] < 0
+            or not isinstance(hid.get("hidden_pages"), list)
+        ):
+            return {"status": "error", "why": "the hidden text check returned no complete report"}
+        res.update(hidden=hid["hidden"], hidden_pages=hid["hidden_pages"][:20])
+        if hid["hidden"]:
+            if not clean.is_file():
+                return {"status": "error", "why": "the hidden text check returned no cleaned PDF"}
             pdf = clean
     doc = pymupdf.open(pdf)
     # a word broken at the end of a line with a hyphen is joined by PyMuPDF (the hyphen of a soft break is dropped)
@@ -905,12 +945,24 @@ def convert(job: Job) -> Convert:
         "tables": rep.get("tables"),
         "invisible_chars": rep.get("invisible_chars"),
         "no_ocr_pages": 0 if ocr else int(job.get("ocr_pages") or 0),
-        "convert_seconds": round(time.time() - t0, 1),
     }
     if not md:
         res["why"] = f"no text obtained (see log/{tid}.log)"
     if md:
-        res.update(ocr_measures(w, tid, md))
+        scores = []
+        measures = ocr_measures(w, tid, md, page_scores=scores)
+        if ocr and job.get("ext") == "pdf" and not job.get("imgocr"):
+            md, accepted, attempts = retry_weak_pages(job, md, scores)
+            if attempts:
+                res["ocr_page_attempts"] = attempts
+            if accepted:
+                out.write_text(md, encoding="utf-8", newline="\n")
+                measures = ocr_measures(w, tid, md, overrides=accepted)
+                res.update(
+                    chars=len(md), fffd=md.count("\ufffd"), letters={c: round(s, 2) for c, s in letter_shares(md).items()}
+                )
+        res.update(measures)
+    res["convert_seconds"] = round(time.time() - t0, 1)
     if md and job.get("phrases", 0) < 30:  # a scan: the duplicate check needs the recognised text
         fp = dupcheck.fingerprint("\n".join(PAGE_MARK_RX.split(md)[1:31]))
         res.update(fp=sorted(fp), phrases=len(fp))
@@ -955,27 +1007,56 @@ def mark_pages(w, tid, flag, pages):
 
 def finish_text(w, tid):
     """What prep found besides the pages: the outline of the file goes into <tid>.pages.json ("outline"), every sheet
-    of a spreadsheet into the text as a Markdown table ("## Sheet: name") at the end of the page that shows its first
-    cells (the first page when none does)."""
+    of a spreadsheet as rows only where both the header and the complete row occur on the printed page."""
     from assistant_x.core.common import split_pages
-    from assistant_x.core.formats import read_pages_info, write_pages_info
+    from collections import Counter
+    from assistant_x.core.formats import read_outline, read_pages_info, write_pages_info
     from assistant_x.intake.tools.assemble_md import page_flags
 
     md, side = w / "md" / f"{tid}.md", w / "md" / f"{tid}{PAGES_SUFFIX}"
     given_f, sheets_f = w / "outline" / f"{tid}.json", w / "sheets" / f"{tid}.json"
     if not md.exists() or not (given_f.exists() or sheets_f.exists()):
         return
-    given = json.loads(given_f.read_text(encoding="utf-8")) if given_f.exists() else None
+    given = json.loads(given_f.read_text(encoding="utf-8")) if given_f.exists() else read_outline(side)
     info = read_pages_info(side) or {}
     if sheets_f.exists():
         pages = [(n, body.strip("\n")) for n, body in split_pages(md.read_text(encoding="utf-8"))]
         if pages:
             bodies = dict(pages)
-            for name, table, probe in json.loads(sheets_f.read_text(encoding="utf-8")):
-                n = next((n for n, b in pages if any(p in b for p in probe)), pages[0][0])
-                bodies[n] = (bodies[n] + f"\n\n## Sheet: {name}\n\n{table}").strip("\n")
-                if n in info:
-                    info[n]["flags"] = page_flags(bodies[n])
+
+            def words(line):
+                return " ".join(line.replace("|", " ").split())
+
+            printed = {n: {words(line) for line in body.splitlines()} for n, body in pages}
+            sheets = json.loads(sheets_f.read_text(encoding="utf-8"))
+            occurrences = Counter(
+                (words(lines[0]), words(row))
+                for sheet in sheets
+                if (lines := sheet[1].splitlines())
+                for row in lines[2:]
+                if row.startswith("|")
+            )
+            for name, table, _, *extra in sheets:
+                lines = table.splitlines()
+                if len(lines) < 3:
+                    continue
+                header = words(lines[0])
+                candidates = {n: text for n, text in printed.items() if header in text}
+                coordinates = extra[0] if extra else []
+                matched = {}
+                for i, row in enumerate(lines[2:], 1):
+                    if not row.startswith("|") or not words(row):
+                        continue
+                    label = words(row)
+                    locations = [n for n, text in candidates.items() if label in text]
+                    if len(locations) == 1 and occurrences[header, label] == 1:
+                        field = coordinates[i] if i < len(coordinates) else ""
+                        matched.setdefault(locations[0], []).append(f"{row} {field} |" if coordinates else row)
+                for n, rows in matched.items():
+                    titles = [lines[0] + " Workbook cells |", lines[1] + "---|"] if coordinates else lines[:2]
+                    bodies[n] += f"\n\n## Sheet: {name}\n\n" + "\n".join(titles + rows)
+                    if n in info:
+                        info[n]["flags"] = sorted(set(info[n].get("flags") or []) | set(page_flags(bodies[n])))
             md.write_text(
                 "\n".join(f"=== page {n} ===\n\n{escape_marker(bodies[n])}\n" for n, _ in pages),
                 encoding="utf-8",
@@ -985,7 +1066,79 @@ def finish_text(w, tid):
         write_pages_info(side, info, given)
 
 
-def ocr_measures(w, tid, md):
+def retry_weak_pages(job, md, scores):
+    """Retry weak prose layers on mixed PDFs. Keep the first reading if a page fails or loses evidence."""
+    import tempfile
+
+    import pymupdf
+
+    from assistant_x.core import proc
+    from assistant_x.core.formats import read_outline, read_pages_info, write_pages_info
+    from assistant_x.intake.tools import ocr_page, ocr_score
+
+    if not any(p["words"] >= 20 and (p["score"] or 0) >= ocr_score.QUALITY["ocr_second"] for p in scores):
+        return md, {}, {}
+    weak = {
+        p["page"]: p
+        for p in scores
+        if p["words"] >= 5 and p["score"] is not None and p["score"] < ocr_score.QUALITY["ocr_note"]
+    }
+    if not weak:
+        return md, {}, {}
+    side = Path(job["work"]) / "md" / (job["tid"] + PAGES_SUFFIX)
+    info = read_pages_info(side) or {}
+    attempts, accepted, changes = {}, {}, []
+    markers = list(PAGE_MARK_RX.finditer(md))
+    with pymupdf.open(job["pdf"]) as doc, tempfile.TemporaryDirectory(dir=side.parent) as tmp:
+        for i, match in enumerate(markers):
+            n = int(match.group().split()[-2])
+            meta = info.get(n, {})
+            if n not in weak or not 1 <= n <= len(doc) or meta.get("source") not in ("layer", "markdown"):
+                continue
+            end = markers[i + 1].start() if i + 1 < len(markers) else len(md)
+            body = md[match.end() : end]
+            if "|" in body or {"formula", "complex_table"} & set(meta.get("flags") or []):
+                continue
+            page = doc[n - 1]
+            if ocr_score.is_sheet(page.rect.get_area()):
+                continue
+            dpi = max(1, min(300, int(72 * FLAT_PIXELS / max(page.rect.width, page.rect.height))))
+            png = str(Path(tmp) / "page.png")
+            try:
+                page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY).save(png)
+                result = ocr_page.recognise(png, dpi, lang.tesseract(), tmp, f"page{n}")
+            except (OSError, RuntimeError, proc.SubprocessError) as exc:
+                attempts[n] = f"failed: {type(exc).__name__}"
+                continue
+            new = result["plain"].strip()
+            words, bad, _ = ocr_score.word_counts(new)
+            grade = ocr_score.page_score(words, bad) or 0
+            # A better vocabulary score alone cannot establish a revised value or unit.
+            quantities = r"[-+]?\d+(?:[.,]\d+)*\s*[%\w/°²³-]*"
+            if (
+                grade <= ocr_score.page_score(weak[n]["words"], weak[n]["bad"])
+                or words < weak[n]["words"] * ocr_score.QUALITY["ocr_redo_keep"]
+                or ocr_score.known_distinct(new) < ocr_score.known_distinct(body) * ocr_score.QUALITY["ocr_redo_keep"]
+                or re.findall(quantities, body) != re.findall(quantities, new)
+            ):
+                attempts[n] = "kept layer"
+                continue
+            changes.append((match.end(), end, "\n\n" + escape_marker(new) + "\n\n"))
+            accepted[n] = result["m"]
+            attempts[n] = "used OCR"
+            meta.update(
+                source="ocr",
+                ocr_score=grade,
+                flags=[f for f in (meta.get("flags") or []) if f not in ("garbled", "doubled")],
+            )
+    if changes:
+        write_pages_info(side, info, read_outline(side))
+        for start, end, new in reversed(changes):
+            md = md[:start] + new + md[end:]
+    return md, accepted, attempts
+
+
+def ocr_measures(w, tid, md, page_scores=None, overrides=None):
     """Recognition score of a text (tools/ocr_score.py) with the Tesseract confidence of its OCR pages (convert_md
     writes it to cache/<tid>/ocr/); the page by page details go to <work>/ocr/<tid>.json."""
     from assistant_x.intake.tools import ocr_score
@@ -996,7 +1149,10 @@ def ocr_measures(w, tid, md):
             stats.update({int(k): v for k, v in json.loads(f.read_text(encoding="utf-8")).items()})
         except (OSError, ValueError):
             continue
+    stats.update(overrides or {})
     sc = ocr_score.score_text(md, stats)
+    if page_scores is not None:
+        page_scores.extend(sc["pages"])
     (w / "ocr").mkdir(exist_ok=True)
     detail = {
         "score": sc["score"],

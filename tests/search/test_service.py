@@ -104,7 +104,12 @@ def services(since):
     out = []
     for p in psutil.process_iter(["cmdline", "create_time"]):
         try:
-            if "assistant_x.server.service" in " ".join(p.info["cmdline"] or []) and p.info["create_time"] >= since - 1:
+            args = p.info["cmdline"] or []
+            if (
+                args[-2:] == ["-m", "assistant_x.server.service"]
+                and p.info["create_time"] >= since - 1
+                and p.environ().get("AX_MACHINE_DIR") == os.environ["AX_MACHINE_DIR"]
+            ):
                 out.append(p.pid)
         except psutil.Error:
             pass

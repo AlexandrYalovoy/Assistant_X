@@ -59,14 +59,19 @@ def library_fingerprint(path, cache_folder=None):
     code = os.path.basename(path)[:-3]
     cache_folder = cache_folder or cache_dir()
     cache = os.path.join(cache_folder, f"{code}.fp")
-    raw = open(path, "rb").read()
+    with open(path, "rb") as source:
+        if os.path.exists(cache):
+            with open(cache, "rb") as saved:
+                cached_digest = saved.read(32)
+                if cached_digest == hashlib.file_digest(source, "sha256").digest():
+                    a = array("I")
+                    data = saved.read()
+                    if len(data) % a.itemsize == 0:
+                        a.frombytes(data)
+                        return set(a)
+            source.seek(0)
+        raw = source.read()
     digest = hashlib.sha256(raw).digest()
-    if os.path.exists(cache):
-        data = open(cache, "rb").read()
-        if data[:32] == digest:
-            a = array("I")
-            a.frombytes(data[32:])
-            return set(a)
     fp = fingerprint(raw.decode("utf-8"))
     os.makedirs(cache_folder, exist_ok=True)
     with open(cache + ".tmp", "wb") as f:

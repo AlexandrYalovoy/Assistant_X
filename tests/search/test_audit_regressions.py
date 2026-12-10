@@ -151,3 +151,27 @@ def test_benchmark_requires_evidence_on_the_correct_page():
     )
     report = bench["summarize_trials"]([trial, dict(trial, correct=False)])[0]
     assert report["output_per_correct"] == 60 and report["cost_usd"] is None
+
+
+def test_unquoted_quantity_is_unverified_even_with_valid_page(reader):
+    result = server.verify_answer("The operating limit is 84 kPa [N-00001, PDF 1].")
+    assert result["references"][0]["ok"] and not result["ok"]
+    assert result["citation_checks_ok"] and result["claim_status"] == "needs_review"
+    for token in ("«84»", "[84]", "84 MPa"):
+        assert not server.verify_answer(f"Limit {token} [N-00001, PDF 1].")["ok"]
+
+
+def test_evidence_connection_has_no_export():
+    from assistant_x.server.toolsets import RESTRICTED
+
+    assert "answer_context" in RESTRICTED["one_evidence"]
+    assert not {"export_references", "intake_run"} & set(RESTRICTED["one_evidence"])
+
+
+def test_unit_outside_a_numeric_quote_requires_review(reader, monkeypatch):
+    monkeypatch.setattr(reader, "page_text", lambda c, p: "The operating pressure is 42 kPa." if p == 1 else None)
+    complete = server.verify_answer("«42 kPa» [N-00001, PDF 1]")
+    assert complete["ok"] and complete["quotes"][0]["exact"]
+    for suffix in ("MPa", "%"):
+        partial = server.verify_answer(f"«pressure is 42» {suffix} [N-00001, PDF 1]")
+        assert partial["citation_checks_ok"] and not partial["ok"] and partial["claim_status"] == "needs_review"

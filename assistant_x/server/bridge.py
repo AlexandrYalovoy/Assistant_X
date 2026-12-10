@@ -391,6 +391,10 @@ class Bridge:
                         },
                     }
                 )
+            if name == "library_guide" and self.toolset == "one_evidence":
+                args = dict(args, detail="evidence")
+                params = dict(params, arguments=toolsets.wrap(params.get("arguments"), name, args))
+                msg = dict(msg, params=params)
             if (
                 name == "library_guide"
                 and self.toolset in ("reader", "one_reader", "one_intake")

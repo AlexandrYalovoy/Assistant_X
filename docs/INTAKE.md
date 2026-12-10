@@ -592,3 +592,11 @@ batch; `assistant-x init --personal`). The cards then get `intake.personal: true
 "personal document". The codes are the same either way, the next free one of the shelf: the codes of a shared base
 package and of the user's documents are reconciled when the package is added
 ([PACKAGES.md](PACKAGES.md), "Inspect"), not by ranges of numbers.
+
+## Verifying a page after intake
+
+For a workbook, check the cell range and the generated PDF copy. If printing clips a label in a row that can be uniquely matched by its header and a numeric cell, the PDF copy gains an extract with the sheet name, source cells and complete values. Cite the extract page for the full label. Ambiguous matches are skipped. The cell reader skips hidden sheets, rows and columns.
+
+In a mixed PDF, intake can retry weak prose layers on individual pages. The file state records the pages tried and which readings were kept in `ocr_page_attempts`. Check tables, formulas and drawings against the page image. An interrupted hidden-text check puts the file in the error state.
+
+The transfer plan records the source SHA-256. When the content changes, repeat intake, review the revised cards and rebuild the plan.
