@@ -85,6 +85,25 @@ def test_boxes_in_source_pixels_and_order():
     assert result[0][0] < 20 and result[0][2] > 124
 
 
+def test_dense_table_preserves_cells_with_a_hard_page_limit():
+    scipy = pytest.importorskip("scipy.ndimage")
+    heat = np.zeros((200, 200), np.float32)
+    cells = heat.reshape(40, 5, 40, 5)
+    cells[:20, :3, :, :3] = 0.99
+    assert len(gpu.boxes(heat, 200, 200, scipy)) == 800
+    cells[:, :3, :, :3] = 0.99
+    with pytest.raises(ValueError, match="Too many regions"):
+        gpu.boxes(heat, 200, 200, scipy)
+
+
+def test_short_line_batches_and_memory_retry():
+    assert gpu.batch_limit(320, 16) == 64
+    assert gpu.batch_limit(960, 16) == 21
+    assert gpu.batch_limit(3200, 16) == 16
+    for width in (320, 960, 3200):
+        assert gpu.batch_limit(width, 8) == 8
+
+
 def test_reject_overloaded_or_corrupt_detection_maps():
     scipy = pytest.importorskip("scipy.ndimage")
     heat = np.zeros((320, 320), np.float32)

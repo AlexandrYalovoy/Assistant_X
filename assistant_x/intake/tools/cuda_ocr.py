@@ -35,7 +35,8 @@ MODELS = {
 }
 MODEL_ID = hashlib.sha256(json.dumps(MODELS, sort_keys=True).encode()).hexdigest()
 MAX_PIXELS = 24000000
-MAX_REGIONS = 384
+# A single engineering sheet can contain hundreds of short numeric cells.
+MAX_REGIONS = 1024
 
 
 def verified(path, spec):
@@ -123,6 +124,13 @@ def boxes(heat, w, h, ndi):
     return [r for row in rows for r in sorted(row)]
 
 
+def batch_limit(width, batch_size):
+    """Pack short labels together, keeping the previous pixel bound and a smaller OOM retry."""
+    if batch_size < 16:
+        return batch_size
+    return min(batch_size * 4, max(batch_size, batch_size * 1280 // width))
+
+
 class Engine:
     """One model pair per worker, never initialized on the default Tesseract route."""
 
@@ -169,8 +177,9 @@ class Engine:
             bucket = max(320, math.ceil(width / 160) * 160)
             pending.setdefault(bucket, []).append((i, width))
         for width, items in pending.items():
-            for off in range(0, len(items), batch_size):
-                group = items[off : off + batch_size]
+            count = batch_limit(width, batch_size)
+            for off in range(0, len(items), count):
+                group = items[off : off + count]
                 batch = torch.zeros((len(group), 3, 48, width), device=self.device)
                 for j, (idx, scaled) in enumerate(group):
                     x, y, u, v = regions[idx]
