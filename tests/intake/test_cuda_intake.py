@@ -71,13 +71,23 @@ def test_review_transcript_bypasses_rotation_retries_and_keeps_flag(monkeypatch)
     assert ocr_page.STATS[0]["rotate"] == 270 and ocr_page.STATS[0]["accelerator"]["review"]
 
 
-def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch):
+@pytest.mark.parametrize("photo", [False, True])
+def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch, photo):
     monkeypatch.setattr(cuda_route, "mode", lambda: "cuda")
     for key in ("STATS", "OVERRIDE", "PRE", "DOCS"):
         monkeypatch.setattr(ocr_page, key, {})
     monkeypatch.setattr(ocr_page, "SCAN_PAGES", None)
     monkeypatch.setattr(ocr_page, "orientation", lambda *_: (0, 0.3))
     monkeypatch.setattr(ocr_page, "weak", lambda m: m["score"] < 50)
+    monkeypatch.setattr(ocr_page, "shaded_photo", lambda g: photo)
+
+    def trials(pix, png, dpi, language, tmp, tried, rotate, guess):
+        # A proposed GPU angle must not suppress the CPU trials or become an OSD fact.
+        assert rotate == 0 and guess == 0
+        tried["photo psm 11 rotate 90"] = dict(m=dict(score=75), plain="upright CPU")
+        return "photo psm 11 rotate 90", 90
+
+    monkeypatch.setattr(ocr_page, "photo_trials", trials)
     trace = dict(rotation=90, selected="tesseract", checked=True)
     monkeypatch.setattr(cuda_route, "select", lambda *_: (dict(m=dict(score=20)), trace))
     monkeypatch.setattr(ocr_page, "recognise", lambda *_: dict(m=dict(score=75), plain="upright CPU"))

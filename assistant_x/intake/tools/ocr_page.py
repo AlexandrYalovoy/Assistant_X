@@ -628,7 +628,7 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             if len(state["osd"]) < OSD_SAMPLE:
                 state["osd"].append((rotate, rconf))
         osd = [rotate, rconf]
-        if not rotate and trace.get("rotation") and weak(first["m"]):
+        if not photo and not rotate and trace.get("rotation") and weak(first["m"]):
             # A GPU angle proposes a CPU retry, never an unverified rotated text layer.
             rotate = guess = trace["rotation"]
         if rotate:
