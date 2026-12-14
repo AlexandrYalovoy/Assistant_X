@@ -8,6 +8,7 @@ import hashlib
 import json
 import math
 from pathlib import Path
+import sys
 import tempfile
 import time
 
@@ -237,5 +238,43 @@ def main(argv=None):
     print(MODEL_ID)
 
 
+def serve(folder):
+    """Binary gray pages in, bounded JSON lines out. No document paths or user-supplied model names."""
+    import numpy as np
+
+    try:
+        engine = Engine(folder)
+    except Exception:
+        print('{"error":"model_unavailable"}', flush=True)
+        return
+    stream = sys.stdin.buffer
+    while header := stream.read(8):
+        if len(header) != 8:
+            return
+        h, w = int.from_bytes(header[:4], "big"), int.from_bytes(header[4:], "big")
+        if min(h, w) < 16 or h * w > MAX_PIXELS:
+            return
+        data = stream.read(h * w)
+        if len(data) != h * w:
+            return
+        pixels = np.frombuffer(data, dtype=np.uint8).reshape(h, w)
+        for size in (16, 8):
+            try:
+                out = engine.read(pixels, batch_size=size)
+                out["batch_size"] = size
+                break
+            except engine.torch.cuda.OutOfMemoryError:
+                engine.torch.cuda.empty_cache()
+                out = {"error": "oom"}
+            except Exception:
+                out = {"error": "inference_failed"}
+                break
+        out["sha256"] = hashlib.sha256(data).hexdigest()
+        print(json.dumps(out, ensure_ascii=True, allow_nan=False), flush=True)
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == "--worker":
+        serve(sys.argv[2])
+    else:
+        main()

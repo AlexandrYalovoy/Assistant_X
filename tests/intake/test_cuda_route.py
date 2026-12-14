@@ -1,0 +1,119 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""No model, network or GPU required for routing tests."""
+
+import numpy as np
+import pytest
+
+from assistant_x.intake.tools import cuda_route as route, cuda_ocr, ocr_page
+
+
+@pytest.fixture
+def page(monkeypatch, tmp_path):
+    monkeypatch.setenv("AX_OCR_MODELS", str(tmp_path))
+    monkeypatch.setenv("AX_OCR_ENGINE", "cuda")
+    monkeypatch.setattr(ocr_page, "measure", lambda t, c: dict(tokens=10, words=10, bad=0, conf=99))
+    pixels = np.full((80, 300), 255, dtype=np.uint8)
+    response = dict(
+        device="cuda:0",
+        model=cuda_ocr.MODEL_ID,
+        seconds=0.2,
+        detection_s=0.1,
+        lines=[dict(text="A long enough line of ordinary printed prose for testing", box=[1, 1, 299, 70], confidence=0.99)],
+    )
+    monkeypatch.setattr(route, "request", lambda *a: response)
+    return pixels, response
+
+
+def test_default_cpu_never_starts_a_worker(page, monkeypatch):
+    monkeypatch.delenv("AX_OCR_ENGINE")
+    monkeypatch.setattr(route, "request", lambda *_: pytest.fail("unexpected GPU"))
+    assert route.select(page[0], lambda: {"text": "CPU"}) == ({"text": "CPU"}, {})
+
+
+def test_gpu_first_can_avoid_tesseract_recognition(page):
+    result, trace = route.select(page[0], lambda: pytest.fail("unexpected CPU"))
+    assert trace["selected"] == "cuda" and result["words"][0][4] == page[1]["lines"][0]["text"]
+    assert trace["device"] == "cuda:0" and "text" not in trace
+
+
+@pytest.mark.parametrize("case", ["wrong_gpu", "wrong_model", "nan", "bounds", "empty", "timeout", "failed", "missing"])
+def test_bad_gpu_never_drops_a_page(case, page, monkeypatch):
+    pixels, response = page
+    if case == "wrong_gpu":
+        response["device"] = "cpu"
+    if case == "wrong_model":
+        response["model"] = "other"
+    if case == "nan":
+        response["lines"][0]["confidence"] = float("nan")
+    if case == "bounds":
+        response["lines"][0]["box"][2] = 301
+    if case == "empty":
+        response["lines"] = []
+    if case == "timeout":
+
+        def fail(*a):
+            raise TimeoutError
+
+        monkeypatch.setattr(route, "request", fail)
+    if case == "failed":
+        response.update(error="oom")
+    if case == "missing":
+        monkeypatch.delenv("AX_OCR_MODELS")
+    value, trace = route.select(pixels, lambda: dict(text="original"))
+    assert value["text"] == "original" and trace["selected"] == "tesseract"
+    assert trace["reason"] and "original" not in str(trace)
+
+
+@pytest.mark.parametrize("mode", ["cuda", "compare"])
+def test_conflicting_readings_keep_cpu_and_require_review(page, monkeypatch, mode):
+    monkeypatch.setenv("AX_OCR_ENGINE", mode)
+    pixels, response = page
+    response["lines"][0]["text"] = "Pressure +125 MPa"
+    value, trace = route.select(pixels, lambda: dict(text="Pressure +12,5 MPa"))
+    assert trace["selected"] == "tesseract" and trace["conflict"]
+    assert value["text"] == "Pressure +12,5 MPa"
+    assert "+12" not in str(trace)
+
+
+def test_plain_unit_spelling_is_not_a_conflict(page, monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    pixels, response = page
+    response["lines"][0]["text"] = "Salt 5,25 mg/dm3"
+    value, trace = route.select(pixels, lambda: dict(text="Salt 5,25 mg/dm\u00b3"))
+    assert trace["selected"] == "tesseract" and not trace["conflict"] and not trace["verbatim"]
+    assert value["text"].endswith("\u00b3")
+
+
+def test_weak_reading_does_not_override_cpu(page):
+    page[1]["lines"][0]["confidence"] = 0.4
+    _, trace = route.select(page[0], lambda: dict(text="source"))
+    assert trace["selected"] == "tesseract" and trace["reason"] == "low_confidence"
+
+
+def test_busy_machine_is_not_bypassed(tmp_path, monkeypatch):
+    from assistant_x.core import lock
+
+    monkeypatch.setenv("AX_HEAVY_LOCK_FILE", str(tmp_path / "lock"))
+    with lock.heavy_task("owner", inherit=False):
+        with pytest.raises(lock.Busy):
+            route.request(np.ones((20, 20), dtype=np.uint8), tmp_path)
+
+
+def test_worker_round_trip_and_wrong_page_rejection():
+    import io
+    import json
+    import hashlib
+    from types import SimpleNamespace
+
+    pixels = np.ones((16, 32), dtype=np.uint8)
+    digest = hashlib.sha256(pixels.tobytes()).hexdigest()
+    worker = route.Worker.__new__(route.Worker)
+    worker.child = SimpleNamespace(
+        stdin=io.BytesIO(), stdout=io.BytesIO((json.dumps(dict(sha256=digest)) + "\n{}\n").encode())
+    )
+    assert worker.send(pixels)["sha256"] == digest
+    assert worker.child.stdin.getvalue()[8:] == pixels.tobytes()
+    with pytest.raises(ValueError, match="Different page"):
+        worker.send(pixels)
