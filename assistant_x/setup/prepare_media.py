@@ -30,7 +30,7 @@ Usage: python -m assistant_x.setup.prepare_media [--out MEDIUM [--models DIR | -
 import argparse, fnmatch, json, os, platform, re, shutil, sys, urllib.error, urllib.request
 from importlib import metadata
 
-from assistant_x.core import proc
+from assistant_x.core import proc, txn
 
 from assistant_x.core import workspace
 from assistant_x.setup import downloads, medium as ML
@@ -269,9 +269,68 @@ def build_python():
 TOP_BATS = ("Setup.bat", "Install-Base.bat", "Update.bat")  # at the top of a medium, beside app
 
 
+ARCHIVE_TOP = {
+    *TOP_BATS,
+    "assistant-x.bat",
+    "intake.bat",
+    "pyproject.toml",
+    ".gitattributes",
+    ".gitignore",
+    "NOTICE",
+    "LICENSE",
+    "AGENTS.md",
+    "CLA.md",
+    *(
+        name + ext
+        for name in ("README", "CHANGELOG", "CONTRIBUTING", "CODE_OF_CONDUCT", "INSTALL_FOR_AI", "SECURITY")
+        for ext in (".md", ".ru.md")
+    ),
+}
+ARCHIVE_DIRS = {
+    "assistant_x": (".py", ".txt", ".json", ".md", ".toml", ".bat", ".ps1"),
+    "docs": (".md",),
+    "requirements": (".txt",),
+    "LICENSES": (".txt",),
+    "scripts": (".py", ".ps1", ".bat"),
+    "plugins": (".json", ".md"),
+    "hooks": ("pre-commit",),
+    ".agents": ("marketplace.json",),
+    ".claude-plugin": ("marketplace.json",),
+}
+
+
+def _archive_files(code):
+    """An unpacked source tree can also contain user documents, cache files and local settings."""
+    for dp, dns, fns in os.walk(code):
+        root = os.path.relpath(dp, code)
+        top = root.split(os.sep)[0]
+        dns[:] = [
+            d
+            for d in dns
+            if (
+                d in ARCHIVE_DIRS
+                if root == "."
+                else (
+                    (not d.startswith(".") or (top == "plugins" and d == ".claude-plugin"))
+                    and d not in ("build", "private", "tests", "__pycache__")
+                    and not d.endswith(".egg-info")
+                )
+            )
+            and not txn.is_link(os.path.join(dp, d))
+        ]
+        for f in fns:
+            if root == ".":
+                if f not in ARCHIVE_TOP:
+                    continue
+            elif f.startswith(".") or (f not in ARCHIVE_DIRS[top] and os.path.splitext(f)[1] not in ARCHIVE_DIRS[top]):
+                continue
+            path = os.path.join(dp, f)
+            if not txn.is_link(path) and os.path.isfile(path):
+                yield os.path.relpath(path, code).replace(os.sep, "/")
+
+
 def app_files(code):
-    """The files of the program for a medium: the ones under Git (the tests aside), else every file but the
-    environment, the build folders and the private notes."""
+    """Prefer tracked sources. Without Git, include only known project locations and source file types."""
     try:
         out = proc.run(["git", "-C", code, "ls-files"], capture_output=True, text=True, check=True).stdout.split("\n")
         files = [f for f in out if f and not f.startswith(APP_SKIP)]
@@ -279,15 +338,7 @@ def app_files(code):
             return files
     except (OSError, proc.CalledProcessError):
         pass
-    files = []
-    for dp, dns, fns in os.walk(code):
-        dns[:] = [
-            d
-            for d in dns
-            if d not in (".venv", ".git", "build", "private", "tests", "__pycache__") and not d.endswith(".egg-info")
-        ]
-        files += [os.path.relpath(os.path.join(dp, f), code).replace(os.sep, "/") for f in fns]
-    return files
+    return sorted(_archive_files(code))
 
 
 def gpu_wheels(packs, cuda=True, dml=True):

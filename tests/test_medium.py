@@ -490,6 +490,45 @@ def test_the_package_metadata():
     assert data["build-system"]["requires"] == ["setuptools>=77"]
 
 
+def test_source_archive_ignores_unrelated_files_and_links(tmp_path, monkeypatch):
+    from assistant_x.setup import prepare_media as media
+
+    def no_git(*args, **kwargs):
+        raise FileNotFoundError
+
+    monkeypatch.setattr(media.proc, "run", no_git)
+    tree = tmp_path / "code"
+    keep = {
+        "assistant_x/intake/tools/region_ocr.py",
+        "README.ru.md",
+        "pyproject.toml",
+        "docs/API.md",
+        "plugins/assistant-x/.claude-plugin/plugin.json",
+        ".agents/plugins/marketplace.json",
+    }
+    omit = {
+        "notes.md",
+        "report.png",
+        ".env",
+        ".ruff_cache/code.py",
+        ".chat_image/script.py",
+        "docs/private/bid.md",
+        "assistant_x/.cache/data.json",
+        "assistant_x/.env.json",
+        "assistant_x/scan.pdf",
+        "tests/test.py",
+    }
+    for name in keep | omit:
+        p = tree / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"example")
+    external = tmp_path / "elsewhere"
+    external.mkdir()
+    (external / "notes.md").write_text("local", encoding="utf-8")
+    junction(tree / "docs" / "linked", external)
+    assert set(media.app_files(str(tree))) == keep
+
+
 def _a_whole_medium(tmp_path, monkeypatch):
     """A medium as prepare-media makes it, without the internet: the program (app, Setup.bat, the wheel of this code),
     a wheel file per version of constraints.txt, the hashed lock and SHA256SUMS.txt."""
