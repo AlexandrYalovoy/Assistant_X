@@ -25,10 +25,6 @@ REF = re.compile(r"» (?:\([^)]*\) )?— \[[A-Z]-\d{5}(?:-\d{2})?((?:, [^\]\n]*?
 CHARS_PER_TOKEN = 3.0
 
 
-def squeeze(s):
-    return re.sub(r"\s+", "", s or "").lower()
-
-
 def pages_of(text):
     return {(m[1], int(m[2] or m[3])) for m in HEAD.finditer(text)}
 
@@ -36,7 +32,9 @@ def pages_of(text):
 def score(item, text, quotes_ok=None):
     got = pages_of(text)
     pages = sum(any((code, p) in got for p in want) for code, want in item["expect"])
-    values = sum(squeeze(v) in squeeze(text) for v in item["values"])
+    from assistant_x.search.evidence import exact_parts
+
+    values = sum(exact_parts(text, [v]) for v in item["values"])
     out = dict(pages=pages, pages_of=len(item["expect"]), values=values, values_of=len(item["values"]))
     out["tokens"] = round(len(text) / CHARS_PER_TOKEN)
     if quotes_ok is not None:
@@ -55,8 +53,16 @@ def verified(m, text):
     lines = QLINE.findall(text)
     ok = 0
     for quote, code, page in lines:
-        answer = m.verify_quote(code, int(page), quote.rstrip("…")[:200])
-        ok += not answer.startswith("Not found")
+        lib = m.lib()
+        if lib is None:
+            continue
+        result = lib.verify_quote(code, int(page), quote)
+        ok += bool(
+            result.get("status") == "found"
+            and result.get("exact")
+            and not result.get("diff")
+            and result.get("page") == int(page)
+        )
     return ok, len(lines)
 
 

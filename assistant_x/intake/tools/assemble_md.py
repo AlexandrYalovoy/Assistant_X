@@ -29,7 +29,7 @@ from assistant_x.core.common import INVISIBLE_RX as INVISIBLE, dehyphenate  # th
 from assistant_x.core.formats import PAGE_WORDS, PAGES_SUFFIX, escape_marker, unescape_text, write_pages_info
 from assistant_x.intake.tools import ocr_page, ocr_score
 from assistant_x.intake.tools.convert_md import kept, words
-from assistant_x.core.textmap import has_formula
+from assistant_x.core.textmap import UNCERTAIN_UNIT, has_formula
 
 MARK = re.compile(rf"^=== (?:{PAGE_WORDS}) (\d+) ===$", re.M)
 LETTER_RX = re.compile(f"[{lang.chars('lower')}]")  # the letters of every active pack, by the lower case
@@ -233,8 +233,11 @@ def complex_table(text):
         if not s.startswith("|"):
             head = None
             continue
-        n = len(s.strip("|").split("|"))
+        fields = s[1:].removesuffix("|").split("|")
+        n = len(fields)
         if head is None:
+            if any(not field.strip() for field in fields):
+                return True
             head = n
         elif n != head:
             return True
@@ -242,7 +245,15 @@ def complex_table(text):
 
 
 def page_flags(text):
-    return [f for f, on in (("complex_table", complex_table(text)), ("formula", has_formula(text))) if on]
+    return [
+        f
+        for f, on in (
+            ("complex_table", complex_table(text)),
+            ("formula", has_formula(text)),
+            ("uncertain_unit", UNCERTAIN_UNIT.search(text)),
+        )
+        if on
+    ]
 
 
 def main(argv):

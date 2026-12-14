@@ -273,9 +273,17 @@ def cut(text, n):
 
 
 def on_page(text, quote):
-    """Is every cell of a quote (a row "a | b", or a sentence) in the text of its page, spaces and marks aside?"""
-    page = squash_all(text)
-    return all(squash_all(x) in page for x in quote.split(" | ") if squash_all(x))
+    """Check the complete row, never a collection of values from unrelated cells."""
+    from assistant_x.search.evidence import exact_parts
+
+    return exact_parts(text, [quote])
+
+
+def cached_on_page(text, quote):
+    head, sep, row = quote.partition(": ")
+    if sep and " | " in head:
+        return any(kind == "row" and on_page(header, head) and on_page(unit, row) for kind, unit, header in units(text))
+    return on_page(text, quote)
 
 
 def squash_all(s):
@@ -290,7 +298,7 @@ def line(query, r, lang="en"):
     header = r.get("header") or ""
     if given and not header and ": " in given and " | " in given.split(": ", 1)[0]:  # "header: row" of a table
         header, given = given.split(": ", 1)
-    if given and not on_page(r.get("text") or "", given):
+    if given and not cached_on_page(r.get("text") or "", f"{header}: {given}" if header else given):
         given = ""  # a quote of a key norm the page text does not hold (a recognition slip, a glued caption): never shown
     if (r.get("quote") and given) or (given and found(stems(query), given) and value_rx().search(CLAUSE.sub("", given))):
         quote = given  # the evidence answers the question: it has a word of it and a value

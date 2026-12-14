@@ -14,6 +14,7 @@ Usage: assistant-x search "question" [--k 10] [--section Standards] [--code L-00
 import argparse, difflib, json, os, re, threading
 from assistant_x.core import card as C
 from assistant_x.core import debuglog, lang
+from assistant_x.search.evidence import exact_parts, risks
 from assistant_x.core.common import (
     load_config,
     connect,
@@ -95,23 +96,7 @@ PAGE_SQL = "p.label, p.ocr_score AS page_score, p.flags AS page_flags"
 
 
 def numeric_quote_on_page(page, parts):
-    """Match quantitative extracts in reading order with unit case, decimals, signs and token boundaries intact."""
-    # Whitespace and GFM cell dividers vary with extraction. Unit prefixes and powers are case- and glyph-sensitive.
-    page = " ".join(page.replace("|", " ").split())
-    offset = 0
-    for part in parts:
-        part = " ".join(part.replace("|", " ").split())
-        if not part:
-            continue
-        left = r"(?<!\w)" if part[0].isalnum() else ""
-        if part[0].isdigit():
-            left += r"(?<![.,+\-−±<>≤≥])(?<![+\-−±<>≤≥] )"
-        right = r"(?!\w|[.,]\d|\s*[/^])" if part[-1].isalnum() else ""
-        match = re.compile(left + re.escape(part) + right).search(page, offset)
-        if not match:
-            return False
-        offset = match.end()
-    return True
+    return exact_parts(page, parts)
 
 
 class OldBase(RuntimeError):
@@ -667,7 +652,14 @@ class Library:
                 fused[i] *= TOC_WEIGHT
         order.sort(key=lambda i: -fused[i])
         if rerank and order:
-            order = self.rerank(query, order, rows, fused, stats)
+            try:
+                order = self.rerank(query, order, rows, fused, stats)
+            except Exception as exc:
+                # Retain the fused results. A transient model failure must not become "no evidence".
+                debuglog.log_error("reranking search results", exc)
+                stats.update(rerank=False, rerank_error=type(exc).__name__)
+                stats.pop("rerank_top", None)
+                stats.pop("sure", None)
         order = [i for i in first if i in rows] + [i for i in order if i not in first]
         fill = max_per_doc is None  # the default quota gives way to free places; one asked for holds
         max_per_doc = MAX_PER_DOC if fill else max_per_doc
@@ -699,6 +691,7 @@ class Library:
                     sure=(stats.get("sure") or {}).get(r["id"]),
                     label=None if card else r["label"] or self.printed(r["code"]).get(r["page"]),
                     page_note="" if card else page_note(r["page_score"], r["page_flags"]),
+                    flags="" if card else r["page_flags"] or "",
                 )
             )
             seen[at] = out[-1]
@@ -816,6 +809,10 @@ class Library:
                 flags=[f for f in (flags or "").split(",") if f],
                 exact=exact,
                 ratio=ratio,
+                source_check="not_checked",
+                structure_check="not_checked",
+                risks=risks(next((s for p, s in texts if p == at), text), flags)
+                + (["low_ocr"] if score is not None and score < QUALITY["ocr_note"] else []),
                 closest=closest,
                 diff=diff,
             )
@@ -825,24 +822,14 @@ class Library:
         want = skeleton(text)
         if not texts or not want:
             return result("not_found", page, False, diff="no text of this page in the library" if want else "an empty quote")
-        numeric = DIGIT_RX.search(text) is not None
         for p, t in texts:
-            matched = numeric_quote_on_page(t, [text]) if numeric else want in skeleton(t)
+            matched = exact_parts(t, [text])
             if matched:
                 return result("found" if p == page else "found_nearby", p, True, 1.0, closest_window(t, text)[1])
         parts = [s for s in (skeleton(x) for x in ELLIPSIS.split(text)) if s]
         if len(parts) > 1:
             for p, t in texts:
-                if numeric:
-                    matched = numeric_quote_on_page(t, ELLIPSIS.split(text))
-                else:
-                    body, at = skeleton(t), 0
-                    for s in parts:
-                        at = body.find(s, at)
-                        if at < 0:
-                            break
-                        at += len(s)
-                    matched = at >= 0
+                matched = exact_parts(t, ELLIPSIS.split(text))
                 if matched:
                     first = closest_window(t, ELLIPSIS.split(text)[0])[1]
                     return result(
@@ -1040,9 +1027,14 @@ def _cut(text, ends, max_chars):
     return text[:max_chars] + f"\n\n…text cut at {max_chars} characters: {rest}, ask for them separately"
 
 
-def page_note(score, flags):
+def page_note(score, flags, text=""):
     """What Claude should know of one page before citing it: a low recognition score, a complex table."""
     out = []
+    warnings = risks(text, flags)
+    if "formula" in warnings:
+        out.append("formula: check signs, powers and denominators against the original page_image")
+    if "uncertain_unit" in warnings or "replacement_character" in warnings:
+        out.append("uncertain unit or missing glyph: withhold the value until checked against the original")
     if score is not None and score < QUALITY["ocr_note"]:
         out.append(f"recognition score {score:.0f} of 100 on this page: check words and figures with page_image")
     if "complex_table" in (flags or "").split(","):

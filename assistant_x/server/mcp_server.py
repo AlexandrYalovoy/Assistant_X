@@ -858,7 +858,10 @@ def key_hits(query):
         )
         if not row:
             continue  # a document taken out since the list was built
-        text = (row["text"] or "").strip()  # the whole page: the answer shows the lines of the question (window)
+        text = (row["text"] or "").strip()
+        if not text:
+            continue
+        evidence = e["quote"] if quotes_mod.cached_on_page(text, e["quote"]) else ""
         out.append(
             dict(
                 code=e["code"],
@@ -868,7 +871,7 @@ def key_hits(query):
                 year=row["year"],
                 page_numbering=row["page_offset"],
                 heading="key norm of the topic",
-                text=text or e["quote"],
+                text=text,
                 quality=row["quality"] or "",
                 issue=row["issue"] or "",
                 kind="text",
@@ -876,13 +879,13 @@ def key_hits(query):
                 personal=bool(row["personal"]),
                 named=False,
                 label=row["label"],
-                page_note=page_note(row["ocr_score"], row["flags"]),
+                page_note=page_note(row["ocr_score"], row["flags"], text),
                 level=e.get("level"),
                 designation=row["designation"] or "",
                 applicability_source=row["applicability_source"] or "",
                 edition=row["edition"] or "",
                 jurisdiction=row["jurisdiction"] or "",
-                evidence=e["quote"],  # why the page is a key norm of the topic; the quote is picked for the question
+                evidence=evidence,
                 key=True,
             )
         )
@@ -970,6 +973,8 @@ def search_note(stats, light, query="", res=None):
         why = cpu_pending() if light else DENSE_PENDING
     else:
         why = ""
+    if stats.get("rerank_error"):
+        why = (why + "\n" if why else "") + "Reranking failed. Results use the initial ranking. Verify the cited pages."
     words = missing_note(query, res) if meaning_unsure(stats) else ""  # a word missing alone says little
     return "\n".join(x for x in (why, low_closeness(stats) or words or near_only(stats), gap) if x)
 
@@ -1089,11 +1094,14 @@ def read_pages(code: str, start_page: int, end_page: int) -> str:
         return f"No text for {code}, pages {start_page}-{end_page}."
     info = lib().page_info(code, start_page, end_page)
     printed = [f"PDF {p} = p. {label}" for p, (label, _, _) in info.items() if label]
-    notes = [f"Page: PDF {p} — {n}" for p, (_, score, flags) in info.items() if (n := page_note(score, flags))]
+    bodies = dict(common.split_pages(txt))
+    notes = [
+        f"Page: PDF {p} — {n}" for p, (_, score, flags) in info.items() if (n := page_note(score, flags, bodies.get(p, "")))
+    ]
     if printed:
         txt += "\n\nPrinted pages: " + ", ".join(printed)
     if notes:
-        txt += "\n\n" + "\n".join(notes)
+        txt = "\n".join(notes) + "\n\n" + txt
     if asked > end_page:
         txt += f"\n\nShown pages {start_page}–{end_page}, ask for the rest with another call."
     # the references ready to copy, on top: the compact mode keeps the start of a long answer
@@ -1286,10 +1294,10 @@ def verify_quote(code: str, page: int, text: str) -> str:
     else:
         out = (
             f"Not found on PDF {max(1, r['asked'] - 1)}–{r['asked'] + 1} of {r['code']}. The closest place is on "
-            f"{where} (similarity {r['ratio']:.2f}): {r['diff']}.{seen}\nDo not quote it word for word: give it as a "
-            'paraphrase marked "(paraphrase)", or read the page again (read_pages, page_image).'
+            f"{where} (similarity {r['ratio']:.2f}): {r['diff']}.{seen}\nRead the original or report the gap. "
+            'Only give a supported statement as a "(paraphrase)". Never infer an unsupported number.'
         )
-    note = page_note(r["ocr_score"], ",".join(r["flags"]))
+    note = page_note(r["ocr_score"], ",".join(r["flags"]), text)
     return out + (f"\nPage: {note}" if note else "")
 
 

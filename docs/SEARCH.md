@@ -356,3 +356,9 @@ library, 120 Russian and 80 English, Core Ultra 9 275HX): int8 accepted only whe
 vectors is 0.99 or more and every one 0.97 or more — one scale per tensor gave 0.980 (min 0.972), a scale per channel
 0.983 (min 0.970), per channel with the first and the last layer in float32 0.984 (min 0.970): all refused, so the
 processor keeps float32 (1.3 fragments/s in ONNX float32, 2.2 in int8).
+
+## Recovering an interrupted build
+
+The index commits the card, pages and search fragments together per document. A pending map update survives an interruption. Rerun the build after the cause has been fixed. Use `assistant-x check --storage` to check page counts and missing full-text rows in current and pending databases. Use `assistant-x check --deep` to compare stored page bodies, hashes and fragment boundaries with source texts as well. Both checks only read. Keep the regular card check. After reviewing the findings, `assistant-x build --repair` reconstructs affected documents in the normal build target (the pending database when present). Recheck and run the usual embedding step. A difference in the previous active database can remain until the pending one is published.
+
+A quote match checks extracted text. `source_check=not_checked` and `structure_check=not_checked` leave the original and table layout unverified. Treat uncertain units, reduced resolution, truncated text and formula warnings as reasons to check the source. Ellipses can conceal a condition or negation.

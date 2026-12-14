@@ -94,7 +94,14 @@ def test_a_package_carries_the_key_norms_with_its_codes_renamed(tmp_path, monkey
     a = make_library(str(tmp_path / "A"))
     build(a)
     cfg = load_config(a)
-    e = dict(code="N-00001", pdf_page=1, level=5, quote="q", designation="", title="")
+    e = dict(
+        code="N-00001",
+        pdf_page=2,
+        level=5,
+        quote="\u043e\u0431\u0432\u043e\u0434\u043d\u0451\u043d\u043d\u043e\u0441\u0442\u0438",
+        designation="",
+        title="",
+    )
     K.write(K.path_of(cfg), {"topics": [dict(TOPIC, entries=[e, dict(e, code="N-07777")])]})
     pkg = str(tmp_path / "a.axbase")
     X.export(cfg, settings.load(a)[1], pkg, "test-a", "1.0", say=lambda _: None)

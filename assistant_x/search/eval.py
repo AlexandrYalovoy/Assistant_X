@@ -125,8 +125,9 @@ def quote_found(lib, res, want, phrase):
         for r in res
         if r.get("kind") != "card" and any(norm(r["code"]) == c and a <= r["page"] <= b for c, a, b in want)
     }
-    goal = same_phrase(phrase)
-    return any(goal in same_phrase(lib.pages(code, page, page)) for code, page in sorted(pages))
+    from assistant_x.search.evidence import exact_parts
+
+    return any(exact_parts(lib.page_text(code, page), [phrase]) for code, page in sorted(pages))
 
 
 def summary(rows):

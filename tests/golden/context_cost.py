@@ -19,21 +19,16 @@ def score(item, out):
     hits = {(h["code"], h.get("pdf_page")) for h in out["matches"] + out["pages"]}
     bodies = {(h["code"], h["pdf_page"]): re.sub(r"^=== page \d+ ===\s*", "", h["text"]) for h in out["pages"] if h["text"]}
     # Match within one expected page, with token boundaries: 5 m must not match 15 mm.
-    texts = [bodies[(c, p)].casefold() for c, pages in expected for p in pages if (c, p) in bodies]
-    values = item.get("values", [])
-    patterns = []
-    for value in values:
-        literal = r"\s*".join(re.escape(w) for w in value.casefold().split())
-        suffix = r"(?!\w|[.,]\d)"
-        if value.rstrip()[-1:].isalpha():
-            suffix += r"(?!\s*/)"
-        patterns.append(r"(?<!\w)(?<!\d[.,])" + literal + suffix)
+    from assistant_x.search.evidence import exact_parts
 
-    def verified(value, pattern):
+    texts = [bodies[(c, p)] for c, pages in expected for p in pages if (c, p) in bodies]
+    values = item.get("values", [])
+
+    def verified(value):
         cells = item.get("table_evidence", {}).get(value)
         if not cells:
-            return any(re.search(pattern, text) for text in texts)
-        header, label = (s.casefold() for s in cells)
+            return any(exact_parts(text, [value]) for text in texts)
+        header, label = cells
         for body in texts:
             column = None
             for line in body.splitlines():
@@ -42,12 +37,12 @@ def score(item, out):
                     continue
                 fields = [s.strip() for s in line.strip().strip("|").split("|")]
                 if header in fields:
-                    column = fields.index(header)
+                    column = fields.index(header) if fields.count(header) == 1 else None
                 elif (
                     column is not None
                     and column < len(fields)
                     and fields[0] == label
-                    and re.fullmatch(pattern, fields[column])
+                    and " ".join(fields[column].split()) == " ".join(value.split())
                 ):
                     return True
         return False
@@ -56,7 +51,7 @@ def score(item, out):
         pages=sum(any((c, p) in hits for p in pages) for c, pages in expected),
         read=sum(any((c, p) in bodies for p in pages) for c, pages in expected),
         pages_of=len(expected),
-        values=sum(verified(value, pattern) for value, pattern in zip(values, patterns)),
+        values=sum(verified(value) for value in values),
         values_of=len(values),
     )
 

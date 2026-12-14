@@ -108,9 +108,21 @@ def formula_number(num):
     return not (re.fullmatch(r"(19|20)\d\d", num) or len(num) > 9)
 
 
+# Discovery only. An equals sign does not establish the order of a stacked fraction.
+EXPRESSION = re.compile(
+    r"(?<![\w=])[^\W\d_](?:[_\d\u2080-\u2089]{0,5})[ \t]*=[ \t]*(?![=])"
+    r"(?:<br\s*/?>|\n|[^\n|]{0,90}[/+*\u00b7\u00d7\u2212\u221a^²³\u2070-\u207f\u2080-\u2089-])",
+    re.I,
+)
+LETTER_EQUATION = re.compile(r"\([^\W\d_]\.\d{1,3}(?:\.\d{1,3})?\)(?:<br>)?[ \t]*$", re.M)
+UNCERTAIN_UNIT = re.compile(r"(?i)\b[a-z\u0400-\u04ff]{1,5}\s*/\s*[a-z\u0400-\u04ff]{1,4}\s*[*?\ufffd]")
+
+
 def has_formula(text):
-    """True when a line of the text ends with an equation number ("(12)", "(4.3)"): a page with a formula."""
-    return any(formula_number(norm(m.group(1))) for m in DEF_RX["f"].finditer(text))
+    """Recognize a numbered equation or an expression requiring a layout check."""
+    return bool(EXPRESSION.search(text) or LETTER_EQUATION.search(text)) or any(
+        formula_number(norm(m.group(1))) for m in DEF_RX["f"].finditer(text)
+    )
 
 
 def norm(num):

@@ -12,6 +12,7 @@ page bodies with ready citations, source quality and search notes. balanced is t
 import argparse, json
 
 from assistant_x.core.formats import escape_marker, page_marker
+from assistant_x.search.evidence import risks
 
 MODES = {"fast": (3, 1, 12000), "balanced": (4, 2, 24000), "deep": (8, 5, 40000)}
 INSTRUCTION = (
@@ -126,7 +127,10 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 "citation": quotes_mod.head_cite(query, r, lang),
                 "suspect_text": m.addressed_to_ai(text),
                 "source_quality": r.get("quality") or "",
-                "page_note": r.get("page_note") or "",
+                "page_note": " ".join(dict.fromkeys(filter(None, [r.get("page_note"), m.page_note(None, "", body)]))),
+                "risks": risks(body, r.get("flags", "")) + (["truncated"] if truncated else []),
+                "source_check": "not_checked",
+                "structure_check": "not_checked",
                 "truncated": truncated,
                 "jurisdiction": r.get("jurisdiction") or "unknown",
                 "year": r.get("year"),

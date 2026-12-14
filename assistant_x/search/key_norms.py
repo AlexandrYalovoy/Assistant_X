@@ -74,6 +74,19 @@ def evidence(topic, text):
     return quotes.cut(best, quotes.QUOTE_CHARS) if score > 0 else ""
 
 
+def _profile_key(cfg, topics):
+    import hashlib
+
+    spec = json.dumps([2, cfg.get("profile"), topics], sort_keys=True, default=str)
+    return hashlib.sha256(spec.encode()).hexdigest()
+
+
+def _fingerprint(profile_key, card, text):
+    import hashlib
+
+    return hashlib.sha256(f"{profile_key}:{card}:{text}".encode()).hexdigest()
+
+
 def build(lib, topics, say=print):
     """{topics: [{id, name, ask, entries: [{code, designation, title, level, pdf_page, quote}]}], verified, dropped}.
     The norms of a supplement jurisdiction (American, European… of the profile) are no key norms: the key norms are
@@ -115,7 +128,11 @@ def build(lib, topics, say=print):
         entries.sort(key=lambda e: e["level"] if e["level"] is not None else 99)  # stable: the search order in a level
         out.append(dict(id=t["id"], name=t["name"], ask=t["ask"], entries=entries[:PER_TOPIC]))
         say(f"{t['id']}: {len(entries[:PER_TOPIC])} pages ({', '.join(e['code'] for e in entries[:PER_TOPIC])})")
-    seen = {c: s or "" for c, s in lib.con.execute("SELECT code, card_sha FROM docs WHERE code LIKE 'N-%'")}
+    profile_key = _profile_key(lib.cfg, topics)
+    seen = {
+        c: _fingerprint(profile_key, s, t)
+        for c, s, t in lib.con.execute("SELECT code,card_sha,text_sha FROM docs WHERE code LIKE 'N-%'")
+    }
     return dict(
         version=1,
         built=datetime.date.today().isoformat(),
@@ -145,16 +162,25 @@ def update(cfg, db=None, say=print):
         data = dict(version=1, built=datetime.date.today().isoformat(), topics=[], verified=0, dropped=0, seen={})
     con = connect(db or cfg["db"], readonly=True)
     try:
+        profile_key = _profile_key(cfg, topics)
         docs = {
-            r[0]: r
+            r[0]: (r[0], _fingerprint(profile_key, r[1], r[5]), r[2], r[3], r[4])
             for r in con.execute(
-                "SELECT code, card_sha, designation, title, json_extract(card, '$.doc.jurisdiction') FROM docs "
+                "SELECT code, card_sha, designation, title, json_extract(card, '$.doc.jurisdiction'),text_sha FROM docs "
                 "WHERE code LIKE 'N-%'"
             )
         }
         seen = data.get("seen")
         if seen is None:
-            seen = {c: r[1] or "" for c, r in docs.items()}
+            # Imported lists may have remapped codes. Never bless a stale excerpt on migration.
+            seen = {c: r[1] for c, r in docs.items()}
+            for topic in data.get("topics", []):
+                for e in topic.get("entries", []):
+                    row = con.execute(
+                        "SELECT text FROM pages WHERE code=? AND page=?", (e["code"], e["pdf_page"])
+                    ).fetchone()
+                    if not row or not quotes.cached_on_page(row[0], e.get("quote", "")):
+                        seen[e["code"]] = "stale"
         gone = {c for c in seen if c not in docs or (docs[c][1] or "") != seen[c]}
         fresh = [c for c, r in docs.items() if seen.get(c) != (r[1] or "") or c in gone]
         prof = config.profile_dir(cfg.get("profile")) if cfg.get("profile") else None
@@ -225,6 +251,8 @@ def check(cfg, con):
             row = con.execute("SELECT text FROM pages WHERE code=? AND page=?", (e["code"], e["pdf_page"])).fetchone()
             if row is None:
                 out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} is not in the base")
+            elif not quotes.cached_on_page(row[0], e.get("quote", "")):
+                out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} no longer contains the quoted extract")
             elif not has(t.get("ask") or [], words(row[0])):
                 out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} no longer has the words of the topic")
     return out
@@ -296,6 +324,7 @@ def write(path, data):
     with open(path + ".tmp", "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False, indent=1)
     os.replace(path + ".tmp", path)
+    _cache.pop(path, None)
 
 
 def merge(own, other, skip=()):
