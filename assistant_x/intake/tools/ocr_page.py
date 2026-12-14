@@ -425,7 +425,8 @@ def needs_sparse(m):
     """Retry an empty scan or a weak reading with many fragmented labels."""
     if not m.get("tokens"):
         return "tokens" in m
-    return (m.get("score") or 0) < 40 and (m.get("low") or 0) >= 0.45
+    # Dense sheets can tie up a worker for another full page without isolating labels.
+    return m["tokens"] <= 512 and (m.get("score") or 0) < 40 and (m.get("low") or 0) >= 0.45
 
 
 def prefer_sparse(first, alternate):
