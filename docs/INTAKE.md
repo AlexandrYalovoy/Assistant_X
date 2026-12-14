@@ -600,3 +600,28 @@ For a workbook, check the cell range and the generated PDF copy. If printing cli
 In a mixed PDF, intake can retry weak prose layers on individual pages. The file state records the pages tried and which readings were kept in `ocr_page_attempts`. Check tables, formulas and drawings against the page image. An interrupted hidden-text check puts the file in the error state.
 
 The transfer plan records the source SHA-256. When the content changes, repeat intake, review the revised cards and rebuild the plan.
+
+## Resuming an interrupted apply
+
+Keep the batch workspace and resume that exact batch. Review the plan before retrying. A changed plan invalidates its earlier confirmation. A resumed apply checks the presence and digests of originals already moved. Stop and restore a verified copy on a discrepancy. When both source and destination exist, check the version replacement chain. The completion marker follows verification of the final files.
+
+For cross-volume file moves, the program stages a temporary file on the destination volume, verifies SHA-256, publishes the file and then removes the source. Permission errors stop the operation. The machine lock still applies.
+
+## Checking a line before a rebuild
+
+For a ruled table on a scan, use `inspect_page` with a tight region, `read_scan=true` and the number of header rows. The reader compares cells at two scales. A disagreement or an unaligned second pass leaves the affected value unset. Inspect the header and the original image with `page_image` before relying on a result. Matching text can still contain the same error twice.
+
+A separate command compares one to eight printed lines on one PDF page, without changing intake, the index or the library. Repeat `--region` for each line. Coordinates are left, top, right and bottom fractions of the displayed sheet, measured from the top left.
+
+```console
+python -m assistant_x.intake.tools.ocr_compare example.pdf --page 3 --region 0.30 0.20 0.43 0.24 --mode cpu
+```
+
+The default `cpu` mode uses Tesseract. A readable text layer skips recognition. Check whether it matches the image. The JSON report contains document text and should stay local.
+
+The optional `compare` mode retains the CPU reading alongside the GPU candidate. Supply a trusted absolute `--gpu-python` path with NumPy and ONNX Runtime for CUDA, `--model-dir` and the lowercase `--sha256` of the exact bytes of `recognizer.json`. Nothing is downloaded. The directory must contain the following files.
+
+- `recognizer.json` specifies integer `version` 1, `width` from 64 to 1280, `height` from 16 to 96, an ordered `alphabet` array excluding the blank, a nonempty `license` string and the lowercase `model_sha256` digest. Verify model provenance, license terms and the manifest digest independently.
+- `recognizer.onnx` is a single self-contained model up to 256 MiB. Input is float32 NCHW with three copies of grayscale scaled to [−1, 1], resized proportionally with nearest neighbor sampling and padded with zeros on the right. Output is a batch of per-step CTC probabilities with blank index 0. The worker requires CUDA device 0.
+
+The pilot always runs CPU OCR on image regions first. The `auto` comparison requires an explicit `--qualified-sha256` equal to the manifest digest. Supply it only after testing the exact deployment against reviewed samples. A disagreement then leaves `selected` empty. A missing backend, invalid response or timeout preserves the CPU result and reports the reason. This pilot does not accelerate regular intake or validate a model for production.

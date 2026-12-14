@@ -1,0 +1,199 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Offline line OCR pilot for explicitly selected PDF regions, without index or intake mutations.
+
+python -m assistant_x.intake.tools.ocr_compare FILE --page 3 --region .08 .12 .33 .18
+"""
+
+import argparse
+import base64
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import sys
+import time
+
+from assistant_x.core import lock, proc
+from assistant_x.intake.tools import region_ocr
+from assistant_x.server.page_layout import clip, region_ok
+
+
+def local_worker(python, directory, digest):
+    """Only CLI options select an interpreter and deployment. Nothing from a document selects executable code."""
+    if not re.fullmatch("[0-9a-f]{64}", digest):
+        raise ValueError("Expected the SHA-256 of recognizer.json.")
+    script = Path(__file__).with_name("line_worker.py").resolve()
+
+    def execute(items):
+        request = dict(folder=str(directory.resolve()), digest=digest, items=items)
+        out = proc.run([str(python), "-I", str(script)], input=json.dumps(request).encode(), capture_output=True, timeout=45)
+        if out.returncode or len(out.stdout) > 512000:
+            raise RuntimeError("worker_exit")
+        result = json.loads(out.stdout)
+        if result.get("error") == "oom":
+            raise MemoryError
+        if result.get("error") == "no_cuda_provider":
+            raise RuntimeError("no_cuda_provider")
+        if "lines" not in result or "error" in result or not isinstance(result["lines"], list):
+            raise RuntimeError("worker_failure")
+        for row in result["lines"]:
+            if (
+                not isinstance(row, dict)
+                or row.get("device") != "cuda:0"
+                or not isinstance(row.get("runtime"), str)
+                or not row["runtime"]
+                or not re.fullmatch("[0-9a-f]{64}", str(row.get("model_sha256", "")))
+            ):
+                raise ValueError("Unexpected device or model.")
+        return result["lines"]
+
+    return execute
+
+
+def _run(items, engine, split=True):
+    """A failed worker never discards completed CPU evidence. Only an OOM permits a single split."""
+    try:
+        rows = engine(items)
+        if not isinstance(rows, list) or len(rows) != len(items):
+            raise ValueError
+        checked = {}
+        for row in rows:
+            if not isinstance(row, dict) or not isinstance(row.get("text"), str) or len(row["text"]) > 2000:
+                raise ValueError
+            confidence = row.get("confidence")
+            if type(confidence) not in (int, float) or not 0 <= confidence <= 1:
+                raise ValueError
+            checked[row["id"]] = row
+        if set(checked) != {i["id"] for i in items}:
+            raise ValueError
+        return checked
+    except MemoryError:
+        if split and len(items) > 1:
+            m = len(items) // 2
+            return {**_run(items[:m], engine, False), **_run(items[m:], engine, False)}
+        reason = "oom"
+    except proc.TimeoutExpired:
+        reason = "timeout"
+    except (RuntimeError, ValueError, OSError, TypeError, KeyError, AttributeError) as e:
+        reason = "no_cuda_provider" if str(e) == "no_cuda_provider" else "invalid_or_unavailable_worker"
+    return {row["id"]: dict(error=reason) for row in items}
+
+
+def review(file, page, regions, mode="cpu", engine=None, qualified=False):
+    """Compare candidates on one page. An agreement does not establish source validity or correct crop selection."""
+    import pymupdf as fitz
+
+    if mode not in ("cpu", "compare", "auto") or not 1 <= len(regions) <= 8 or not all(r and region_ok(r) for r in regions):
+        raise ValueError("Use 1 to 8 normalized line regions.")
+    if type(page) is not int or page < 1:
+        raise ValueError("Use a positive PDF page number.")
+    started = time.monotonic()
+    lines = []
+    batch = []
+    fallback = "not_qualified" if mode == "auto" and not qualified else "not_configured" if engine is None else None
+    with fitz.open(file) as doc:
+        if not doc.is_pdf or doc.needs_pass or page > doc.page_count:
+            raise ValueError("An accessible PDF and page are required.")
+        p = doc[page - 1]
+        for i, region in enumerate(regions):
+            rect = clip(p, region)
+            raw = p.get_text("text", clip=rect * p.derotation_matrix).strip()
+            row = dict(index=i, region=region, source_check="not_checked")
+            lines.append(row)
+            if raw and "\ufffd" not in raw:
+                row.update(source="text_layer", state="native", selected=raw[:2000] if len(raw) <= 2000 else None)
+                continue
+            dpi = min(300, math.floor(72 * math.sqrt(1450000 / rect.get_area())))
+            if (
+                dpi < 150
+                or min(rect.width, rect.height) < 2
+                or rect.width * dpi / 72 > 5998
+                or rect.height * dpi / 72 > 1198
+            ):
+                raise ValueError("Select a single smaller printed line.")
+            pix = p.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, alpha=False, clip=rect)
+            sha = hashlib.sha256(pix.samples).hexdigest()
+            identity = hashlib.sha256(json.dumps([page, i, region, p.rotation, sha]).encode()).hexdigest()
+            t0 = time.monotonic()
+            words, language = region_ocr.tesseract(pix.tobytes("png"), dpi, 7)
+            text = " ".join(w[4] for w in words)
+            row.update(
+                id=identity,
+                source="tesseract",
+                selected=text or None,
+                state="cpu" if mode == "cpu" else fallback,
+                cpu=dict(
+                    text=text,
+                    language=language,
+                    dpi=dpi,
+                    seconds=round(time.monotonic() - t0, 4),
+                    image_sha256=sha,
+                    words=[dict(text=w[4], region=region_ocr._rect(region, w[:4])) for w in words],
+                ),
+            )
+            if mode != "cpu" and fallback is None:
+                batch.append(
+                    dict(
+                        id=identity,
+                        width=pix.width,
+                        height=pix.height,
+                        sha256=sha,
+                        gray=base64.b64encode(pix.samples).decode("ascii"),
+                    )
+                )
+    t0 = time.monotonic()
+    if batch:
+        gpu = _run(batch, engine)
+        for row in lines:
+            if row["source"] != "tesseract":
+                continue
+            item = gpu[row["id"]]
+            if "error" in item:
+                row.update(state="cpu_fallback", reason=item["error"])
+                continue
+            agree = bool(row["selected"]) and row["selected"] == item["text"]
+            row.update(gpu=item, state="agreement" if agree else "conflict")
+            if mode == "auto" and not agree:
+                row["selected"] = None
+    return dict(
+        mode=mode,
+        page=page,
+        lines=lines,
+        gpu_wall_s=round(time.monotonic() - t0, 4) if batch else None,
+        elapsed_s=round(time.monotonic() - started, 4),
+        note="Pilot only. Source and region applicability require review.",
+    )
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("file", type=Path)
+    ap.add_argument("--page", required=True, type=int)
+    ap.add_argument("--region", action="append", nargs=4, type=float, required=True)
+    ap.add_argument("--mode", choices=("cpu", "compare", "auto"), default="cpu")
+    ap.add_argument("--model-dir", type=Path)
+    ap.add_argument("--sha256")
+    ap.add_argument("--qualified-sha256")
+    ap.add_argument("--gpu-python", type=Path, default=Path(sys.executable))
+    a = ap.parse_args(argv)
+    if a.gpu_python and not a.gpu_python.is_absolute():
+        ap.error("Use an absolute path for --gpu-python.")
+    if bool(a.model_dir) != bool(a.sha256):
+        ap.error("Supply --model-dir and --sha256 together.")
+    try:
+        engine = local_worker(a.gpu_python, a.model_dir, a.sha256) if a.model_dir and a.mode != "cpu" else None
+        with lock.heavy_task("OCR line comparison"):
+            report = review(
+                a.file, a.page, a.region, a.mode, engine, qualified=bool(a.sha256 and a.qualified_sha256 == a.sha256)
+            )
+        report["bundle_sha256"] = a.sha256
+        print(json.dumps(report, ensure_ascii=True, allow_nan=False))
+    except (ValueError, OSError, RuntimeError, proc.TimeoutExpired) as e:
+        ap.error(f"Comparison incomplete ({type(e).__name__}). Check the local tools, model, file and selected regions.")
+
+
+if __name__ == "__main__":
+    main()
