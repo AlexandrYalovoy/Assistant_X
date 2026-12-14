@@ -96,6 +96,20 @@ def test_dense_table_preserves_cells_with_a_hard_page_limit():
         gpu.boxes(heat, 200, 200, scipy)
 
 
+def test_high_resolution_is_selective_and_reduced_on_retry():
+    uniform = np.full((1940, 1370), 180, np.uint8)
+    assert gpu.detection_limit(uniform, 16) == 1536
+    uniform[:450] = 155
+    assert gpu.detection_limit(uniform, 16) == 2176
+    assert gpu.detection_limit(uniform, 8) == 1536
+    assert gpu.detection_limit(uniform[:400, :500], 16) == 1536
+    uniform.fill(255)
+    uniform[::4] = 0
+    assert gpu.detection_limit(uniform, 16) == 1536
+    assert gpu.detection_limit(uniform[:, :700], 16) == 2176
+    assert gpu.detection_limit(uniform.T[:700], 8) == 1536
+
+
 def test_short_line_batches_and_memory_retry():
     assert gpu.batch_limit(320, 16) == 64
     assert gpu.batch_limit(960, 16) == 21

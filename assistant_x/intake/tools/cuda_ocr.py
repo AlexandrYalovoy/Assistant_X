@@ -124,6 +124,22 @@ def boxes(heat, w, h, ndi):
     return [r for row in rows for r in sorted(row)]
 
 
+def detection_limit(pixels, batch_size):
+    """Give wide drawings and faint paper more detail, but cap the memory retry."""
+    import numpy as np
+
+    h, w = pixels.shape
+    if batch_size < 16 or max(w, h) <= 1536:
+        return 1536
+    if max(w, h) >= 2 * min(w, h):
+        return 2176
+    sample = pixels[:: math.ceil(h / 160), :: math.ceil(w / 160)]
+    low, middle, high = np.percentile(sample, (10, 50, 90))
+    if 100 <= middle < 250 and 4 <= high - low < 125:
+        return 2176
+    return 1536
+
+
 def batch_limit(width, batch_size):
     """Pack short labels together, keeping the previous pixel bound and a smaller OOM retry."""
     if batch_size < 16:
@@ -282,7 +298,8 @@ class Engine:
         if pixels.ndim != 2 or pixels.dtype != np.uint8 or min(pixels.shape) < 16 or pixels.size > MAX_PIXELS:
             raise ValueError("Unsupported page size or color space")
         h, w = pixels.shape
-        ratio = min(1.0, 1536 / max(h, w))
+        limit = detection_limit(pixels, batch_size)
+        ratio = min(1.0, limit / max(h, w))
         dh, dw = (max(32, round(v * ratio / 32) * 32) for v in (h, w))
         with torch.inference_mode():
             t = time.monotonic()
@@ -321,6 +338,7 @@ class Engine:
             model=MODEL_ID,
             seconds=round(elapsed, 4),
             detection_s=round(det, 4),
+            detection_side=max(dh, dw),
         )
 
 
@@ -373,6 +391,11 @@ def serve(folder):
             except engine.torch.cuda.OutOfMemoryError:
                 engine.torch.cuda.empty_cache()
                 out = {"error": "oom"}
+            except ValueError:
+                out = {"error": "inference_failed"}
+                if size == 16 and detection_limit(pixels, size) > 1536:
+                    continue
+                break
             except Exception:
                 out = {"error": "inference_failed"}
                 break
