@@ -697,3 +697,5 @@ Each JSON line keeps the source, page and available box. Search is case insensit
 A number after an internal ASCII hyphen can be a field in a code or a range. A search for `2016` finds `12345-2016` and excludes a standalone `-2016`. Always check the surrounding text for the intended meaning.
 
 For a standalone damaged decimal such as `3.,2` the review can read an enlarged crop again on CUDA. It offers a `gpu_crop` candidate only when the reading passes confidence and orientation checks and preserves the sign and every digit on both sides. The initial readings and the visual warning remain. The retry does not interpret ranges or infer a missing tolerance. A second pass with the same model is not independent confirmation.
+
+For a local visual review, save `python -m assistant_x.intake.tools.ocr_review_find D:/Checks/run1 --html > D:/Checks/priority.html`. The standalone report shows flagged images, page numbers, source hashes and alternative readings. Keep this private file outside the library.

@@ -4,6 +4,8 @@
 """Inspect a private OCR review without adding unverified text to the search index."""
 
 import argparse
+import base64
+from html import escape
 import json
 from pathlib import Path
 import re
@@ -89,15 +91,52 @@ def matches(page, query, *, equivalent=False):
                 yield dict(source=source, box=box, text=line)
 
 
+def report(source):
+    """Stream a static report. A downloaded or modified checkpoint is untrusted data."""
+    yield """<!doctype html><html lang="en"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant X | OCR review</title>
+<style>
+body{font:16px/1.5 system-ui;color:#173142;background:#f1f5f7;margin:2rem auto;padding:0 1rem;max-width:900px}
+section{background:white;border:1px solid #cbd8df;border-radius:10px;padding:1rem;margin:1rem 0;break-inside:avoid}
+img{max-width:100%;min-height:42px;object-fit:contain}h2{font-size:1.1rem;margin:0 0 .6rem}
+small{color:#526473}dt{font-weight:600;color:#076957}dd{margin:0 0 .4rem}body{overflow-wrap:anywhere}
+</style><h1>Priority OCR checks</h1>
+<p>Private review. Verify the original page, units, signs and tolerances before using a value.
+A match or an empty list does not establish accuracy.</p>"""
+    count = 0
+    for page in source:
+        info = page["source"]
+        for row in priorities(page):
+            item = next(i for i in page["checks"] if i["line"] == row["line"])
+            image = item["image"]
+            if not base64.b64decode(image, validate=True).startswith(b"\x89PNG\r\n\x1a\n"):
+                raise ValueError("Invalid review crop")
+            title = escape(f"{info['code']} / page {info['page']} / {', '.join(row['flags'])}")
+            yield f'<section><h2>{title}</h2><img loading="lazy" alt="Source crop" src="data:image/png;base64,{image}"><dl>'
+            for label, name in (("GPU", "gpu"), ("CPU crop", "cpu"), ("GPU retry", "gpu_crop")):
+                yield f"<dt>{label}</dt><dd>{escape(row[name] or 'No reading')}</dd>"
+            origin = escape(f"Pixels {row['box']} / PDF SHA-256 {info['pdf']}")
+            yield f"</dl><small>{origin}</small></section>"
+            count += 1
+    yield f"<p>Priority checks shown: {count}</p></html>"
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("folder", type=Path)
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--find")
     group.add_argument("--priority", action="store_true")
+    group.add_argument("--html", action="store_true", help="Print priority checks with source images as offline HTML")
     p.add_argument("--equivalent", action="store_true")
     a = p.parse_args(argv)
     try:
+        if a.html:
+            for fragment in report(pages(a.folder)):
+                print(fragment.encode("ascii", "xmlcharrefreplace").decode("ascii"))
+            return
         for page in pages(a.folder):
             results = priorities(page) if a.priority else matches(page, a.find, equivalent=a.equivalent)
             for item in results:

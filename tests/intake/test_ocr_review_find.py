@@ -62,3 +62,18 @@ def test_gpu_crop_has_independent_provenance_and_remains_unverified():
     assert list(find.matches(p, "4,7")) == [dict(source="gpu_crop", box=[0, 0, 30, 12], text="4,7")]
     p["checks"][0]["decimal_check"]["status"] = "unresolved"
     assert not list(find.matches(p, "4,7"))
+
+
+def test_html_renders_only_priority_crops_and_escapes_private_text(monkeypatch, capsys):
+    p = data()
+    p["source"] = dict(code="E-12345", page=8, pdf="d" * 64)
+    p["checks"][0].update(cpu="<script>alert(1)</script>\u03a9", image="iVBORw0KGgo=")
+    monkeypatch.setattr(find, "pages", lambda folder: iter([p]))
+    find.main(["folder", "--html"])
+    out = capsys.readouterr().out
+    assert "default-src 'none'" in out and out.count("<img ") == 1
+    assert "<script>" not in out and "&lt;script&gt;" in out and "&#937;" in out
+    assert "page 8" in out and "A 2002" not in out
+    p["checks"][0]["image"] = '"><script>'
+    with pytest.raises(ValueError):
+        list(find.report([p]))
