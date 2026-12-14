@@ -674,3 +674,5 @@ The local JSON contains both readings. The states are `agreement` for identical 
 ## Reviewing a new reading against existing page text
 
 The review comparison counts both missing and added occurrences, including repeated values. Comparison keys treat `4,0` and `4.0` alike and support the established plain spelling of mg/dm³. They keep signs and ambiguous separators such as `1,000` distinct. A scale warning means a decimal value disappeared while the same digits without the separator became more frequent. The review prioritizes up to six candidate regions per page. A page-level match cannot verify a cell, a formula or a unit. The original strings remain available for inspection.
+
+Selected regions are read together in one Tesseract call. Contrast and edge rules are adjusted only on the temporary CPU copy. The check retains the original crop, rotation, box, spellings and comparison result. A short raised mark beside digits can indicate a tolerance or exponent. Review the image even if both engines agree. Strips that overlap in the CPU result remain ambiguous.

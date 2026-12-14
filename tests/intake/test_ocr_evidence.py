@@ -33,3 +33,9 @@ def test_check_budget_and_priority_use_no_reference_answers():
     assert [item["line"] for item in selected[:4]] == [21, 20, 22, 23]
     assert selected[2]["hints"] == ["8000"]
     assert ev.prioritize([dict(text="Stable text", confidence=0.999)], ev.difference("", "")) == []
+
+
+def test_long_lost_number_takes_precedence_over_short_noisy_tokens():
+    lines = [dict(text="9", confidence=0.78)] * 20 + [dict(text="80002", confidence=0.88)]
+    out = ev.prioritize(lines, ev.difference("9 8000", "80002"))
+    assert out[0]["line"] == 20 and "8000" in out[0]["hints"]

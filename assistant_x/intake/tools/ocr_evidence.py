@@ -60,31 +60,33 @@ def prioritize(lines, delta):
     for i, line in enumerate(lines):
         text, prob = line["text"], line["confidence"]
         tokens = keys(text)
-        if not tokens:
+        if not tokens or (len(text.strip()) == 1 and not text.isdecimal()):
             continue
         hints = set()
         for token in tokens:
             for part in anchors(token):
                 hints.update(pieces.get(part, ()))
             for number in re.findall(r"\d{2,}", token):
-                if len(number) <= 16:
+                if 3 <= len(number) <= 16:
                     for value in (number, number[1:], number[:-1]):
                         if value in missing:
                             hints.add(value)
             for word in token.split("_"):
-                if word in missing:
+                if len(word) >= 2 and word in missing:
                     hints.add(word)
         numeric = any(ch.isdigit() for ch in text)
         if MALFORMED.search(text):
             rank, reason = 0, "punctuation"
         elif scale.intersection(tokens):
             rank, reason = 1, "scale"
-        elif hints and (numeric or prob < 0.95 or "_" in text):
+        elif any(word.isdecimal() and len(word) >= 3 for word in hints):
             rank, reason = 2, "possible_loss"
+        elif hints and (numeric or prob < 0.95 or "_" in text):
+            rank, reason = 3, "possible_loss"
         elif numeric and prob < 0.92:
-            rank, reason = 3, "uncertain_number"
+            rank, reason = 4, "uncertain_number"
         elif 0.35 <= prob < 0.8:
-            rank, reason = 4, "uncertain_text"
+            rank, reason = 5, "uncertain_text"
         else:
             continue
         choices.append((rank, abs(prob - 0.78), i, reason, sorted(hints)[:5]))
