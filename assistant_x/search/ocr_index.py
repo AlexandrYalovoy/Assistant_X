@@ -8,6 +8,7 @@ from contextlib import closing
 import hashlib
 import json
 from pathlib import Path
+import re
 import sqlite3
 
 from assistant_x.core import common, lock
@@ -221,6 +222,29 @@ def bounded(evidence, limit):
             remaining -= len(row["text"])
     cut = len(crops) < len(evidence["crops"]) or gpu != evidence["gpu"]
     return dict(evidence, gpu=gpu, crops=crops, truncated=evidence["truncated"] or cut), limit - remaining
+
+
+def reserve_pages(query, hits, stats):
+    """Leave two source pages visible when generic topic norms would consume the answer budget."""
+    from assistant_x.core import lang
+    from assistant_x.search.bookmap import REF_RX
+    from assistant_x.search.retrieval import QUOTED_RX
+
+    if not (
+        any(m.start() == 0 or not query[m.start() - 1].isalnum() for m in REF_RX.finditer(query))
+        or re.search(rf"\b(?:{lang.alt('page_words')})\s*\d+", query, re.I)
+        or any(len(common.tokens(m[1])) >= 2 for m in QUOTED_RX.finditer(query))
+        or any(re.fullmatch(r"[^\W\d_]+-\d+(?:[.-]\d+)+", word) for word in common.exact_tokens(query))
+    ):
+        return []
+    pages = {}
+    for item in hits:
+        if item.get("page") and item.get("kind") not in ("card", "card_q"):
+            pages.setdefault((item["code"], item["page"]), item)
+        if len(pages) == 2:
+            break
+    stats["reserved_source_pages"] = len(pages)
+    return list(pages.values())
 
 
 def main(argv=None):

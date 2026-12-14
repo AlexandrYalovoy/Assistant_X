@@ -60,3 +60,32 @@ def test_crops_respect_the_context_budget():
         data, used = ocr_index.bounded(evidence, size)
         assert used <= size and data["truncated"] == (size < 120)
         assert used == len(data["gpu"]) + sum(len(c["text"]) for c in data["crops"])
+
+
+def test_reference_queries_preserve_ranked_pages_only_with_review(monkeypatch):
+    from assistant_x.search import jurisdiction
+    from assistant_x.server import mcp_server as server
+
+    card = dict(code="E-00042", page=3, kind="card_q")
+    one = dict(code="E-00042", page=7, kind="text")
+    two = dict(code="E-00042", page=8, kind="text")
+    norm = dict(code="N-00012", page=15, kind="text")
+
+    class Search:
+        cfg = {}
+
+        def search(self, query, **kwargs):
+            return [card, one, one.copy(), two, norm]
+
+    monkeypatch.setattr(server, "lib", Search)
+    monkeypatch.setattr(server, "key_hits", lambda q: [norm, two])
+    monkeypatch.setattr(jurisdiction, "load", lambda _: None)
+    for query in ("See Table 3.2", 'In "Example Manual"', "Page 37", "DW-01.02-03", "Equation 1.5"):
+        stats = dict(ocr_review=3)
+        got = server.find_fragments(query, 5, stats)
+        assert got[:3] == [one, two, norm] and got.count(two) == 1 and got.count(one) == 1
+        assert stats["reserved_source_pages"] == 2
+        for disabled in ({}, dict(ocr_review=0), dict(ocr_review="unavailable")):
+            assert server.find_fragments(query, 5, disabled)[0] == norm
+    for generic in ("Design a pump", "stable 5 bar", "The cost is 3.2"):
+        assert server.find_fragments(generic, 5, dict(ocr_review=5))[0] == norm
