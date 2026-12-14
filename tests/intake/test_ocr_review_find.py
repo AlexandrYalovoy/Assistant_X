@@ -31,6 +31,14 @@ def test_search_preserves_disagreement_and_explicit_format_choice():
         list(find.matches(p, ""))
 
 
+def test_search_distinguishes_signed_values_from_numbered_codes_and_word_lists():
+    p = data()
+    p["indexed"] = "STD 12345-2016\n-2016\nvalue -2016\n\u22122016\n0.2016\nX2016\n7.Heading\n-Heading"
+    assert [hit["text"] for hit in find.matches(p, "2016")] == ["STD 12345-2016"]
+    assert [hit["text"] for hit in find.matches(p, "-2016")] == ["-2016", "value -2016"]
+    assert len(list(find.matches(p, "heading"))) == 2
+
+
 def test_priority_does_not_flag_raised_letters_in_prose_as_numbers():
     p = data()
     assert [i["flags"] for i in find.priorities(p)] == [["raised_number"]]

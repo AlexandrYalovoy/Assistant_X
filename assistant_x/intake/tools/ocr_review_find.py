@@ -58,7 +58,12 @@ def matches(page, query, *, equivalent=False):
         return (ev.normalized(value) if equivalent else value).casefold()
 
     needle = key(query)
-    pattern = re.compile(r"(?<![\w+\-\u2212\u00b1])(?<!\d[.,])" + re.escape(needle) + r"(?!\w|[.,]\d)")
+    # Inside a code or a range an ASCII hyphen separates fields. At a word boundary it can be a sign.
+    left = r"(?<!\w)"
+    if needle[0].isdecimal():
+        left += r"(?<![+\u2212\u00b1])(?<!^-)(?<![^\w]-)(?<!\d[.,])"
+    right = r"(?!\w|[.,]\d)" if needle[-1].isdecimal() else r"(?!\w)"
+    pattern = re.compile(left + re.escape(needle) + right)
 
     def lines():
         yield "index", page["indexed"], None
