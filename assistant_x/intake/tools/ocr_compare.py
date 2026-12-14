@@ -18,7 +18,7 @@ import time
 
 from assistant_x.core import lock, proc
 from assistant_x.intake.tools import region_ocr
-from assistant_x.search.evidence import value_key
+from assistant_x.core.textmap import value_key
 from assistant_x.server.page_layout import clip, region_ok
 
 

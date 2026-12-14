@@ -19,7 +19,8 @@ def score(item, out):
     hits = {(h["code"], h.get("pdf_page")) for h in out["matches"] + out["pages"]}
     bodies = {(h["code"], h["pdf_page"]): re.sub(r"^=== page \d+ ===\s*", "", h["text"]) for h in out["pages"] if h["text"]}
     # Match within one expected page, with token boundaries: 5 m must not match 15 mm.
-    from assistant_x.search.evidence import exact_parts, value_key
+    from assistant_x.core.textmap import value_key
+    from assistant_x.search.evidence import exact_parts
 
     texts = [value_key(bodies[(c, p)]) for c, pages in expected for p in pages if (c, p) in bodies]
     values = item.get("values", [])

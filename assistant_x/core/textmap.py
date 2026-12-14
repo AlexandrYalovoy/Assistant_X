@@ -115,6 +115,14 @@ EXPRESSION = re.compile(
     re.I,
 )
 LETTER_EQUATION = re.compile(r"\([^\W\d_]\.\d{1,3}(?:\.\d{1,3})?\)(?:<br>)?[ \t]*$", re.M)
+_CUBIC_DECIMETER = re.compile(r"(?<![\w/])(?:mg/dm|\u043c\u0433/\u0434\u043c)\u00b3(?!\w)")
+
+
+def value_key(text):
+    """Plain text spelling for value comparison only. Never rewrite quotes, variables or stored text."""
+    return _CUBIC_DECIMETER.sub(lambda m: m[0][:-1] + "3", text)
+
+
 UNCERTAIN_UNIT = re.compile(r"(?i)\b[a-z\u0400-\u04ff]{1,5}\s*/\s*[a-z\u0400-\u04ff]{1,4}\s*[*?\ufffd]")
 
 

@@ -32,7 +32,8 @@ def pages_of(text):
 def score(item, text, quotes_ok=None):
     got = pages_of(text)
     pages = sum(any((code, p) in got for p in want) for code, want in item["expect"])
-    from assistant_x.search.evidence import exact_parts, value_key
+    from assistant_x.core.textmap import value_key
+    from assistant_x.search.evidence import exact_parts
 
     body = value_key(text)
     values = sum(exact_parts(body, [value_key(v)]) for v in item["values"])

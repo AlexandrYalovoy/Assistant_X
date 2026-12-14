@@ -160,7 +160,7 @@ def reading(data, shape):
 def select(pixels, cpu):
     """CPU comparison remains authoritative for numbers, ambiguous scans and the comparison mode."""
     from assistant_x.intake.tools import ocr_page
-    from assistant_x.search.evidence import value_key
+    from assistant_x.core.textmap import value_key
 
     chosen = mode()
     if chosen == "cpu":

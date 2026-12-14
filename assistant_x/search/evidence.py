@@ -8,14 +8,6 @@ from assistant_x.core.common import skeleton
 from assistant_x.core.textmap import has_formula, UNCERTAIN_UNIT
 
 
-_CUBIC_DECIMETER = re.compile(r"(?<![\w/])(?:mg/dm|\u043c\u0433/\u0434\u043c)\u00b3(?!\w)")
-
-
-def value_key(text):
-    """Plain text spelling for value comparison only. Never rewrite quotes, variables or stored text."""
-    return _CUBIC_DECIMETER.sub(lambda m: m[0][:-1] + "3", text)
-
-
 def _units(text):
     """Preserve numeric case, signs, powers, word order and physical table row boundaries."""
     return " ".join(text.replace("|", " ").split())
