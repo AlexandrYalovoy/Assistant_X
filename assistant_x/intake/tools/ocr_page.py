@@ -379,6 +379,13 @@ def shaded_photo(gray_pix):
 
 def photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess):
     """Try isolated labels before enlarging a noisy photo. Compare uncertain angles to the original."""
+    if rotate and tried.get(f"rotate {rotate}", {}).get("m", {}).get("tokens", 150) < 150:
+        # Sparse charts can lose their captions when segmented as isolated cells.
+        path = os.path.join(tmp, "chart.png")
+        binarise(pix, path, rotate)
+        tried[f"b/w rotate {rotate}"] = recognise(path, dpi, language, tmp, "chart")
+        key = choose(tried, rotate)
+        return key, rotate if "rotate" in key else 0
     if rotate:
         angles = [rotate]
     elif pix.height > pix.width:
@@ -387,15 +394,25 @@ def photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess):
         angles = [180, 0]
     if not rotate and guess in angles:
         angles.sort(key=lambda a: a != guess)
-    for i, angle in enumerate(angles):
+
+    def attempt(i, angle):
         label = "photo psm 11" + (f" rotate {angle}" if angle else "")
         path = png
         if angle:
             path = os.path.join(tmp, "sparse.png")
             turn(pix, angle, path)
         tried[label] = recognise(path, dpi, language, tmp, f"sparse{i}", psm=11)
-        if (tried[label]["m"]["score"] or 0) >= 60 and not weak(tried[label]["m"]):
+        return tried[label]["m"]
+
+    sparse = []
+    for i, angle in enumerate(angles):
+        metrics = attempt(i, angle)
+        sparse.append(metrics["score"] or 0)
+        if sparse[-1] >= 60 and not weak(metrics):
             break
+    if not rotate and max(sparse) < 20 and max(v["m"]["score"] or 0 for v in tried.values()) < 30:
+        for i, angle in enumerate((90, 270) if 180 in angles else (0, 180), 2):
+            attempt(i, angle)
     key = choose(tried, rotate)
     if "rotate" in key and not rotate:
         original = max((v["m"]["score"] or 0) for k, v in tried.items() if "rotate" not in k)

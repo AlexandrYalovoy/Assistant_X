@@ -21,6 +21,7 @@ def test_detect_paper_shadows(color, size, expected):
     [
         (False, 0, 90, [36, 31], 180),
         (False, 0, 0, [31, 32], 0),
+        (False, 0, 0, [12, 16, 14, 43], 270),
         (True, 0, 90, [24, 43], 270),
         (True, 90, 90, [47], 90),
     ],
@@ -38,9 +39,17 @@ def test_photo_angles_are_bounded_and_small_gains_do_not_flip_text(
         return {"m": {"score": next(values)}}
 
     monkeypatch.setattr(ocr_page, "recognise", recognize)
-    tried = {"200": {"m": {"score": 30}}}
+    tried = {"200": {"m": {"score": 24 if len(scores) == 4 else 30}}}
     key, angle = ocr_page.photo_trials(pix, "gray.png", 200, "eng", tmp_path, tried, known, guess)
     assert len(tried) == 1 + len(scores)
     assert angle == expected and key in tried
     if angle:
         assert angle in turns
+
+
+def test_confirmed_sparse_chart_keeps_caption_layout(monkeypatch, tmp_path):
+    tried = {"200": {"m": {"score": 25}}, "rotate 180": {"m": {"score": 33, "tokens": 120}}}
+    monkeypatch.setattr(ocr_page, "binarise", lambda *_: None)
+    monkeypatch.setattr(ocr_page, "recognise", lambda *_: {"m": {"score": 39}})
+    result = ocr_page.photo_trials(None, "gray.png", 200, "eng", tmp_path, tried, 180, 180)
+    assert result == ("b/w rotate 180", 180)
