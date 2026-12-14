@@ -1,0 +1,35 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+from assistant_x.intake.tools import ocr_evidence as ev
+
+
+def test_technical_spelling_is_conservative():
+    assert ev.compare("4,0 mg/dm\u00b3", "4.0 mg/dm3") == "format"
+    assert ev.compare("0,005", "0.005") == "conflict"
+    assert ev.compare("1,000", "1.000") == "conflict"
+    assert ev.compare("m\u00b2", "m2") == "conflict"
+    assert ev.compare("-3.2", "3.2") == "conflict"
+    assert ev.compare("3.,2", "3,2") == "conflict"
+    assert ev.compare("2,7", "27") == ev.compare("27", "2,7") == "scale"
+    assert ev.compare("51", "51") == "same"
+    assert ev.compare("51", "") == "unread"
+    assert ev.normalized("A3,2 / 3,2 mm") == "A3,2 / 3.2 mm"
+
+
+def test_counter_reports_duplicate_scale_loss_without_rewriting_readings():
+    delta = ev.difference("2,3 2,3 23 4.0 X", "2.3 23 23 4,0 x")
+    assert delta == dict(lost={"2.3": 1}, added={"23": 1}, scale=[["2.3", "23"]])
+    assert ev.difference("200", "1200")["lost"] == {"200": 1}
+    assert ev.difference("ABC", "")["lost"] == {"abc": 1}
+    assert ev.difference("12.04.2026", "12.04.2026")["lost"] == {}
+
+
+def test_check_budget_and_priority_use_no_reference_answers():
+    lines = [dict(text="uncertain", confidence=0.6) for _ in range(20)]
+    lines += [dict(text=t, confidence=0.99) for t in ("25", "3.,5", "80001", "OF_TECHNOLOGY")]
+    selected = ev.prioritize(lines, ev.difference("2,5 8000 technology", "25 3.,5 80001 OF_TECHNOLOGY"))
+    assert len(selected) == ev.MAX_CHECKS
+    assert [item["line"] for item in selected[:4]] == [21, 20, 22, 23]
+    assert selected[2]["hints"] == ["8000"]
+    assert ev.prioritize([dict(text="Stable text", confidence=0.999)], ev.difference("", "")) == []

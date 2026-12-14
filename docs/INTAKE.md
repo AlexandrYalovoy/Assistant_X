@@ -670,3 +670,7 @@ python -m assistant_x.intake.tools.ocr_compare example.pdf --page 3 --region 0.3
 ```
 
 The local JSON contains both readings. The states are `agreement` for identical strings, `equivalent` for the supported plain unit spelling, and `conflict` for other differences. When detection cannot isolate a single line, `select_one_line` asks for a tighter crop. Review the original before using a disputed value.
+
+## Reviewing a new reading against existing page text
+
+The review comparison counts both missing and added occurrences, including repeated values. Comparison keys treat `4,0` and `4.0` alike and support the established plain spelling of mg/dm³. They keep signs and ambiguous separators such as `1,000` distinct. A scale warning means a decimal value disappeared while the same digits without the separator became more frequent. The review prioritizes up to six candidate regions per page. A page-level match cannot verify a cell, a formula or a unit. The original strings remain available for inspection.
