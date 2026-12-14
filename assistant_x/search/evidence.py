@@ -8,6 +8,14 @@ from assistant_x.core.common import skeleton
 from assistant_x.core.textmap import has_formula, UNCERTAIN_UNIT
 
 
+_CUBIC_DECIMETER = re.compile(r"(?<![\w/])(?:mg/dm|\u043c\u0433/\u0434\u043c)\u00b3(?!\w)")
+
+
+def value_key(text):
+    """Plain text spelling for value comparison only. Never rewrite quotes, variables or stored text."""
+    return _CUBIC_DECIMETER.sub(lambda m: m[0][:-1] + "3", text)
+
+
 def _units(text):
     """Preserve numeric case, signs, powers, word order and physical table row boundaries."""
     return " ".join(text.replace("|", " ").split())
@@ -18,7 +26,7 @@ def exact_parts(page, parts):
     parts = [s.strip() for s in parts if s.strip()]
     if not page or not parts:
         return False
-    numeric = any(re.search(r"\d", s) for s in parts)
+    numeric = any(c.isdigit() for s in parts for c in s)
     norm = _units if numeric else skeleton
     # A prose paragraph can wrap. A line inside a Markdown table cannot join another row.
     rows = page.splitlines() if "|" in page else [page]

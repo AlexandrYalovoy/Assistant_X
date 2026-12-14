@@ -32,9 +32,10 @@ def pages_of(text):
 def score(item, text, quotes_ok=None):
     got = pages_of(text)
     pages = sum(any((code, p) in got for p in want) for code, want in item["expect"])
-    from assistant_x.search.evidence import exact_parts
+    from assistant_x.search.evidence import exact_parts, value_key
 
-    values = sum(exact_parts(text, [v]) for v in item["values"])
+    body = value_key(text)
+    values = sum(exact_parts(body, [value_key(v)]) for v in item["values"])
     out = dict(pages=pages, pages_of=len(item["expect"]), values=values, values_of=len(item["values"]))
     out["tokens"] = round(len(text) / CHARS_PER_TOKEN)
     if quotes_ok is not None:

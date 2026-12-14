@@ -19,16 +19,17 @@ def score(item, out):
     hits = {(h["code"], h.get("pdf_page")) for h in out["matches"] + out["pages"]}
     bodies = {(h["code"], h["pdf_page"]): re.sub(r"^=== page \d+ ===\s*", "", h["text"]) for h in out["pages"] if h["text"]}
     # Match within one expected page, with token boundaries: 5 m must not match 15 mm.
-    from assistant_x.search.evidence import exact_parts
+    from assistant_x.search.evidence import exact_parts, value_key
 
-    texts = [bodies[(c, p)] for c, pages in expected for p in pages if (c, p) in bodies]
+    texts = [value_key(bodies[(c, p)]) for c, pages in expected for p in pages if (c, p) in bodies]
     values = item.get("values", [])
 
     def verified(value):
         cells = item.get("table_evidence", {}).get(value)
+        value = value_key(value)
         if not cells:
             return any(exact_parts(text, [value]) for text in texts)
-        header, label = cells
+        header, label = map(value_key, cells)
         for body in texts:
             column = None
             for line in body.splitlines():
