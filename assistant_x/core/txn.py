@@ -15,7 +15,7 @@ them alike.
     inside(path, root)     path (resolved) is root or under it: the last guard before a move or a removal
 """
 
-import datetime, json, os, re, shutil, time, unicodedata
+import datetime, errno, hashlib, json, os, re, shutil, tempfile, time, unicodedata
 from pathlib import Path
 
 HELD_TRIES, HELD_S = 20, 0.5  # a file read by another program at the moment of a replace (an antivirus, an indexer)
@@ -33,12 +33,34 @@ def exists(p):
     return os.path.exists(lp(p))
 
 
+def copy_whole(src, dst, *, verify=False, metadata=False):
+    """Publish a whole staged file, including when the source and destination are on different volumes."""
+    parent = lp(Path(dst).parent)
+    os.makedirs(parent, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=parent, prefix=".ax-copy-")
+    os.close(fd)
+    try:
+        copier = shutil.copy2 if metadata else shutil.copyfile
+        copier(lp(src), tmp)
+        if verify:
+            with open(lp(src), "rb") as original, open(tmp, "rb") as copied:
+                if hashlib.file_digest(original, "sha256").digest() != hashlib.file_digest(copied, "sha256").digest():
+                    raise OSError("Copy verification failed. Original retained.")
+        os.replace(tmp, lp(dst))
+    finally:
+        if os.path.isfile(tmp):
+            os.unlink(tmp)
+
+
 def move(src, dst):
     os.makedirs(lp(Path(dst).parent), exist_ok=True)
     try:
         os.replace(lp(src), lp(dst))
-    except OSError:  # another disk
-        shutil.move(lp(src), lp(dst))
+    except OSError as exc:
+        if exc.errno != errno.EXDEV and getattr(exc, "winerror", None) != 17:
+            raise
+        copy_whole(src, dst, verify=True, metadata=True)
+        os.unlink(lp(src))
 
 
 def write_whole(path, text):

@@ -47,8 +47,14 @@ def code_of(rel):
     return ""
 
 
+def _workspace(root):
+    from assistant_x.core import config
+
+    return workspace.Workspace(root, config.read(Path(root) / workspace.CONFIG).get("paths"))
+
+
 def manifest_path(root):
-    return Path(root) / "index" / "manifest.tsv"
+    return _workspace(root).index / "manifest.tsv"
 
 
 def load(path):
@@ -75,13 +81,14 @@ def scan(root):
     """{relative path with \\: (size, mtime, full path)} of all the files of library of the workspace root."""
     out = {}
     # \\?\ on Windows: paths in deep folders of multi-file documents are longer than 260 characters at times
-    top = ("\\\\?\\" if os.name == "nt" else "") + str(root / LIB)
+    library = _workspace(root).library
+    top = ("\\\\?\\" if os.name == "nt" else "") + str(library)
     for dp, dns, fns in os.walk(top):
         dns[:] = [d for d in dns if not d.startswith(".")]
         for f in fns:
             p = os.path.join(dp, f)
             st = os.stat(p)
-            rel = os.path.relpath(p.replace("\\\\?\\", ""), root).replace("/", "\\")
+            rel = LIB + "\\" + os.path.relpath(p, top).replace("/", "\\")
             out[rel] = (st.st_size, st.st_mtime, p)
     return out
 
@@ -105,8 +112,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     root = Path(a.root).resolve() if a.root else workspace.current().root
     path = manifest_path(root)
-    if not (root / LIB).is_dir():
-        sys.exit(f"No folder {root / LIB}")
+    library = _workspace(root).library
+    if not library.is_dir():
+        sys.exit(f"No folder {library}")
     old, now, t0 = load(path), scan(root), time.time()
     new_rows, added, changed, touched, hashed, size = {}, [], [], [], 0, 0
     for rel, (sz, mt, full) in sorted(now.items()):
@@ -143,7 +151,7 @@ def main(argv=None):
         print("Trial run: the manifest is not written.")
         return
     save(new_rows, path)
-    print(f"Written {path.relative_to(root)}.")
+    print(f"Written {path.relative_to(root) if path.is_relative_to(root) else path}.")
 
 
 if __name__ == "__main__":

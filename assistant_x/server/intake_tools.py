@@ -566,11 +566,24 @@ def job_line(kind, what, job, since=None):
     return line + "."
 
 
+def _interrupted():
+    work = _last_work()
+    if (
+        work
+        and os.path.isfile(os.path.join(work, "out", "apply.journal.json"))
+        and not os.path.exists(os.path.join(work, "out", "applied.json"))
+    ):
+        return work
+    return None
+
+
 def status(full=False):
     """The state of the intake in at most SHORT characters: the batch (done, in work with the stage, pages and OCR
     seconds, waiting, errors, the time left), the background jobs (a finished one only when it ended after the batch
     started), the next step. full=True adds summary.md, intake_quality.md and the files without a card."""
     out = []
+    if _interrupted() and not _alive(_job("apply")):
+        out.append("Interrupted transfer. Review the remaining steps with intake_apply() before resuming.")
     rc, text = _intake("status", "--json")
     data = None
     if rc == 0:
@@ -887,7 +900,8 @@ def apply(confirm=False, personal=False, token=None, ask=None):
     if _alive(_job("apply")):
         return f"The transfer is already running (started {_ago(_job('apply'))} ago): intake_status shows its stage."
     note = ""
-    if not confirm and auto_apply_on():
+    resume = _interrupted()
+    if not confirm and not resume and auto_apply_on():
         work = _last_work()
         reasons = always_ask(work) if work else ["no batch"]
         rc, checked = _intake("check-meta")
@@ -899,10 +913,14 @@ def apply(confirm=False, personal=False, token=None, ask=None):
     debuglog.log_change("intake_apply", args, "started" if confirm else "plan")
     if confirm:
         return start_apply(personal)
-    rc, built = _intake("build", *(["--personal"] if personal else []), timeout=3600)
-    if rc:
-        return "The build failed" + (" (the machine lock is busy)" if rc == BUSY else "") + f":\n{_cut(built, 8000)}"
-    rc, plan = _intake("apply", "--dry-run", timeout=3600)
+    if resume:
+        built = "Resume the interrupted transfer using the original plan. Review before confirming."
+        rc, plan = _intake("apply", "--resume", "--work", resume, "--dry-run", timeout=3600)
+    else:
+        rc, built = _intake("build", *(["--personal"] if personal else []), timeout=3600)
+        if rc:
+            return "The build failed" + (" (the machine lock is busy)" if rc == BUSY else "") + f":\n{_cut(built, 8000)}"
+        rc, plan = _intake("apply", "--dry-run", timeout=3600)
     return (
         (note + "\n\n" if note else "")
         + _cut(built, 4000)
@@ -1006,6 +1024,10 @@ def start_apply(personal=False, auto=False):
     if os.path.exists(prog):
         os.remove(prog)
     cmd = [sys.executable, "-m", "assistant_x.intake.apply_job", *(["--personal"] if personal else [])]
+    if work := _interrupted():
+        if auto:
+            return "Transfer interrupted. Review the plan with intake_apply()."
+        cmd.extend(["--resume-work", work])
     started, text = _start("apply", cmd, AX_PROGRESS=prog, TORCH_CPP_LOG_LEVEL="ERROR")
     if not started:
         return f"The transfer did not start: {text}"

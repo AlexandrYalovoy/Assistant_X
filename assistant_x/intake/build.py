@@ -175,6 +175,9 @@ def build(cfg, work, date=None, personal=False):
         return 1
     work = Path(work)
     out = work / "out"
+    if (out / "apply.journal.json").exists() and not (out / "applied.json").exists():
+        print("An interrupted transfer owns this batch. Review it with intake apply --resume --dry-run.")
+        return 1
     cards_dir = cfg.index / "cards"
     state = State(work / "state.sqlite")
     by = {r["tid"]: r for r in state.all()}

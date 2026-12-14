@@ -96,7 +96,13 @@ def binding(action, what):
             work = intake_tools._last_work()
             meta = os.path.join(work, "meta.jsonl") if work else ""
             with open(meta, "rb") as f:
-                return _sha(os.path.basename(work).encode() + b"\0" + f.read())
+                data = os.path.basename(work).encode() + b"\0" + f.read()
+            for filename in ("apply.journal.json", "moves.json", "build.json", "applied.json"):
+                path = os.path.join(work, "out", filename)
+                if os.path.isfile(path):
+                    with open(path, "rb") as stream:
+                        data += b"\0" + filename.encode() + b"\0" + _sha(stream.read()).encode()
+            return _sha(data)
     except Exception:  # noqa: BLE001 — nothing to read (no package, no batch): bound to "" then
         return ""
     return ""

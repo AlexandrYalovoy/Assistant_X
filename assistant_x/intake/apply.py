@@ -18,7 +18,8 @@ with its card and text (index\cards, index\texts beside it), the new one takes i
 both, the card of the old one gets the code of the new one in doc.other_versions.
 Usage: assistant-x intake apply [--work DIR] [--dry-run | --resume]"""
 
-import datetime, json, os, shutil, stat
+import datetime, json, os, stat
+from collections import Counter
 from pathlib import Path
 
 from assistant_x.core import card as C
@@ -26,7 +27,7 @@ from assistant_x.core import index_files
 from assistant_x.intake import config as intake_cfg
 from assistant_x.core.formats import EVENT_ERROR, PAGES_SUFFIX
 from assistant_x.core import journal
-from assistant_x.core.txn import Journal, exists, move, write_whole  # noqa: F401 — apply.move and the others for the callers
+from assistant_x.core.txn import Journal, copy_whole, exists, move, write_whole  # noqa: F401 — apply.move and the others for the callers
 from assistant_x.intake import manifest
 from assistant_x.intake.state import State
 
@@ -37,7 +38,19 @@ def resolve(cfg, place):
     base = {"inbox": cfg.inbox, "library": cfg.library}.get(head)
     if base is None:
         raise ValueError(f"unknown folder in {place}")
-    return base.joinpath(*[p for p in rest.split("\\") if p])
+    from assistant_x.core.txn import bad_path, inside, is_link
+
+    parts = rest.replace("\\", "/").split("/")
+    if bad_path("/".join(parts), nfc=False):
+        raise ValueError(f"invalid batch path: {place}")
+    path = base
+    for part in parts:
+        path = path / part
+        if is_link(path):
+            raise ValueError(f"linked batch path: {place}")
+    if not inside(path, base):
+        raise ValueError(f"outside batch root: {place}")
+    return path
 
 
 def write_views(cfg, date):
@@ -176,7 +189,48 @@ def apply(cfg, work, dry=False, date=None, resume=False):
     events = [ln.split("\t") for ln in (out / "events.tsv").read_text(encoding="utf-8").splitlines() if ln.strip()]
     vp = out / "versions.json"
     versions = json.loads(vp.read_text(encoding="utf-8")) if vp.exists() else {"replaced": [], "linked": []}
-    state = State(work / "state.sqlite")
+    from contextlib import closing
+
+    with closing(State(work / "state.sqlite")) as state:
+        return _execute(cfg, state, jr, out, moves, pdfs, cards, texts, events, versions, date, dry)
+
+
+def _outputs(cfg, pdfs, cards, texts):
+    for copy in pdfs:
+        yield "copies", Path(copy["src"]), resolve(cfg, copy["dst"])
+    for step, files in (("cards", cards), ("texts", texts)):
+        for path in files:
+            yield step, path, cfg.index / step / path.name
+            side = path.with_suffix(PAGES_SUFFIX)
+            if step == "texts" and side.exists():
+                yield step, side, cfg.index / step / side.name
+
+
+def _verify_outputs(cfg, jr, outputs):
+    from assistant_x.intake.prepare import sha256
+    from assistant_x.core.txn import inside, is_link
+
+    problems = []
+    for step, source, target in outputs:
+        if not inside(target, cfg.library if step == "copies" else cfg.index) or is_link(target):
+            problems.append(f"Unsafe output path: {target.name}")
+        elif not source.is_file():
+            problems.append(f"Missing staged {step}: {source.name}")
+        elif jr.data and jr.done(step) and (not target.is_file() or sha256(target) != sha256(source)):
+            problems.append(f"Missing or changed {step}: {target.name}. Restore the planned copy before resuming.")
+    return problems
+
+
+def _execute(cfg, state, jr, out, moves, pdfs, cards, texts, events, versions, date, dry):
+    from assistant_x.intake.prepare import sha256
+
+    outputs = list(_outputs(cfg, pdfs, cards, texts))
+    files = [out / n for n in ("moves.json", "pdfcopies.json", "versions.json", "events.tsv", "build.json", "ocr.tsv")]
+    files.extend(src for _, src, _ in outputs)
+    plan = {str(path): sha256(path) for path in files if path.is_file()}
+    if jr.data and jr.data.get("plan", plan) != plan:
+        print("Apply stopped: the staged files changed. Restore the original batch and resume.")
+        return 1
     for r in state.all("error"):  # files that stay in inbox: the journal says why
         events.append(
             [
@@ -194,14 +248,13 @@ def apply(cfg, work, dry=False, date=None, resume=False):
             f"Resuming the apply of {jr.data['started']}: steps done {', '.join(jr.data['steps']) or 'none'}, "
             f"moves made {len(jr.data['moved'])} of {len(moves)}."
         )
-        problems = resume_problems(cfg, moves, set(jr.data["moved"]))
+        problems = resume_problems(cfg, moves, set(jr.data["moved"]), jr.data.get("originals"))
     else:
         problems = check(cfg, moves, pdfs, cards, texts, set(versions["replaced"]))
-    from assistant_x.intake.prepare import sha256
-
+    problems.extend(_verify_outputs(cfg, jr, outputs))
     for i, mv in enumerate(moves):
         if not mv.get("tid"):
-            continue
+            continue  # replacement originals are covered by the journal digests
         row = state.get(mv["tid"])
         if row is None:
             problems.append(f"Source task changed: rebuild the plan for {mv['src']}")
@@ -212,7 +265,6 @@ def apply(cfg, work, dry=False, date=None, resume=False):
         if digest and exists(current) and sha256(current) != digest:
             problems.append(f"Source changed: review and rebuild the batch for {mv['src']}")
     if problems:
-        state.close()
         print("Apply stopped:")
         for p in problems[:50]:
             print(f"  {p}")
@@ -227,31 +279,38 @@ def apply(cfg, work, dry=False, date=None, resume=False):
             f"inbox\\_to_delete\\replaced_{date}."
         )
     if dry:
-        for mv in moves[:30]:
+        remaining = [m for i, m in enumerate(moves) if not jr.data or i not in jr.data["moved"]]
+        if jr.data:
+            print(f"Remaining moves: {len(remaining)}. Completed steps: {', '.join(jr.data['steps']) or 'none'}.")
+        for mv in remaining[:30]:
             print(f"  {mv['src']}  →  {mv['dst']}")
-        if len(moves) > 30:
-            print(f"  … and {len(moves) - 30} more")
+        if len(remaining) > 30:
+            print(f"  … and {len(remaining) - 30} more")
         missing = [p for p in ("cards", "texts") if not (cfg.index / p).is_dir()]
         if missing:
             print(f"  missing index files are made empty first: {', '.join(missing)}")
         print("Trial run: nothing changed.")
-        state.close()
         return 0
     if not jr.data:
         for p in index_files.ensure(cfg.index, date, templates=False):
             print(f"Made in index: {p if isinstance(p, str) else Path(p).name}")
-        jr.start(date)
+        jr.start(date, plan=plan, originals=[mv.get("source_sha256") or sha256(resolve(cfg, mv["src"])) for mv in moves])
     run_steps(cfg, jr, out, moves, pdfs, cards, texts, events, state, date, versions)
-    (out / "applied.json").write_text(
+    problems = resume_problems(cfg, moves, set(jr.data["moved"]), jr.data.get("originals"))
+    problems.extend(_verify_outputs(cfg, jr, outputs))
+    if problems:
+        print("Apply stopped before completion:", *problems[:50], sep="\n")
+        return 1
+    jr.data["finished"] = datetime.datetime.now().isoformat(timespec="seconds")
+    jr.save()
+    write_whole(
+        out / "applied.json",
         json.dumps(
             {"date": date, "moves": len(moves), "removed_dirs": jr.data.get("removed_dirs", [])},
             ensure_ascii=False,
             indent=1,
         ),
-        encoding="utf-8",
     )
-    jr.data["finished"] = datetime.datetime.now().isoformat(timespec="seconds")
-    jr.save()
     left = [
         rel for rel in os.listdir(intake_cfg.lp(cfg.inbox)) if rel not in intake_cfg.SERVICE and rel.lower() != "_readme.md"
     ]
@@ -278,7 +337,7 @@ def check(cfg, moves, pdfs, cards, texts, replaced=()):
             problems.append(f"the place is taken already: {mv['dst']}")
         freed.add(mv["src"])
     dsts = [m["dst"] for m in moves] + [p["dst"] for p in pdfs]
-    problems += [f"two files to one place: {d}" for d in sorted({d for d in dsts if dsts.count(d) > 1})]
+    problems += [f"two files to one place: {d}" for d in sorted(k for k, n in Counter(dsts).items() if n > 1)]
     for p in pdfs:
         if exists(resolve(cfg, p["dst"])):
             problems.append(f"the place is taken already: {p['dst']}")
@@ -295,19 +354,29 @@ def check(cfg, moves, pdfs, cards, texts, replaced=()):
     return problems
 
 
-def resume_problems(cfg, moves, made):
-    """On --resume: a move is done when it is in the journal, or when its source is gone and its place holds the file
-    (the PC went off between the move and the note); the others must still be possible."""
+def resume_problems(cfg, moves, made, digests=None):
+    """Reconcile the actual files, including moves recorded before a crash and replacement chains."""
+    from assistant_x.intake.prepare import sha256
+
     problems = []
+    targets = {m["dst"]: i for i, m in enumerate(moves)}
+    sources = {m["src"]: i for i, m in enumerate(moves)}
     for i, mv in enumerate(moves):
-        if i in made:
-            continue
         src, dst = resolve(cfg, mv["src"]), resolve(cfg, mv["dst"])
-        if not exists(src) and exists(dst):
-            made.add(i)
-        elif not exists(src):
-            problems.append(f"no source file and nothing at its place: {mv['src']} → {mv['dst']}")
-        elif exists(dst):
+        digest = digests[i] if digests else mv.get("source_sha256")
+        later = targets.get(mv["src"], -1)
+        earlier = sources.get(mv["dst"])
+        pending_old = earlier is not None and earlier < i and earlier not in made
+        if i in made or not exists(src):
+            if not exists(dst):
+                problems.append(f"Missing destination: {mv['dst']}. Restore the original before resuming.")
+            elif not digest or sha256(dst) != digest:
+                problems.append(f"Unverified or changed destination: {mv['dst']}")
+            elif exists(src) and not (later > i and (later in made or not exists(resolve(cfg, moves[later]["src"])))):
+                problems.append(f"Both source and destination exist: {mv['src']}")
+            else:
+                made.add(i)
+        elif exists(dst) and not pending_old:
             problems.append(f"the place is taken already: {mv['dst']}")
     return problems
 
@@ -338,7 +407,7 @@ def run_steps(cfg, jr, out, moves, pdfs, cards, texts, events, state, date, vers
         for p in pdfs:
             dst = resolve(cfg, p["dst"])
             os.makedirs(intake_cfg.lp(dst.parent), exist_ok=True)
-            shutil.copy2(p["src"], intake_cfg.lp(dst))
+            copy_whole(p["src"], dst, metadata=True)
         jr.mark("copies")
     replaced = (versions or {}).get("replaced", [])
     if step("old versions"):  # the card and the text of a replaced document go beside its old original
@@ -354,13 +423,13 @@ def run_steps(cfg, jr, out, moves, pdfs, cards, texts, events, state, date, vers
         jr.mark("old versions")
     if step("cards"):
         for c in cards:
-            shutil.copyfile(c, cfg.index / "cards" / c.name)
+            copy_whole(c, cfg.index / "cards" / c.name)
         jr.mark("cards")
     if step("texts"):
         for t in texts:  # a text and what is known of its pages (<code>.pages.json) go together
-            shutil.copyfile(t, cfg.index / "texts" / t.name)
+            copy_whole(t, cfg.index / "texts" / t.name)
             if t.with_suffix(PAGES_SUFFIX).exists():
-                shutil.copyfile(t.with_suffix(PAGES_SUFFIX), cfg.index / "texts" / f"{t.stem}{PAGES_SUFFIX}")
+                copy_whole(t.with_suffix(PAGES_SUFFIX), cfg.index / "texts" / f"{t.stem}{PAGES_SUFFIX}")
         jr.mark("texts")
     if step("other versions"):
         for v in (versions or {}).get("linked", []):

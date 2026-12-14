@@ -24,13 +24,19 @@ def main(argv=None):
     safe_output()
     argv = sys.argv[1:] if argv is None else argv
     intake = [sys.executable, "-m", "assistant_x.intake.pipeline"]
-    write_progress("build")
-    rc = proc.call([*intake, "build", *(["--personal"] if "--personal" in argv else [])])
-    if rc:
-        print(f"The build failed (code {rc}): nothing was moved.", flush=True)
-        return rc
+    resume = "--resume-work" in argv
+    if resume:
+        work = argv[argv.index("--resume-work") + 1]
+        extra = ["--work", work, "--resume"]
+    else:
+        write_progress("build")
+        rc = proc.call([*intake, "build", *(["--personal"] if "--personal" in argv else [])])
+        if rc:
+            print(f"The build failed (code {rc}): nothing was moved.", flush=True)
+            return rc
+        extra = []
     write_progress("apply")
-    rc = proc.call([*intake, "apply"])
+    rc = proc.call([*intake, "apply", *extra])
     if rc:
         print(f"The apply failed (code {rc}): intake_apply again resumes it.", flush=True)
         return rc
