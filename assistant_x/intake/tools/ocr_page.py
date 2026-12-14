@@ -365,6 +365,45 @@ def _array(pix):
     return np.frombuffer(g.samples, dtype=np.uint8).reshape(g.height, g.stride)[:, : g.width]
 
 
+def shaded_photo(gray_pix):
+    """A full page of gray paper warrants sparse-text attempts at the input resolution."""
+    if min(gray_pix.width, gray_pix.height) < 800 or gray_pix.n != 1:
+        return False
+    data = gray_pix.samples_mv
+    # Sample at most 128 rows and columns. Avoid copying the entire page.
+    rows = range(0, gray_pix.height, (gray_pix.height + 127) // 128)
+    cols = range(0, gray_pix.width, (gray_pix.width + 127) // 128)
+    gray_count = sum(90 <= data[y * gray_pix.stride + x] < 232 for y in rows for x in cols)
+    return gray_count >= len(rows) * len(cols) * 0.6
+
+
+def photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess):
+    """Try isolated labels before enlarging a noisy photo. Compare uncertain angles to the original."""
+    if rotate:
+        angles = [rotate]
+    elif pix.height > pix.width:
+        angles = [90, 270]
+    else:
+        angles = [180, 0]
+    if not rotate and guess in angles:
+        angles.sort(key=lambda a: a != guess)
+    for i, angle in enumerate(angles):
+        label = "photo psm 11" + (f" rotate {angle}" if angle else "")
+        path = png
+        if angle:
+            path = os.path.join(tmp, "sparse.png")
+            turn(pix, angle, path)
+        tried[label] = recognise(path, dpi, language, tmp, f"sparse{i}", psm=11)
+        if (tried[label]["m"]["score"] or 0) >= 60 and not weak(tried[label]["m"]):
+            break
+    key = choose(tried, rotate)
+    if "rotate" in key and not rotate:
+        original = max((v["m"]["score"] or 0) for k, v in tried.items() if "rotate" not in k)
+        if (tried[key]["m"]["score"] or 0) < original + 4:
+            key = choose({k: v for k, v in tried.items() if "rotate" not in k}, 0)
+    return key, int(key.split()[-1]) if "rotate" in key else 0
+
+
 def choose(tried, rotate):
     """Key of the best variant. When Tesseract sees the page turned, a turned variant wins unless it scores
     10 points less: the upright reading of a sideways page loses its text in the layout analysis."""
@@ -506,7 +545,8 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             psm = 11 if drawing or picture else None
             beside_layer(page, png, dpi, language, tmp, set(layer), psm, t0, MIN_WORDS if picture else 1)
             return
-        if drawing:
+        photo = not spans and shaded_photo(g)
+        if drawing and not photo:
             # a drawing gets one sparse-text pass; turning and retrying did not raise its score (177 of 288 in redo)
             best = recognise(png, dpi, language, tmp, "v0", psm=11)
             tried, variant, clip = {"drawing psm 11": best["m"]["score"]}, "drawing psm 11", None
@@ -566,7 +606,9 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             turn(pix, rotate, os.path.join(tmp, "r.png"))
             tried[f"rotate {rotate}"] = recognise(os.path.join(tmp, "r.png"), dpi, language, tmp, "v1")
         key = choose(tried, rotate)
-        if weak(tried[key]["m"]):
+        if photo and weak(tried[key]["m"]):
+            key, rotate = photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess)
+        elif weak(tried[key]["m"]):
             turned = key.startswith("rotate")
             tag = f" rotate {rotate}" if turned else ""
             only = retry_choice(state)  # the variant that won most weak pages of the document so far
