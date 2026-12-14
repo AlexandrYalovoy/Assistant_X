@@ -531,7 +531,16 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
         pre = PRE.pop(page.number, None)
         with open(png, "rb") as f:
             same = pre is not None and pre[0] == f.read()
-        tried = {str(dpi): pre[1] if same else recognise(png, dpi, language, tmp, "v0")}
+        from assistant_x.intake.tools import cuda_route
+
+        def cpu():
+            return pre[1] if same else recognise(png, dpi, language, tmp, "v0")
+
+        if cuda_route.mode() == "cpu":
+            first, trace = cpu(), {}
+        else:
+            first, trace = cuda_route.select(_array(g), cpu)
+        tried = {str(dpi): first}
         # orientation on a half-size copy (0.5 s instead of 1 s); a page read sideways may still score well,
         # but its text runs vertically and the layout analysis drops it. The first pages of a document are checked
         # each; when they agree, the others take their orientation unless the first reading of the page is weak
@@ -594,5 +603,9 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             "tried": {k: v["m"]["score"] for k, v in tried.items()},
             "seconds": round(time.time() - t0, 1),
         }
+        if trace:
+            if key != str(dpi):
+                trace.update(selected="tesseract", reason="orientation_or_retry")
+            STATS[page.number]["accelerator"] = trace
     finally:
         _clean(tmp)

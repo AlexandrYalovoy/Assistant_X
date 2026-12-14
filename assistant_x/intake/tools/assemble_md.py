@@ -310,6 +310,11 @@ def main(argv):
                 body = dehyphenate(body, known)
             out.append(f"=== page {n} ===\n\n{escape_marker(body)}\n")
             info[n] = {"source": source, "ocr_score": None, "label": labs.get(n), "flags": page_flags(body)}
+            trace = (stats.get(n) or {}).get("accelerator")
+            if trace and source == "ocr":
+                info[n]["ocr_engine"] = trace["selected"]
+                if trace.get("conflict"):
+                    info[n]["flags"].append("ocr_disagreement")
             if (stats.get(n) or {}).get("layer"):
                 info[n]["layer"] = stats[n]["layer"]
         text = "\n".join(out)

@@ -1,0 +1,90 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""The normal intake hook can use CUDA, without importing models here."""
+
+import json
+
+import pymupdf as fitz
+import pytest
+
+from assistant_x.intake.tools import assemble_md, convert_md, cuda_route, ocr_page
+
+
+@pytest.mark.parametrize("mode", ["cpu", "cuda", "compare"])
+def test_first_reading_enters_the_standard_layout_and_trace(tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("AX_OCR_ENGINE", mode)
+    monkeypatch.setattr(ocr_page, "orientation", lambda *_: (0, 0))
+    monkeypatch.setattr(ocr_page, "weak", lambda *_: False)
+    monkeypatch.setattr(ocr_page, "STATS", {})
+    monkeypatch.setattr(ocr_page, "PRE", {})
+    monkeypatch.setattr(ocr_page, "PLAIN", {})
+    monkeypatch.setattr(ocr_page, "DOCS", {})
+    monkeypatch.setattr(ocr_page, "SCAN_PAGES", None)
+
+    def fake(text):
+        return dict(
+            text=text, plain=text, size=(200, 100), words=[(0, 0, 100, 10, text, 0)], m=dict(words=16, score=95, tokens=16)
+        )
+
+    def cpu(*a, **kw):
+        assert mode != "cuda"
+        return fake("CPU")
+
+    def gpu(pixels, standard):
+        assert mode != "cpu" and pixels.shape == (100, 200)
+        if mode == "compare":
+            return standard(), dict(selected="tesseract", conflict=True)
+        return fake("GPU"), dict(selected="cuda", device="cuda:0")
+
+    monkeypatch.setattr(ocr_page, "recognise", cpu)
+    monkeypatch.setattr(cuda_route, "select", gpu)
+    seen = []
+    monkeypatch.setattr(ocr_page, "insert_words", lambda p, w, *a: seen.append(w[0][4]))
+    with fitz.open() as doc:
+        page = doc.new_page(width=200, height=100)
+        raster = page.get_pixmap(colorspace=fitz.csGRAY)
+        monkeypatch.setattr(ocr_page, "page_image", lambda *_: (raster, [], False, False, None, []))
+        ocr_page.exec_ocr(page, dpi=72, language="eng")
+    assert seen == (["GPU"] if mode == "cuda" else ["CPU"])
+    stats = ocr_page.STATS[0]
+    if mode == "cpu":
+        assert "accelerator" not in stats
+    else:
+        assert stats["accelerator"]["selected"] == ("cuda" if mode == "cuda" else "tesseract")
+
+
+def test_conflict_reaches_page_information(tmp_path, monkeypatch):
+    from assistant_x.search.retrieval import page_note
+
+    code = "T0001"
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / "T0001.txt").write_text("=== page 1 ===\n\n", encoding="utf-8")
+    chunk = tmp_path / "cache" / code / "00001.json"
+    convert_md.write_json({1: "Pressure 5 MPa"}, str(chunk))
+    trace = dict(requested="compare", selected="tesseract", conflict=True)
+    convert_md.write_json({1: dict(accelerator=trace)}, convert_md.ocr_out(str(chunk)))
+    monkeypatch.setattr(assemble_md.ocr_score, "score_text", lambda *_: {"pages": []})
+    assemble_md.main([str(tmp_path / "old"), str(tmp_path / "cache"), str(tmp_path / "md"), code])
+    meta = json.loads((tmp_path / "md" / "T0001.pages.json").read_text(encoding="utf-8"))
+    page = meta["pages"]["1"]
+    assert page["ocr_engine"] == "tesseract" and "ocr_disagreement" in page["flags"]
+    assert "disagree" in page_note(100, ",".join(page["flags"]))
+
+
+def test_gpu_mode_skips_cpu_preread_and_closes_worker(tmp_path, monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "cuda")
+    monkeypatch.setattr(convert_md, "preread", lambda *_: pytest.fail("eager CPU preread"))
+    monkeypatch.setattr(ocr_page, "tesseract_exe", lambda: "tesseract")
+    import pymupdf4llm
+
+    monkeypatch.setattr(pymupdf4llm, "to_markdown", lambda *args, **kw: [])
+    done = []
+    monkeypatch.setattr(cuda_route, "close", lambda: done.append(True))
+    with fitz.open() as pdf:
+        pdf.new_page()
+        pdf.save(tmp_path / "source.pdf")
+    jobs = {"T0001": {"parts": [[str(tmp_path / "source.pdf"), 1]], "ocr_pages": [1]}}
+    convert_md.write_json(jobs, str(tmp_path / "jobs.json"))
+    convert_md.main([str(tmp_path / "jobs.json"), str(tmp_path / "cache"), "0"])
+    assert done

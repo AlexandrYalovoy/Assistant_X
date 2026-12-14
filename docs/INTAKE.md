@@ -638,3 +638,22 @@ python -m assistant_x.intake.tools.cuda_ocr verify D:/AX-OCR
 ```
 
 Both PaddlePaddle models use Apache-2.0. See [PP-OCRv5 mobile det](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_safetensors/tree/c5041d225cf951ff06900ab81a3c7d543c45e2ad) and [Cyrillic mobile rec](https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_safetensors/tree/365e51a40970de46b7f2cba9cfc2fe529d2575cc). The reader verifies the size and SHA-256 of all six files. The verify command runs both networks on test tensors and checks their device. Accuracy requires labeled pages.
+
+### Select the engine for one intake session
+
+Use a new test workspace with copies of the inputs. Keep Tesseract and its language packs installed. The following PowerShell settings apply only to the current process and its children. Set them before starting intake.
+
+```powershell
+$env:AX_OCR_MODELS = 'D:\AX-OCR'
+$env:AX_OCR_ENGINE = 'compare'
+```
+
+- `cpu` is the default. Existing batching, orientation and retry logic stay active. The reader does not start CUDA.
+- `compare` runs the local GPU on eligible scans and keeps the Tesseract reading. It records discrepancies for review.
+- `cuda` can use GPU detection and recognition as the first reading of plain horizontal prose. Numeric and technical content, low confidence, sparse output or GPU failure return to Tesseract. It still performs orientation checks and retries. Native text, mixed pages and drawing title blocks keep their previous routes. Starting the GPU for short or numeric jobs can increase total time.
+
+Both GPU modes run a separate process with a single device lease. The process receives gray pixels over a pipe and verifies the page fingerprint. The model executes on CUDA device 0. CPU code groups detected regions and decodes line scores. A page timeout, missing model or invalid response preserves the CPU route. The optional worker does not load the old ONNX pilot.
+
+Look for `accelerator` in the OCR chunk metrics and `ocr_engine` in the assembled page information. Only `selected=cuda` means the GPU result was used. On `ocr_disagreement`, inspect the original. The comparison tolerates plain mg/dm3 for mg/dm³ while verbatim quotations retain their original spelling. Matching readings do not certify an engineering conclusion. Existing cached chunks are reused. Benchmark each mode in a fresh workspace.
+
+For subsequent CPU runs set `$env:AX_OCR_ENGINE = 'cpu'`. The setup does not modify installed applications or search indexes.

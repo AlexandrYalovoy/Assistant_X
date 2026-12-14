@@ -19,7 +19,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from assistant_x.core import lang, proc
 from assistant_x.intake.tools import onnx_threads
-from assistant_x.intake.tools import ocr_page
+from assistant_x.intake.tools import cuda_route, ocr_page
 
 TEXT_CHUNK, OCR_CHUNK = 50, 5
 _open = {}  # path -> the open PDF of this process (one per document, a few at a time)
@@ -139,7 +139,7 @@ def markdown(path, shift, pages, force_ocr, use_ocr=True, scans=None):
     ocr_page.reset()
     ocr_page.SCAN_PAGES = None if scans is None or force_ocr else set(scans)
     doc = open_pdf(path)
-    if hook and (force_ocr or scans):
+    if hook and (force_ocr or scans) and cuda_route.mode() != "cuda":
         preread(doc, [p for p in pages if force_ocr or p in scans], lang.tesseract())
     res = {}
     for ch in pymupdf4llm.to_markdown(
@@ -214,6 +214,8 @@ def progress(cache, code, done, total, rng=None):
 def main(argv):
     jobs, cache = json.load(open(argv[0], encoding="utf-8")), argv[1]
     workers = int(argv[2]) if len(argv) > 2 else 4
+    if cuda_route.mode() != "cpu":
+        workers = min(workers, 1)  # One CUDA model pair per intake. Keep in-process mode for workers=0.
     tasks = []
     for code, job in jobs.items():
         os.makedirs(f"{cache}/{code}", exist_ok=True)
@@ -274,6 +276,7 @@ def main(argv):
                 finished(t, lambda t=t: run(*t))
         finally:
             close_all()  # another tool of this process (reocr_empty) opens the document afresh
+            cuda_route.close()
     if failed:
         sys.exit(f"pieces not converted: {failed} of {len(tasks)}")
 
