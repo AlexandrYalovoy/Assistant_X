@@ -33,14 +33,14 @@ text replaced as soon as its last reading is back (a stopped run keeps what it f
 folder has a line a document). After replacements: build_index.py and embed.py.
 """
 
-import datetime, hashlib, heapq, itertools, json, os, shutil, time
+import datetime, hashlib, heapq, itertools, json, os, re, shutil, time
 from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 
 from assistant_x.intake import config as intake_cfg, text_notes
 
 from assistant_x.intake.tools import ocr_score
-from assistant_x.core.common import QUALITY
+from assistant_x.core.common import QUALITY, split_pages
 from assistant_x.core.formats import PAGE_RX, PAGES_SUFFIX, pages_path, place_of
 
 
@@ -607,17 +607,56 @@ def event(cfg, date, code, r):
     return [date, place, size, sha, code, f"index\\texts\\{code}.md", r["status"]]
 
 
+_PAGE_NUMBER = re.compile(r"(?<!\w)[+\-\u2212]?\d+(?:[.,]\d+)*(?!\w)")
+
+
+def evidence_loss(previous, candidate):
+    """A whole-document score can hide an empty page or a lost numeric column."""
+    before, after = split_pages(previous), split_pages(candidate)
+    if [p for p, _ in before] != [p for p, _ in after]:
+        return "page identifiers or order changed"
+    for (page, old), (_, new) in zip(before, after, strict=True):
+        if any(c.isalnum() for c in old) and not any(c.isalnum() for c in new):
+            return f"page {page} lost its readable text"
+        numbers = set(_PAGE_NUMBER.findall(old))
+        if len(numbers) >= 6:
+            retained = len(numbers.intersection(_PAGE_NUMBER.findall(new)))
+            if 2 * retained < len(numbers):
+                return f"page {page} kept only {retained}/{len(numbers)} distinct numbers, check the original"
+    return None
+
+
+def replacement_risk(previous, path):
+    """Inspect the actual redo output, including results reused from another run."""
+    meta = Path(pages_path(path))
+    try:
+        if meta.exists():
+            pages = json.loads(meta.read_text(encoding="utf-8"))["pages"]
+            for page, details in pages.items():
+                flags = details.get("flags", [])
+                if not isinstance(flags, list):
+                    return "invalid page flags"
+                if "ocr_unverified" in flags or "ocr_disagreement" in flags:
+                    return f"page {page} requires OCR review"
+        return evidence_loss(previous, Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return "unable to verify candidate pages"
+
+
 def verdict(r, texts, gain):
     """The event line of one document read again: "recognized again: text replaced — …" or "… text kept — why"."""
     old_s, new_s, code = r.get("old"), r.get("new"), r["code"]
     if r.get("why"):
         return f"recognized again: text kept — {r['why']}"
     tp = texts / f"{code}.md"
-    old_pages = len(PAGE_RX.findall(tp.read_text(encoding="utf-8"))) if tp.exists() else 0
+    previous = tp.read_text(encoding="utf-8") if tp.exists() else ""
+    old_pages = len(PAGE_RX.findall(previous))
     if new_s is None:
         return "recognized again: text kept — the new text has no words"
     if r["pages"] != old_pages:
         return f"recognized again: text kept — {r['pages']} pages, but the previous text has {old_pages}"
+    if r.get("md") and (risk := replacement_risk(previous, r["md"])):
+        return f"recognized again: text kept — {risk}"
     old_d, new_d = tuple(r.get("old_doubled") or (0.0, 0.0)), tuple(r.get("doubled") or (0.0, 0.0))
     if r["known"] < QUALITY["ocr_redo_keep"] * r["old_known"]:  # known words count once per page: doubling aside
         return (
