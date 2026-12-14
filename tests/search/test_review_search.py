@@ -1,6 +1,9 @@
 # Assistant X — Copyright (C) 2026 Alexandr Yalovoy
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import json
+from pathlib import Path
+
 from assistant_x.search import context, ocr_index
 
 
@@ -80,12 +83,13 @@ def test_reference_queries_preserve_ranked_pages_only_with_review(monkeypatch):
     monkeypatch.setattr(server, "lib", Search)
     monkeypatch.setattr(server, "key_hits", lambda q: [norm, two])
     monkeypatch.setattr(jurisdiction, "load", lambda _: None)
-    for query in ("See Table 3.2", 'In "Example Manual"', "Page 37", "DW-01.02-03", "Equation 1.5"):
+    references = json.loads(Path(__file__).with_name("review_references.json").read_text(encoding="utf-8"))
+    for query in references:
         stats = dict(ocr_review=3)
         got = server.find_fragments(query, 5, stats)
         assert got[:3] == [one, two, norm] and got.count(two) == 1 and got.count(one) == 1
         assert stats["reserved_source_pages"] == 2
-        for disabled in ({}, dict(ocr_review=0), dict(ocr_review="unavailable")):
+        for disabled in (None, {}, dict(ocr_review=0), dict(ocr_review="unavailable")):
             assert server.find_fragments(query, 5, disabled)[0] == norm
     for generic in ("Design a pump", "stable 5 bar", "The cost is 3.2"):
         assert server.find_fragments(generic, 5, dict(ocr_review=5))[0] == norm
