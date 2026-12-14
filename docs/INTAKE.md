@@ -626,7 +626,7 @@ The optional `compare` mode retains the CPU reading alongside the GPU candidate.
 
 The pilot always runs CPU OCR on image regions first. The `auto` comparison requires an explicit `--qualified-sha256` equal to the manifest digest. Supply it only after testing the exact deployment against reviewed samples. A disagreement then leaves `selected` empty. A missing backend, invalid response or timeout preserves the CPU result and reports the reason. This pilot does not accelerate regular intake or validate a model for production.
 
-A redo keeps the existing document if its candidate has an unverified GPU page, conflicting OCR, a lost text page, changed page identifiers or unreadable metadata. On a page with at least six distinct numbers, retaining fewer than half of them also calls for review. This check catches a missing numeric column even when other pages improve. It cannot verify every value or unit. Review the candidate against the original before replacing the text.
+A redo keeps the existing document if its candidate has an unverified GPU page, conflicting OCR, a lost text page, changed page identifiers or unreadable metadata. On a page with at least six distinct numbers, retaining fewer than half of them also calls for review. A drop in occurrences of a decimal value together with a rise in its unpunctuated digits (such as 2.7 becoming 27) also requires review. A change between decimal points and commas alone does not trigger this check. Original quotations stay intact. It cannot verify every value or unit. Review the candidate against the original before replacing the text.
 
 ## Optional offline CUDA models
 

@@ -10,6 +10,26 @@ import pytest
 from assistant_x.intake import ocr_redo
 
 
+@pytest.mark.parametrize(
+    "before, after, risk",
+    [
+        ("2,7 2,7", "2,7 27", True),
+        ("-2.5", "\u221225", True),
+        ("2.7", "2,7", False),
+        ("2,7 27", "1,8 27", False),
+        ("14.09.2018", "14092018", False),
+        ("0,2 0,3 0,4 0,5 0,6 0,7", "0.2 0.3 0.4 0.5 0.6 0.7", False),
+    ],
+)
+def test_decimal_loss_rechecks_repeated_values_without_changing_quotes(before, after, risk):
+    prefix = "=== page 3 ===\n"
+    msg = ocr_redo.evidence_loss(prefix + before, prefix + after)
+    if risk:
+        assert "page 3" in msg and "decimal separator" in msg
+    else:
+        assert msg is None
+
+
 def test_page_number_loss_even_when_the_other_page_improves():
     old = "=== page 1 ===\nGood\n=== page 2 ===\n1 2 3 4 5 6 7"
     assert "page 2" in ocr_redo.evidence_loss(old, old.replace("1 2 3 4 5 6 7", "1 2 3"))

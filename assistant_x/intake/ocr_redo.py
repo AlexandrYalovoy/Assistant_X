@@ -34,6 +34,7 @@ folder has a line a document). After replacements: build_index.py and embed.py.
 """
 
 import datetime, hashlib, heapq, itertools, json, os, re, shutil, time
+from collections import Counter
 from concurrent.futures import FIRST_COMPLETED, wait
 from pathlib import Path
 
@@ -610,6 +611,11 @@ def event(cfg, date, code, r):
 _PAGE_NUMBER = re.compile(r"(?<!\w)[+\-\u2212]?\d+(?:[.,]\d+)*(?!\w)")
 
 
+def number_counts(text):
+    """Use a common decimal separator for comparison only. Keep signs and repeated readings."""
+    return Counter(m[0].replace(",", ".").replace("\u2212", "-") for m in _PAGE_NUMBER.finditer(text))
+
+
 def evidence_loss(previous, candidate):
     """A whole-document score can hide an empty page or a lost numeric column."""
     before, after = split_pages(previous), split_pages(candidate)
@@ -618,9 +624,14 @@ def evidence_loss(previous, candidate):
     for (page, old), (_, new) in zip(before, after, strict=True):
         if any(c.isalnum() for c in old) and not any(c.isalnum() for c in new):
             return f"page {page} lost its readable text"
-        numbers = set(_PAGE_NUMBER.findall(old))
+        numbers, current = number_counts(old), number_counts(new)
+        for token, count in numbers.items():
+            if token.count(".") == 1 and current[token] < count:
+                integer = token.replace(".", "")
+                if current[integer] > numbers[integer]:
+                    return f"page {page} may have lost a decimal separator, check the original"
         if len(numbers) >= 6:
-            retained = len(numbers.intersection(_PAGE_NUMBER.findall(new)))
+            retained = len(numbers.keys() & current.keys())
             if 2 * retained < len(numbers):
                 return f"page {page} kept only {retained}/{len(numbers)} distinct numbers, check the original"
     return None
