@@ -1,5 +1,17 @@
 # Agents
 
+## Git workflow for every development session
+
+- Before editing, inspect the active branch, working tree, staged diff and recent history. Continue the task's own
+  branch or create a separate `codex/<topic>` branch from the appropriate base. Never develop or commit on `main`.
+- After each substantial working step, run focused checks, review the staged diff, and make a local commit before
+  moving on. Include the corresponding tests and documentation. Preserve unrelated files and pre-existing staged
+  work. Report the branch, commit IDs, checks and outstanding changes at handoff.
+- Keep `main` unchanged until the maintainer explicitly approves the merge and release after verification. Propose
+  the version increment based on the actual changes and compatibility. Follow the release checks in
+  `CONTRIBUTING.md` and coordinate the approved merge with that release. No push, tag, publication or installed
+  application update without explicit authorization.
+
 <!-- assistant-x:begin (made by assistant-x gen-docs) -->
 ## For agents that work on this repository or install it
 
