@@ -45,6 +45,7 @@ from assistant_x.core.common import (
     quality_note,
     folder_bytes,
     clear_index_stale,
+    STALE_KEY,
     free_space_problem,
     read_ocr_scores,
     OCR_SCORES,
@@ -299,7 +300,10 @@ def main():
     ap.add_argument("--config")
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--no-check", action="store_true", help="do not check the cards and texts before building")
+    ap.add_argument("--repair", action="store_true", help="check and rebuild damaged document rows in the target base")
     a = ap.parse_args()
+    if a.full and a.repair:
+        ap.error("choose either --full or --repair")
     from assistant_x.core import lock
 
     # one heavy task at a time: a build in the middle of a redo read texts being replaced (run 2a3); a build started by
@@ -330,7 +334,7 @@ def build(a):
                 int(meta(old, "max_chunk_id", 0) or 0), old.execute("SELECT coalesce(max(id), 0) FROM chunks").fetchone()[0]
             )
             old.close()
-        cfg["db"] = os.path.join(cfg["index_dir"], f"library-{datetime.datetime.now():%Y%m%d-%H%M%S}.sqlite")
+        cfg["db"] = os.path.join(cfg["index_dir"], f"library-{datetime.datetime.now():%Y%m%d-%H%M%S-%f}.sqlite")
         con = connect(cfg["db"])
         con.executescript(SCHEMA)
         con.executescript(bookmap.SCHEMA)
@@ -353,6 +357,14 @@ def build(a):
             )
         con.executescript(SCHEMA)
         con.executescript(bookmap.SCHEMA)
+    try:
+        cards = _populate(cfg, con, a)
+    finally:
+        con.close()
+    _publish(cfg, a, in_use, cards)
+
+
+def _populate(cfg, con, a):
     if (
         not a.full
         and con.execute("SELECT count(*) FROM docs").fetchone()[0]
@@ -371,6 +383,13 @@ def build(a):
     # the embedding model reads the short title in front of every fragment (common.model_text): a new title makes the
     # vectors of the kept text fragments stale (a library of 0.6 kept them: 412 fragments of 4 documents)
     titles = {r[0]: (r[1] or "")[:MODEL_TITLE_CHARS] for r in con.execute("SELECT code, title FROM docs")}
+    repair = {}
+    if getattr(a, "repair", False):
+        from assistant_x.search.check_index import storage_issues
+
+        repair = storage_issues(cfg, deep=True)
+        for code, reason in repair.items():
+            print(f"Repairing {code}: {reason}")
     retitled = 0
     # fragment numbers are never reused, so a Claude still holding the old state cannot mix up fragments
     next_id = (
@@ -378,7 +397,9 @@ def build(a):
     )
     docs = [row for code in sorted(cards) for row in doc_rows(*cards[code], cfg)]
     scores = read_ocr_scores(cfg.get("ocr_scores") or os.path.join(os.path.dirname(cfg["catalog"]), OCR_SCORES))
-    changed, changed_codes, cards_read, pages_redone = 0, [], 0, 0
+    changed, cards_read, pages_redone = 0, 0, 0
+    # Each committed document carries its own durable request to rebuild the map.
+    stamp = datetime.date.today().isoformat()
     # card-only edits (title, quality, issues) re-chunk no text but must still wake a running search server
     rows_sql = f"SELECT {', '.join(DOC_COLUMNS)} FROM docs"
     before = set(con.execute(rows_sql).fetchall())
@@ -400,6 +421,14 @@ def build(a):
             ocr_share=C.ocr_share(f.get("format")),
             ocr_score=scores.get(code) if pages else None,
         )
+        if code in repair:
+            drop_doc_chunks(con, code)
+            old_text, old_card = None, None
+        card_changed = info["card_sha"] != old_card
+        text_changed = old_text != sha and (bool(pages) or code in known)
+        if card_changed or text_changed:
+            con.execute("INSERT OR IGNORE INTO meta VALUES(?,?)", (STALE_KEY, stamp))
+            con.execute("INSERT OR REPLACE INTO meta VALUES(?,?)", ("map_pending:" + code, code))
         con.execute(
             f"INSERT OR REPLACE INTO docs({','.join(DOC_COLUMNS)}) VALUES({','.join(':' + c for c in DOC_COLUMNS)})", info
         )
@@ -407,21 +436,22 @@ def build(a):
             retitled += con.execute(
                 "UPDATE chunks SET vec_row=NULL WHERE code=? AND kind='text' AND vec_row IS NOT NULL", (code,)
             ).rowcount
-        if not info["parent"] and old_card != info["card_sha"]:  # a new or changed card: its fragments and contents
+        if not info["parent"] and (card_changed or text_changed):  # a new or changed card: its fragments and contents
             cards_read += 1
             con.execute("DELETE FROM toc WHERE code=?", (code,))
             con.executemany("INSERT INTO toc VALUES(?,?,?,?,?,?)", toc_rows(cards[code][0], len(pages)))
-            drop_doc_chunks(con, code, ("card", "card_q", "unit"))
-            next_id = card_chunks(con, next_id, cards[code][0])
+            if card_changed:
+                drop_doc_chunks(con, code, ("card", "card_q", "unit"))
+                next_id = card_chunks(con, next_id, cards[code][0])
             con.execute("INSERT OR REPLACE INTO meta VALUES('max_chunk_id', ?)", (str(next_id - 1),))
-            con.commit()
-        if old_text == sha or (not pages and code not in known):  # unchanged, or a part with no text (drawings)
+        if not text_changed:
+            if card_changed:
+                con.commit()
             continue
         next_id, redone = store_pages(con, next_id, code, pages, page_info)
         bookmap.store_given(con, code, read_outline(pages_path(tf)) if tf else [])
         con.execute("INSERT OR REPLACE INTO meta VALUES('max_chunk_id', ?)", (str(next_id - 1),))
         changed += 1
-        changed_codes.append(code)
         pages_redone += redone
         con.commit()  # one document at a time: an interrupted build keeps what is done
         print(f"{code}: {len(pages)} pages" + (f", {redone} of them chunked again" if redone < len(pages) else ""))
@@ -434,8 +464,12 @@ def build(a):
         print(f"{code}: removed from the index")
     con.execute("DELETE FROM links")
     con.executemany("INSERT INTO links VALUES(?,?,?)", link_rows(cards))
+    changed_codes = [
+        row[0] for row in con.execute("SELECT value FROM meta WHERE key GLOB 'map_pending:*'") if row[0] not in removed
+    ]
     mapped = bookmap.update(con, changed_codes)  # all documents when the map is new or its version changed
-    clear_index_stale(cfg, con)  # the base has read what an apply brought
+    con.execute("DELETE FROM meta WHERE key GLOB 'map_pending:*'")
+    clear_index_stale(cfg, con)
     if changed or removed or mapped or cards_read or set(con.execute(rows_sql).fetchall()) != before:
         touch(con)
     con.commit()
@@ -449,7 +483,10 @@ def build(a):
         f"{cards_read}, pages chunked again {pages_redone}, fragments {n}, without meaning vectors {todo}."
         + (f" A new title: {retitled} fragments to embed again." if retitled else "")
     )
-    con.close()  # the old base may be deleted right below: no connection of this process may hold any base
+    return cards
+
+
+def _publish(cfg, a, in_use, cards):
     n_docs, n_open = catalog.write(Path(cfg["catalog"]).parent, profile=cfg, cards={c: v[0] for c, v in cards.items()})
     print(f"Catalog: {n_docs} documents; sources to update: {n_open} open items.")
     from assistant_x.search import key_norms

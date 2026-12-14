@@ -216,13 +216,66 @@ def run(cfg, quiet=False, show_all=False, files=True):
     return e
 
 
+def storage_issues(cfg, deep=False):
+    """Check the selected database without repairing it. Deep mode also compares source bodies and chunk ranges."""
+    from contextlib import closing
+    from assistant_x.core.common import connect, chunk_doc
+    from assistant_x.search.build_index import read_text, page_row
+
+    errors = {}
+    with closing(connect(cfg["db"], readonly=True)) as con:
+        con.execute("BEGIN")
+        for code, count, sha in con.execute("SELECT code,pages,text_sha FROM docs"):
+            actual = con.execute("SELECT count(*) FROM pages WHERE code=?", (code,)).fetchone()[0]
+            if actual != count:
+                errors[code] = f"{actual}/{count} pages"
+                continue
+            if not deep:
+                continue
+            _, _, expected, pages, info = read_text(cfg["texts_dir"], code)
+            rows = con.execute("SELECT * FROM pages WHERE code=? ORDER BY page", (code,))
+            if sha != expected or [tuple(r) for r in rows] != [page_row(code, n, t, info) for n, t in pages]:
+                errors[code] = "page text, hash or metadata differs"
+                continue
+            fragments = con.execute(
+                "SELECT page,n,heading,start,end,lead FROM chunks WHERE code=? AND kind='text' ORDER BY page,n", (code,)
+            )
+            if [tuple(r) for r in fragments] != list(chunk_doc(pages)):
+                errors[code] = "fragment boundaries differ"
+        for row in con.execute(
+            "SELECT DISTINCT code FROM chunks WHERE NOT EXISTS (SELECT 1 FROM chunks_fts WHERE rowid=chunks.id)"
+        ):
+            errors.setdefault(row[0], "missing full-text row")
+    return errors
+
+
 def main():
     ap = argparse.ArgumentParser(prog="assistant-x check")
     ap.add_argument("--config")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--no-files", action="store_true")
+    ap.add_argument("--storage", action="store_true", help="verify database page counts and full-text references")
+    ap.add_argument("--deep", action="store_true", help="compare stored pages and fragments to the source files")
     a = ap.parse_args()
-    raise SystemExit(1 if run(load_config(a.config), show_all=a.all, files=not a.no_files) else 0)
+    cfg = load_config(a.config)
+    if a.storage or a.deep:
+        from assistant_x.core.common import next_db
+
+        problems = 0
+        for db in dict.fromkeys([cfg["db"], next_db(cfg["index_dir"])]):
+            if not db:
+                continue
+            if not os.path.isfile(db):
+                print(f"No database at {db}")
+                problems += 1
+                continue
+            issues = storage_issues(dict(cfg, db=db), a.deep)
+            print(f"{Path(db).name}: {len(issues)} damaged documents")
+            for code, reason in issues.items():
+                print(f"{code}: {reason}")
+            problems += len(issues)
+        raise SystemExit(int(bool(problems)))
+    raise SystemExit(1 if run(cfg, show_all=a.all, files=not a.no_files) else 0)
 
 
 if __name__ == "__main__":
