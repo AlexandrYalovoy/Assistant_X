@@ -593,10 +593,22 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
         def cpu():
             return pre[1] if same else recognise(png, dpi, language, tmp, "v0")
 
-        if cuda_route.mode() == "cpu":
+        if cuda_route.mode() == "cpu" or (spans and cuda_route.mode() == "cuda-review"):
             first, trace = cpu(), {}
         else:
             first, trace = cuda_route.select(_array(g), cpu)
+        if trace.get("review") and not spans:
+            # Keep the transcript in reading order without placing rotated boxes in the source PDF.
+            OVERRIDE[page.number] = first["plain"].strip()
+            STATS[page.number] = {
+                **first["m"],
+                "variant": "cuda-review",
+                "rotate": trace["rotation"],
+                "tried": {"cuda-review": first["m"]["score"]},
+                "seconds": round(time.time() - t0, 1),
+                "accelerator": trace,
+            }
+            return
         tried = {str(dpi): first}
         # orientation on a half-size copy (0.5 s instead of 1 s); a page read sideways may still score well,
         # but its text runs vertically and the layout analysis drops it. The first pages of a document are checked

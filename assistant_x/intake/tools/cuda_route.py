@@ -22,7 +22,7 @@ _disabled = None
 
 def mode():
     value = env.get("OCR_ENGINE", "cpu").lower()
-    return value if value in ("cuda", "compare") else "cpu"
+    return value if value in ("cuda", "compare", "cuda-review") else "cpu"
 
 
 class Worker:
@@ -160,6 +160,14 @@ def reading(data, shape):
     return result, 0 if blank else min(conf)
 
 
+def reviewable(lines):
+    """Require a body of evidence for an explicitly requested, unverified GPU transcript."""
+    blocks = [(len(line["text"]), 100 * line["confidence"]) for line in lines if sum(c.isalnum() for c in line["text"]) >= 3]
+    if len(blocks) < 8 or sum(score >= 85 for _, score in blocks) < 4:
+        return False
+    return sum(n * score for n, score in blocks) >= 70 * sum(n for n, _ in blocks)
+
+
 def select(pixels, cpu):
     """CPU comparison remains authoritative for numbers, ambiguous scans and the comparison mode."""
     from assistant_x.intake.tools import ocr_page
@@ -187,7 +195,11 @@ def select(pixels, cpu):
             trace.update(
                 device="cuda:0", model=cuda_ocr.MODEL_ID, seconds=seconds, regions=len(data["lines"]), rotation=rotation
             )
-            if chosen == "compare":
+            if chosen == "cuda-review":
+                if reviewable(data["lines"]):
+                    return gpu, dict(trace, selected="cuda", review=True)
+                reason = "insufficient_evidence"
+            elif chosen == "compare":
                 reason = "comparison"
             elif rotation:
                 reason = "orientation"

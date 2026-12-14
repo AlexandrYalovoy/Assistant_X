@@ -139,7 +139,7 @@ def markdown(path, shift, pages, force_ocr, use_ocr=True, scans=None):
     ocr_page.reset()
     ocr_page.SCAN_PAGES = None if scans is None or force_ocr else set(scans)
     doc = open_pdf(path)
-    if hook and (force_ocr or scans) and cuda_route.mode() != "cuda":
+    if hook and (force_ocr or scans) and cuda_route.mode() not in ("cuda", "cuda-review"):
         preread(doc, [p for p in pages if force_ocr or p in scans], lang.tesseract())
     res = {}
     for ch in pymupdf4llm.to_markdown(

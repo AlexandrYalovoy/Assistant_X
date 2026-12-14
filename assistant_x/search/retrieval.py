@@ -1031,6 +1031,8 @@ def page_note(score, flags, text=""):
     """What Claude should know of one page before citing it: a low recognition score, a complex table."""
     out = []
     warnings = risks(text, flags)
+    if "ocr_unverified" in warnings:
+        out.append("Unverified GPU transcript. Check the original page_image before using values or quoting text")
     if "ocr_disagreement" in warnings:
         out.append("OCR readings disagree. Check the original page_image before quoting figures or units")
     if "formula" in warnings:

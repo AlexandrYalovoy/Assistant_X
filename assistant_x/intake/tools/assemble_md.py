@@ -313,6 +313,8 @@ def main(argv):
             trace = (stats.get(n) or {}).get("accelerator")
             if trace and source == "ocr":
                 info[n]["ocr_engine"] = trace["selected"]
+                if trace.get("review"):
+                    info[n]["flags"].append("ocr_unverified")
                 if trace.get("conflict"):
                     info[n]["flags"].append("ocr_disagreement")
             if (stats.get(n) or {}).get("layer"):

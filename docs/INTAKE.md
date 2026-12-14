@@ -651,6 +651,9 @@ $env:AX_OCR_ENGINE = 'compare'
 - `cpu` is the default. Existing batching, orientation and retry logic stay active. The reader does not start CUDA.
 - `compare` runs the local GPU on eligible scans and keeps the Tesseract reading. It records discrepancies for review.
 - `cuda` can use GPU detection and recognition as the first reading of plain horizontal prose. Numeric and technical content, low confidence, sparse output or GPU failure return to Tesseract. It still performs orientation checks and retries. Native text, mixed pages and drawing title blocks keep their previous routes. Starting the GPU for short or numeric jobs can increase total time.
+- `cuda-review` opts into a preliminary GPU transcript for finding passages, including technical scans. It requires at least eight regions with three letters or digits each, four of those at 85% confidence or above and a length-weighted mean of at least 70%. Failed checks use Tesseract. Accepted pages carry `ocr_unverified` even when the model is confident. Always check the original for table coordinates, figures, formulas and quotations. This option skips independent CPU confirmation on accepted pages. Use a fresh workspace for validation.
+
+Dense tables support up to 1,024 detected regions. GPU orientation uses a sample of at most 24 labels and maps the boxes back to the original pixels. On CPU, photographs with shaded paper get sparse text retries at the source resolution, including alternative angles when the direction is unclear.
 
 Both GPU modes run a separate process with a single device lease. The process receives gray pixels over a pipe and verifies the page fingerprint. The model executes on CUDA device 0. CPU code groups detected regions and decodes line scores. A page timeout, missing model or invalid response preserves the CPU route. The optional worker does not load the old ONNX pilot.
 

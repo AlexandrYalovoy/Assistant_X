@@ -46,6 +46,8 @@ def exact_parts(page, parts):
 
 def risks(text, flags=""):
     result = [k for k in ("formula", "complex_table", "garbled", "doubled", "dpi_reduced") if k in (flags or "").split(",")]
+    if "ocr_unverified" in (flags or "").split(","):
+        result.append("ocr_unverified")
     if "ocr_disagreement" in (flags or "").split(","):
         result.append("ocr_disagreement")
     if "formula" not in result and has_formula(text):

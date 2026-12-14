@@ -54,6 +54,23 @@ def test_first_reading_enters_the_standard_layout_and_trace(tmp_path, monkeypatc
         assert stats["accelerator"]["selected"] == ("cuda" if mode == "cuda" else "tesseract")
 
 
+def test_review_transcript_bypasses_rotation_retries_and_keeps_flag(monkeypatch):
+    monkeypatch.setattr(cuda_route, "mode", lambda: "cuda-review")
+    for key in ("STATS", "OVERRIDE", "PRE", "DOCS"):
+        monkeypatch.setattr(ocr_page, key, {})
+    monkeypatch.setattr(ocr_page, "SCAN_PAGES", None)
+    trace = dict(rotation=270, selected="cuda", review=True)
+    monkeypatch.setattr(cuda_route, "select", lambda *_: (dict(m=dict(score=75), plain="15 mm"), trace))
+    monkeypatch.setattr(ocr_page, "orientation", lambda *_: pytest.fail("unexpected orientation retry"))
+    with fitz.open() as doc:
+        page = doc.new_page(width=200, height=100)
+        raster = page.get_pixmap(colorspace=fitz.csGRAY)
+        monkeypatch.setattr(ocr_page, "page_image", lambda *_: (raster, [], False, False, None, []))
+        ocr_page.exec_ocr(page, dpi=72, language="eng")
+    assert ocr_page.OVERRIDE[0] == "15 mm"
+    assert ocr_page.STATS[0]["rotate"] == 270 and ocr_page.STATS[0]["accelerator"]["review"]
+
+
 def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch):
     monkeypatch.setattr(cuda_route, "mode", lambda: "cuda")
     for key in ("STATS", "OVERRIDE", "PRE", "DOCS"):
@@ -74,7 +91,8 @@ def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch):
     assert ocr_page.STATS[0]["osd"] == [0, 0.3]
 
 
-def test_conflict_reaches_page_information(tmp_path, monkeypatch):
+@pytest.mark.parametrize("review", [True, False])
+def test_conflict_reaches_page_information(tmp_path, monkeypatch, review):
     from assistant_x.search.retrieval import page_note
 
     code = "T0001"
@@ -83,17 +101,25 @@ def test_conflict_reaches_page_information(tmp_path, monkeypatch):
     chunk = tmp_path / "cache" / code / "00001.json"
     convert_md.write_json({1: "Pressure 5 MPa"}, str(chunk))
     trace = dict(requested="compare", selected="tesseract", conflict=True)
+    if review:
+        trace = dict(requested="cuda-review", selected="cuda", review=True)
     convert_md.write_json({1: dict(accelerator=trace)}, convert_md.ocr_out(str(chunk)))
     monkeypatch.setattr(assemble_md.ocr_score, "score_text", lambda *_: {"pages": []})
     assemble_md.main([str(tmp_path / "old"), str(tmp_path / "cache"), str(tmp_path / "md"), code])
     meta = json.loads((tmp_path / "md" / "T0001.pages.json").read_text(encoding="utf-8"))
     page = meta["pages"]["1"]
-    assert page["ocr_engine"] == "tesseract" and "ocr_disagreement" in page["flags"]
-    assert "disagree" in page_note(100, ",".join(page["flags"]))
+    if review:
+        assert page["ocr_engine"] == "cuda" and "ocr_unverified" in page["flags"]
+        assert "Unverified GPU" in page_note(100, ",".join(page["flags"]))
+        assert "ocr_disagreement" not in page["flags"]
+    else:
+        assert page["ocr_engine"] == "tesseract" and "ocr_disagreement" in page["flags"]
+        assert "disagree" in page_note(100, ",".join(page["flags"]))
 
 
-def test_gpu_mode_skips_cpu_preread_and_closes_worker(tmp_path, monkeypatch):
-    monkeypatch.setenv("AX_OCR_ENGINE", "cuda")
+@pytest.mark.parametrize("mode", ["cuda", "cuda-review"])
+def test_gpu_mode_skips_cpu_preread_and_closes_worker(tmp_path, monkeypatch, mode):
+    monkeypatch.setenv("AX_OCR_ENGINE", mode)
     monkeypatch.setattr(convert_md, "preread", lambda *_: pytest.fail("eager CPU preread"))
     monkeypatch.setattr(ocr_page, "tesseract_exe", lambda: "tesseract")
     import pymupdf4llm

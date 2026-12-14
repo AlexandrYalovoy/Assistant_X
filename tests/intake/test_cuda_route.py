@@ -39,6 +39,21 @@ def test_blanks_retain_a_comparison_and_rotation_requires_cpu(page):
     assert "rotation" not in trace and "checked" not in trace
 
 
+def test_review_mode_needs_multiple_readable_regions_and_marks_technical_results(page, monkeypatch):
+    pixels, response = page
+    monkeypatch.setenv("AX_OCR_ENGINE", "cuda-review")
+    response.update(rotation=90)
+    response["lines"][0]["text"] = "250 mg/dm3"
+    _, trace = route.select(pixels, lambda: {"text": "CPU"})
+    assert trace["selected"] == "tesseract" and "review" not in trace
+    response["lines"] *= 8
+    gpu, trace = route.select(pixels, lambda: pytest.fail("unexpected CPU"))
+    assert trace["review"] and trace["rotation"] == 90 and "250" in gpu["text"]
+    response["lines"][0]["confidence"] = 0.55
+    _, trace = route.select(pixels, lambda: {"text": "CPU"})
+    assert trace["selected"] == "tesseract" and "review" not in trace
+
+
 def test_default_cpu_never_starts_a_worker(page, monkeypatch):
     monkeypatch.delenv("AX_OCR_ENGINE")
     monkeypatch.setattr(route, "request", lambda *_: pytest.fail("unexpected GPU"))
