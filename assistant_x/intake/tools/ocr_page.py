@@ -421,6 +421,31 @@ def photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess):
     return key, int(key.split()[-1]) if "rotate" in key else 0
 
 
+def needs_sparse(m):
+    """Retry an empty scan or a weak reading with many fragmented labels."""
+    if not m.get("tokens"):
+        return "tokens" in m
+    return (m.get("score") or 0) < 40 and (m.get("low") or 0) >= 0.45
+
+
+def prefer_sparse(first, alternate):
+    """Reject noise and attempts that discard most of the stronger tokens."""
+
+    def reliable(m):
+        return round(m["tokens"] * (1 - m["low"]))
+
+    if not alternate.get("tokens") or alternate.get("low") is None:
+        return False
+    extra = reliable(alternate)
+    if not first.get("tokens"):
+        return extra >= 2 and (alternate["score"] or 0) >= 25
+    before = reliable(first)
+    if extra < max(3, 0.75 * before):
+        return False
+    gain = (alternate["score"] or 0) - (first["score"] or 0)
+    return gain >= 8 or (gain >= -2 and extra >= max(before + 5, 1.4 * before))
+
+
 def choose(tried, rotate):
     """Key of the best variant. When Tesseract sees the page turned, a turned variant wins unless it scores
     10 points less: the upright reading of a sideways page loses its text in the layout analysis."""
@@ -635,6 +660,11 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             turn(pix, rotate, os.path.join(tmp, "r.png"))
             tried[f"rotate {rotate}"] = recognise(os.path.join(tmp, "r.png"), dpi, language, tmp, "v1")
         key = choose(tried, rotate)
+        if not photo and not rotate and trace.get("selected") != "cuda" and needs_sparse(first["m"]):
+            labels = recognise(png, dpi, language, tmp, "labels", psm=11)
+            if prefer_sparse(first["m"], labels["m"]):
+                key = "labels psm 11"
+                tried[key] = labels
         if photo and weak(tried[key]["m"]):
             key, rotate = photo_trials(pix, png, dpi, language, tmp, tried, rotate, guess)
         elif weak(tried[key]["m"]):
@@ -655,6 +685,8 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
                 binarise(pix, k, rotate if turned else 0)
                 tried[f"b/w{tag}"] = recognise(k, dpi, language, tmp, "v3")
             key = choose(tried, rotate)
+            if key == str(dpi) and "labels psm 11" in tried:
+                key = "labels psm 11"
             state["wins"].append(win_kind(key))
             if not turned and (tried[key]["m"]["score"] or 0) < TURN_TRY:
                 guess = guess if guess in (90, 180, 270) else 180
