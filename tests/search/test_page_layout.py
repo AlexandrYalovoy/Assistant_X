@@ -1,0 +1,401 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Pairs that keep labels and values fixed and change only the engineering evidence."""
+
+import hashlib
+import math
+import os
+
+import pymupdf as fitz
+import pytest
+
+from assistant_x.intake.tools.assemble_md import page_flags
+from assistant_x.server import mcp_server as server, toolsets
+
+
+@pytest.fixture
+def drawing(tmp_path, lib, monkeypatch):
+    monkeypatch.setenv("AX_HEAVY_LOCK_FILE", str(tmp_path / "heavy.lock"))
+    path = tmp_path / "source.pdf"
+    with fitz.open() as doc:
+        for reverse in (False, True):
+            p = doc.new_page(width=400, height=500)
+            for x in (20, 130, 250, 380):
+                p.draw_line((x, 60 if x == 250 else 30), (x, 150))
+            for y in (30, 60, 90, 120, 150):
+                p.draw_line((20, y), (380, y))
+            for x, y, t in (
+                (30, 49, "Station"),
+                (160, 49, "Pressure"),
+                (30, 80, "Tag"),
+                (145, 80, "Inlet, MPa"),
+                (265, 80, "Outlet, mPa" if reverse else "Outlet, MPa"),
+                (30, 111, "V-101A"),
+                (150, 111, "5"),
+                (265, 111, "5"),
+                (30, 141, "V-101B"),
+                (150, 141, "0"),
+                (20, 167, "Note 1. Inlet only."),
+            ):
+                p.insert_text((x, y), t)
+            p.insert_text((20, 222), "Y =", fontsize=16)
+            p.insert_text((80, 207), "0.3164", fontsize=15)
+            p.draw_line((70, 217), (150, 217))
+            p.insert_text((90, 239), "X", fontsize=16)
+            p.insert_text((103, 245 if reverse else 231), "2", fontsize=9)
+            p.insert_text((310, 220), "(A.3)")
+            for x, tag in ((60, "V-101A"), (340, "V-101B")):
+                p.draw_circle((x, 335), 32)
+                p.insert_text((x - 18, 338), tag)
+            p.draw_line((92, 335), (308, 335))
+            x, dx = (102, 15) if reverse else (298, -15)
+            p.draw_polyline([(x + dx, 327), (x, 335), (x + dx, 343)])
+            p.draw_line((100, 430), (320, 430))
+            p.draw_line((200, 395), (200, 465))
+            if reverse:
+                p.draw_circle((200, 430), 3, fill=(0, 0, 0))
+        p = doc.new_page(width=400, height=500)
+        p.draw_rect((20, 25, 120, 75), color=None, fill=(1, 0, 0))
+        p.set_rotation(90)
+        scan = doc[0].get_pixmap()
+        p = doc.new_page(width=400, height=500)
+        p.insert_image(p.rect, pixmap=scan)
+        doc.save(path)
+    monkeypatch.setattr(server, "_lib", lib)
+    monkeypatch.setattr(server, "_owner", object())
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one_evidence")
+    monkeypatch.setattr(lib, "original", lambda code: (str(path), None))
+    yield "N-00001"
+    server.release_pdfs()
+
+
+def inspect(code, page=1, **kw):
+    result = server.library("inspect_page", dict(code=code, page=page, **kw))
+    assert isinstance(result, dict), result
+    return result
+
+
+def test_group_headers_and_distinct_empty_zero(drawing):
+    assert "inspect_page" in toolsets.RESTRICTED["one_evidence"]
+    assert "inspect_page" not in toolsets.REFERENCE
+    for i, unit in enumerate(("MPa", "mPa"), 1):
+        result = inspect(drawing, i, header_rows=2)
+        assert result["status"] == "candidates"
+        table = result["tables"][0]
+        assert table["headers"][2] == ["Pressure", "Outlet, " + unit]
+        assert table["headers"][1] == ["Pressure", "Inlet, MPa"]
+        assert table["rows"][0]["cells"][2]["text"] == "5"
+        assert table["rows"][1]["cells"][1]["state"] == "zero"
+        assert table["rows"][1]["cells"][2]["state"] == "blank"
+        assert "Inlet only" in table["nearby_text"]
+
+
+def test_geometry_of_fraction_and_drawing(drawing):
+    for i, direction in enumerate(("right", "left"), 1):
+        result = inspect(drawing, i)
+        fraction = result["fractions"][0]
+        assert fraction["numerator"] == "0.3164"
+        assert fraction["denominator"] == "X" and fraction["number"] == "(A.3)"
+        assert fraction["script"] == ("superscript" if i == 1 else "subscript")
+        assert fraction["index"] == "2"
+        if i == 1:
+            assert fraction["structure"] == ["divide", "0.3164", ["power", "X", "2"]]
+        else:
+            assert fraction["structure"] is None
+        assert result["arrows"][0]["direction"] == direction
+        assert result["crossings"][0]["dot_detected"] == (i == 2)
+        assert result["connectivity"] == "unverified"
+        clipped = inspect(drawing, i, region=[0, 0.54, 1, 0.76])
+        assert len(clipped["arrows"]) == 1 and not clipped["tables"] and not clipped["fractions"]
+        assert not clipped["crossings"]
+    assert inspect(drawing, 4)["status"] == "image_required"
+
+
+@pytest.mark.parametrize("bad", [[0, 1, 1, 0], [-0.1, 0, 1, 1], [0, 0, 1, math.nan], [0, 0, 1], [], [0, 0, True, 1], "bad"])
+def test_bad_regions_are_never_replaced_with_the_entire_page(drawing, bad):
+    assert "region" in server.page_image(drawing, 1, region=bad).lower()
+    assert inspect(drawing, region=bad)["status"] == "invalid_region"
+
+
+def test_displayed_coordinates_on_rotated_page(drawing):
+    area = [0.85, 0.05, 0.95, 0.30]
+    note, img = server.page_image(drawing, 3, region=area, zoom=4)
+    assert "region" in note.lower() and "90" in note
+    pix = fitz.Pixmap(img.data)
+    assert 198 <= pix.width <= 202 and 398 <= pix.height <= 402
+    r, g, b = pix.pixel(pix.width // 2, pix.height // 2)
+    assert r > 220 and g < 30 and b < 30
+    assert "has 4 PDF pages" in str(inspect(drawing, 7))
+    assert "region" not in server.page_image(drawing, 1)[0].lower()
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_rotated_drawing_keeps_table_row_order_in_a_displayed_crop(rotation):
+    from assistant_x.server import page_layout
+
+    with fitz.open() as doc:
+        p = doc.new_page(width=3370, height=2384)
+        for x in (3100, 3170, 3240, 3310):
+            p.draw_line((x, 2200), (x, 2260))
+        for y in (2200, 2220, 2240, 2260):
+            p.draw_line((3100, y), (3310, y))
+        rows = [("ID", "Inlet, MPa", "Outlet, mPa"), ("P1", "0,125", "-12,5"), ("P2", "1,250", "+12,5")]
+        for y, row in enumerate(rows):
+            for x, text in enumerate(row):
+                p.insert_text((3104 + x * 70, 2212 + y * 20), text, fontsize=4)
+        p.set_rotation(rotation)
+
+        def display(rect):
+            return [round(v / d, 6) for v, d in zip(rect * p.rotation_matrix, (p.rect.width, p.rect.height) * 2)]
+
+        area = display(fitz.Rect(3080, 2190, 3320, 2280))
+        cell = display(fitz.Rect(3240, 2240, 3310, 2260))
+        result = page_layout.inspect(p, area, 1)
+        assert p.rotation == rotation
+        assert result["status"] == "candidates"
+        table = result["tables"][0]
+        assert table["headers"][2] == ["Outlet, mPa"]
+        assert [[c["text"] for c in row["cells"]] for row in table["rows"]] == [list(row) for row in rows[1:]]
+        assert table["rows"][1]["cells"][2]["region"] == pytest.approx(cell, abs=0.000002)
+
+
+def test_pdf_snapshot_links_the_crop_to_the_same_revision(drawing, tmp_path):
+    f = tmp_path / "source.pdf"
+    data = f.read_bytes()
+    stat = f.stat()
+    out = inspect(drawing, 1, header_rows=2)
+    assert out["source_check"] == "not_checked" and out["identity"] == "snapshot"
+    assert out["frame_points"] == [0, 0, 400, 500] and out["rotation"] == 0
+    assert out["pdf_sha256"] == hashlib.sha256(data).hexdigest()
+    args = dict(code=drawing, page=1, expected_sha256=out["pdf_sha256"], region=out["tables"][0]["region"])
+    note, _ = server.library("page_image", args)
+    assert out["pdf_sha256"] in note
+    old = b"V-101A".hex().encode()
+    new = b"V-101Z".hex().encode()
+    offset = data.lower().index(old)
+    f.write_bytes(data[:offset] + new + data[offset + len(old) :])
+    os.utime(f, ns=(stat.st_atime_ns, stat.st_mtime_ns))
+    assert stat.st_size == f.stat().st_size and stat.st_mtime_ns == f.stat().st_mtime_ns
+    assert "identity changed" in server.library("page_image", args)
+    latest = inspect(drawing, 1, header_rows=2)
+    assert latest["pdf_sha256"] != out["pdf_sha256"]
+    assert latest["tables"]
+    assert latest["tables"][0]["rows"][0]["cells"][0]["text"] == "V-101Z"
+
+
+def test_oversize_pdf_reports_missing_binding_and_never_satisfies_digest(drawing, monkeypatch):
+    from assistant_x.server import page_layout
+
+    monkeypatch.setattr(page_layout, "SNAPSHOT_LIMIT", 32)
+    out = inspect(drawing, 3)
+    assert out["identity"] == "size_limit" and out["pdf_sha256"] is None
+    assert out["frame_points"] == [0, 0, 500, 400] and out["rotation"] == 90
+    assert "Invalid expected" in server.page_image(drawing, 3, expected_sha256="abcd")
+    assert "unavailable" in server.page_image(drawing, 3, expected_sha256="f" * 64)
+
+
+def test_damaged_original_is_not_evidence(drawing, tmp_path):
+    (tmp_path / "source.pdf").write_bytes(b"not a PDF")
+    assert inspect(drawing, 1)["status"] == "source_unavailable"
+
+
+def test_region_limit(drawing, monkeypatch):
+    monkeypatch.setattr(server, "MAX_PIXELS", 180000)
+    monkeypatch.setattr(server, "MAX_IMAGE_BYTES", 40000)
+    note, img = server.page_image(drawing, 4, zoom=50, region=[0, 0.02, 1, 0.94])
+    pix = fitz.Pixmap(img.data)
+    assert len(img.data) <= 40000 and pix.width * pix.height <= 180000
+    assert "region" in note.lower()
+
+
+@pytest.mark.parametrize(
+    "body", ["Y = X / Z", "Q = b\u00b7c", "Y = 0.31 / X\u00b2", "X =<br>2<br>Y", "X = 10\u207b\u2074", "Z    (A.3)"]
+)
+def test_formula_warning(body):
+    assert "formula" in page_flags(body)
+
+
+def test_no_equation_for_year_prose_or_config():
+    for body in ("Edition (2026)", "Data from Table 1", "state=normal", "identifier = 42"):
+        assert "formula" not in page_flags(body)
+    assert "complex_table" in page_flags("| Tag | Velocity | |\n|---|---|---|\n| | In | Out |\n| F1 | 12 | 12 |")
+    assert "uncertain_unit" in page_flags("Salt, mg/dm*")
+
+
+def test_scan_requires_region_and_honors_machine_lock(drawing):
+    from assistant_x.core import lock
+    from contextlib import contextmanager
+
+    @contextmanager
+    def held(task, **kw):
+        raise lock.Busy("occupied")
+        yield
+
+    assert inspect(drawing, 4, read_scan=True)["status"] == "region_required"
+    with pytest.MonkeyPatch.context() as mp:
+        from assistant_x.server import page_layout
+
+        mp.setattr(lock, "heavy_task", held)
+        mp.setattr(page_layout, "raster", lambda *_: pytest.fail("busy reader must not allocate images"))
+        assert inspect(drawing, 4, read_scan=True, region=[0.02, 0.03, 0.99, 0.32])["status"] == "busy"
+
+
+def test_real_contention_prevents_scan_even_with_an_inherited_token(drawing, tmp_path, monkeypatch):
+    from assistant_x.core import lock
+    from assistant_x.server import page_layout
+
+    monkeypatch.setattr(page_layout, "raster", lambda *_: pytest.fail("competing task"))
+    assert str(lock.lock_path()) == str(tmp_path / "heavy.lock")
+    with lock.heavy_task("test owner"):
+        assert inspect(drawing, 4, read_scan=True, region=[0, 0.04, 1, 0.32])["status"] == "busy"
+    assert lock.holder() is None
+
+
+def test_scan_grid_preserves_uncertainty_and_position(drawing, monkeypatch):
+    from assistant_x.intake.tools import region_ocr
+
+    def fake(png, dpi, psm):
+        assert psm == 6 and dpi >= 250
+        assert not server._pdf_lock.locked()
+        return [
+            (0.1, 0.20, 0.13, 0.24, "Tag"),
+            (0.41, 0.22, 0.46, 0.26, "Value"),
+            (0.1, 0.59, 0.19, 0.64, "P1"),
+            (0.41, 0.59, 0.45, 0.64, "0"),
+            (0.78, 0.59, 0.84, 0.64, "5"),
+        ], "eng"
+
+    monkeypatch.setattr(region_ocr, "tesseract", fake)
+    region = [0, 0.04, 1, 0.32]
+    out = inspect(drawing, 4, read_scan=True, region=region, header_rows=2)
+    assert out["status"] == "ocr_candidates"
+    assert out["identity"] == "snapshot" and out["pdf_sha256"] == inspect(drawing, 4)["pdf_sha256"]
+    assert out["ocr"]["engine"] == "tesseract" and out["ocr"]["language"] == "eng"
+    grid = out["ocr"]["grid"]
+    assert len(grid) == 4 and len(grid[0]) == 3
+    assert grid[0][1]["state"] == "open_border"
+    assert grid[2][1]["header_check"] == "required"
+    assert grid[2][0]["text"] == "P1" and grid[2][1]["text"] == "0"
+    assert grid[3][2]["state"] == "unread"
+    assert grid[2][1]["region"][1] == pytest.approx(0.18, abs=0.003)
+    assert out["structure_check"] == "not_checked"
+    assert out["ocr"]["words"][0]["region"][1] == pytest.approx(0.096)
+
+
+def test_scan_failure_is_reported_without_replacing_text(drawing, monkeypatch):
+    from assistant_x.intake.tools import region_ocr
+
+    def fail(*args):
+        raise RuntimeError("unavailable")
+
+    monkeypatch.setattr(region_ocr, "tesseract", fail)
+    out = inspect(drawing, 4, read_scan=True, region=[0.04, 0.4, 0.7, 0.75])
+    assert out["status"] == "ocr_unavailable" and "ocr" not in out
+
+
+def test_region_encoding_and_subprocess_use_separate_locks(monkeypatch):
+    import numpy as np
+    from assistant_x.intake.tools import region_ocr
+    from types import SimpleNamespace
+
+    tobytes = fitz.Pixmap.tobytes
+
+    def encode(*args):
+        assert server._pdf_lock.locked()
+        return tobytes(*args)
+
+    def run(*args, **kw):
+        assert not server._pdf_lock.locked()
+        row = b"5\t1\t1\t1\t1\t1\t20\t5\t40\t10\t90\t+12,5\n"
+        return SimpleNamespace(returncode=0, stdout=b"header\n" + row)
+
+    monkeypatch.setattr(fitz.Pixmap, "tobytes", encode)
+    monkeypatch.setattr(region_ocr.proc, "run", run)
+    monkeypatch.setattr(region_ocr.config, "load", lambda: dict(tesseract="fixture"))
+    monkeypatch.setattr(region_ocr.config, "tool_env", lambda cfg: {})
+    monkeypatch.setattr(region_ocr.config, "can_ocr", lambda cfg: True)
+    monkeypatch.setattr(region_ocr.lang, "tesseract", lambda: "eng")
+    out = region_ocr.read(np.full((50, 100), 255, dtype=np.uint8), 300, [0, 0, 1, 1], server._pdf_lock)
+    assert out["ocr"]["words"] == [dict(text="+12,5", region=[0.2, 0.1, 0.6, 0.3])]
+
+
+def test_ocr_lock_token_is_not_exported_to_other_server_jobs(tmp_path, monkeypatch):
+    import os
+    from assistant_x.core import lock
+
+    monkeypatch.delenv(lock.ENV, raising=False)
+    with lock.heavy_task("region", path=tmp_path / "heavy.lock", inherit=False):
+        assert lock.ENV not in os.environ
+
+
+def test_scale_conflict_withholds_decimal_and_marks_dependent_column(drawing, monkeypatch):
+    from assistant_x.intake.tools import region_ocr
+
+    def fake(png, dpi, psm):
+        return [
+            (0.40, 0.19, 0.45, 0.22, "mg/dm?"),
+            (0.41, 0.59, 0.45, 0.64, "+125" if dpi == 360 else "+12,5"),
+            (0.41, 0.79, 0.45, 0.84, "7"),
+        ], "eng"
+
+    monkeypatch.setattr(region_ocr, "tesseract", fake)
+    result = inspect(drawing, 4, read_scan=True, region=[0, 0.04, 1, 0.32], header_rows=2)
+    ocr = result["ocr"]
+    assert result["status"] == "review_required"
+    assert ocr["comparison_dpi"] == 300
+    value = ocr["grid"][2][1]
+    assert value["text"] is None and set(value["readings"]) == {"+125", "+12,5"}
+    assert value["state"] == "conflict"
+    assert ocr["grid"][3][1]["header_check"] == "required"
+
+
+def test_incomplete_batch_is_not_cached(tmp_path, monkeypatch):
+    from assistant_x.intake.tools import ocr_page
+    from types import SimpleNamespace
+    from pathlib import Path
+
+    def fake(args, **kw):
+        Path(args[1] + ".txt").write_text("A\fB\f", encoding="utf-8")
+        Path(args[1] + ".tsv").write_text("header\n1\t1\t0\t0\t0\t0\t0\t0\t10\t10\t-1\t\n", encoding="utf-8")
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(ocr_page, "_run", fake)
+    monkeypatch.setattr(ocr_page, "tesseract_exe", lambda: "tesseract")
+    monkeypatch.setattr(ocr_page, "PRE", {})
+    path = str(tmp_path / "scan.png")
+    with fitz.open() as doc:
+        doc.new_page(width=20, height=30).get_pixmap().save(path)
+    assert ocr_page.prerecognise([(0, path), (1, path)], 300, "eng") == 0
+    assert not ocr_page.PRE
+
+
+@pytest.mark.parametrize("cause", ["grid_mismatch", "ocr_timeout", "ocr_unavailable"])
+def test_missing_or_shifted_grid_does_not_publish_a_value(cause):
+    from assistant_x.intake.tools import region_ocr
+
+    def reading(x):
+        cell = dict(state="candidate", region=[x, 0, 0.5, 0.5], text="+125")
+        return dict(status="ocr_candidates", ocr=dict(grid=[[cell]], words=["+125"], seconds=0.1))
+
+    alternate = reading(0.1) if cause == "grid_mismatch" else dict(status=cause)
+    result = region_ocr.compare(reading(0), alternate, 0)
+    assert result["status"] == "review_required"
+    assert result["ocr"]["comparison"] == cause
+    assert "words" not in result["ocr"]
+    cell = result["ocr"]["grid"][0][0]
+    assert cell["text"] is None and cell["readings"] == ["+125"]
+    assert cell["state"] == "unverified"
+
+
+def test_read_scan_releases_local_lock_after_permission_error(monkeypatch):
+    from assistant_x.core import lock
+    from assistant_x.server import page_layout
+
+    def denied(*args, **kwargs):
+        raise PermissionError
+
+    monkeypatch.setattr(lock, "heavy_task", denied)
+    for _ in range(2):
+        result = page_layout.read_scan("test", 1, [0, 0, 1, 1], lambda: pytest.fail("unexpected render"), 0)
+        assert result == {"status": "ocr_unavailable"}

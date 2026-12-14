@@ -235,3 +235,33 @@ The files are written by the intake and the base commands: never change them by 
 read-only (`file:…?mode=ro`); its tables may change between versions, the API does not.
 
 `answer_context` returns `evidence_status` (`pages_available` or `no_pages`). `verify_answer` reports citation and quote checks in `citation_checks_ok`. If a number, unit or interpretation extends beyond a verbatim extract, review the value, unit and conditions against the page (`claim_status=needs_review`, `ok=false`). The reader assesses the meaning of the claim. Use `--tools one_evidence` for a reading-only connection.
+
+## Workbook evidence
+
+Call `library(action="read_cells", args={"code":"N-00001"})` for a workbook or sheet selection. Pass the exact `workbook` name when there are several. Then pass `sheet` and `cell_range`, for example `B2:E8`. The server reads a registered XLSX or XLSM or a sibling named with the exact document code followed by an underscore. The file must be in the originals folder. The document edition in the card does not establish the revision of an attachment.
+
+Pass up to eight comma-separated A1 addresses in `header_cells` and an address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
+
+The result identifies a snapshot by SHA-256 and gives raw cell types, values, formulas and merged anchors. Check the header and units in the workbook. A literal zero differs from an absent, blank or hidden cell. A formula can have a cached result, no cache, an error or an unresolved shared formula. The reader skips hidden sheets, withholds hidden rows and columns, and performs no macro execution, external retrieval or recalculation. Limits are 100 cells, 64 MiB per file and 16 MiB per XML part. Ask for a smaller range if text exceeds the response budget. Compact reference mode excludes this action.
+
+## Checking arithmetic
+
+`verify_answer` accepts an optional `calculation` JSON string. Use one page (`code` and `page`) or a supplied `question` string. The formula and all inputs must have unique standalone definitions on that source. An example for a question is shown below.
+
+```json
+{"symbol":"Q","expression":"a + (b + c) / 2","inputs":{"a":"10 kg","b":"2 kg","c":"4 kg"},"result":"13","unit":"kg","question":"Q = a + (b + c) / 2\na = 10 kg\nb = 2 kg\nc = 4 kg"}
+```
+
+The answer must state `Q = 13 kg` on its own line, optionally with a citation. The checker uses exact fractions, four basic operations and parentheses. It requires identical units for addition and subtraction. Multiplication requires a dimensionless factor. Division permits a dimensionless divisor or cancellation of equal units. Simple dimensionless variables and literals also accept nonzero integer powers from −9 to 9 written with a caret or a superscript. Subscripts are distinct. Compound unit algebra, conversions and rounding are unsupported. The checker never executes code. A supplied question is caller-provided. Even an arithmetic match requires independent review of the actual source and physical conditions.
+
+## Original PDF regions
+
+Use `inspect_page(code, page, header_rows=1)` only for a specific page. The default path reads vector geometry. For a ruled table, set the number of header rows explicitly (0 to 6). Compare each column's full header chain, row, footnotes and units with the image. The nearby text is a lead, with no automatic footnote assignment. Missing spans, sparse tables and unsupported geometry require manual inspection.
+
+Regions are four numbers in the order left, top, right, bottom. Coordinates run from 0 to 1 on the displayed sheet after rotation, with the origin at top left. Pass a returned region to `page_image`, for example `library(action="page_image", args={"code":"N-00001","page":1,"region":[0.1,0.4,0.7,0.6],"zoom":4})`. Omit the region to see the entire sheet. The server limits a crop to zoom 8, 12 million pixels and 2 MiB of encoded image data before base64. Very dense output is reduced or refused without truncating the picture.
+
+For PDFs up to 64 MiB, `inspect_page` hashes the exact bytes it reads. Pass `pdf_sha256` as `expected_sha256` to `page_image` to reject a changed file. For larger PDFs, `identity=size_limit` means you must check the revision separately. The frame is in points on the displayed page and the optional label comes from the PDF. A matching hash identifies the same PDF, which can itself be a converted copy. The catalog association, original workbook, printed numbering and engineering conclusion still require verification.
+
+For a scan, request a tight crop with `inspect_page` and `read_scan=true`. This explicit operation uses the machine lock and Tesseract. It never edits the index. For simple ruled grids, the service compares two scales. A missing reading cannot establish a blank field. A conflict suppresses the selected cell value. Check both readings, the header and the original before using a number. Responses such as `busy`, `image_required`, `review_required`, `ocr_unavailable` or `limit` cannot support a confirmed value by themselves.
+
+Fraction components, script placement, arrowheads and crossing dots are observations. An operator tree is only a candidate for a simple fraction. Endpoints are locations on the observed shaft. Labels, line style, off-sheet continuations, the connected equipment and applicable revision need separate verification. Compact reference mode excludes this tool.

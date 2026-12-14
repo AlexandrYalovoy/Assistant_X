@@ -8,7 +8,8 @@ from pathlib import Path
 import pytest
 
 from assistant_x.core import common
-from assistant_x.search import build_index
+from assistant_x.search import build_index, key_norms, retrieval
+from assistant_x.server import mcp_server as server, quotes
 from tests.search.conftest import make_library
 from tests.search.test_rebuild import run
 
@@ -74,3 +75,58 @@ def test_deep_check_and_targeted_repair(base):
     assert set(check_index.storage_issues(cfg, deep=True)) == {"N-00001"}
     run(config, "--repair")
     assert check_index.storage_issues(cfg, deep=True) == {}
+
+
+@pytest.mark.parametrize(
+    ("body", "extract"),
+    [
+        ("-5 MPa", "5 MPa"),
+        ("5 mPa", "5 MPa"),
+        ("5 MPa/s", "5 MPa"),
+        ("5.0 MPa", "50 MPa"),
+        ("1 500 MPa", "500 MPa"),
+        ("1\u00a0500 MPa", "500 MPa"),
+        ("1\u202f500 MPa", "500 MPa"),
+        ("unsafe for this operation", "safe for this operation"),
+        ("10 to 15 bar", "10 to 1"),
+        ("A | 3 kPa\nB | 8 kPa", "A | 8 kPa"),
+        ("A | 4 kPa\nB | 8 kPa", "4 kPa B"),
+        ("5 MPa / s", "5 MPa"),
+        ("Pressure 5 MPa", "5 Mpa"),
+        ("5 m²", "5 m"),
+    ],
+)
+def test_strict_extract(lib, monkeypatch, body, extract):
+    monkeypatch.setattr(lib, "page_text", lambda c, p: body if p == 1 else None)
+    assert not lib.verify_quote("N-00001", 1, extract)["exact"]
+    assert not quotes.on_page(body, extract)
+
+
+def test_positive_and_quoted_claims(lib, monkeypatch):
+    monkeypatch.setattr(server, "_lib", lib)
+    monkeypatch.setattr(server, "_owner", object())
+    monkeypatch.setattr(lib, "page_text", lambda c, p: "Pressure 1\u202f500 MPa. Pump is not running." if p == 1 else None)
+    assert lib.verify_quote("N-00001", 1, "1 500 MPa")["exact"]
+    assert not server.verify_answer('"Pump is running" [N-00001, PDF 1]')["ok"]
+    assert not server.verify_answer("«Pump is … running» [N-00001, PDF 1]")["ok"]
+    assert "formula" in retrieval.page_note(100, "formula")
+    assert "unit" in retrieval.page_note(100, "", "content 50 mg/dm?").lower()
+
+
+def test_norm_cache_tracks_text(base, monkeypatch):
+    config, cfg = base
+    run(config)
+    topic = dict(id="p", name="Pressure", ask=[["pressure"]], verify=[["pressure"]], queries=["pressure"])
+    monkeypatch.setattr(key_norms, "topics_of", lambda cfg: [topic])
+    monkeypatch.setattr(key_norms, "evidence", lambda topic, text: text)
+    monkeypatch.setattr(key_norms, "MAX_LEVEL", 1000)
+
+    def data():
+        return key_norms.read(key_norms.path_of(cfg))
+
+    path = Path(cfg["texts_dir"]) / "N-00001.md"
+    for value in ("5", "-5"):
+        path.write_text(f"=== page 1 ===\n\nPressure {value} MPa.\n", encoding="utf-8")
+        run(config)
+        entries = [e for t in data()["topics"] for e in t["entries"] if e["code"] == "N-00001"]
+        assert [e["quote"] for e in entries] == [f"Pressure {value} MPa."]

@@ -21,7 +21,7 @@ app ──stdio──> assistant-x mcp ─────────────�
 - Use `--tools one_evidence` for reading and citation checks with export and library changes disabled.
 - **The tool sets**: `one_reader` (one `library` schema, reading and export only, the short guide; the default of
   every cloud agent), `one_intake` (reader plus inbox intake), `one` (the same schema with every command, explicitly selected for library changes), `all`
-  (every tool apart) or `reader` (`library_guide`, `search_library`, `search_library_data`, `answer_context`, `verify_answer`, `read_pages`, `book_map`, `page_image`, `verify_quote`, `document_info`, `list_documents`, `export_references`). `--compact`: one-sentence
+  (every tool apart) or `reader` (`library_guide`, `search_library`, `search_library_data`, `answer_context`, `verify_answer`, `read_pages`, `read_cells`, `book_map`, `page_image`, `inspect_page`, `verify_quote`, `document_info`, `list_documents`, `export_references`). `--compact`: one-sentence
   descriptions, up to 3 primary hits plus 3 additional standard hits, text blocks limited to 12000 characters before the truncation notice with a note how to get the rest.
 - **The rules for the model**: the instructions of the server at the handshake, the skill where the app has a skills
   folder, and the tool `library_guide` for every app (an app that passes no instructions, a chat without skills):
@@ -139,8 +139,10 @@ Assistant X web reading, intake and confirmation are unverified. See [OpenAI con
 | `answer_context` | Get ranked evidence, cited page bodies and quality warnings in one call. | reader | no |
 | `verify_answer` | Check citations and verbatim quotes in a finished answer. | reader | no |
 | `search_library` | Find fragments of the library for a question (words + meaning); every fact taken from them is cited as its "Cite:" line shows. | reader | no |
+| `read_cells` | List Excel files or visible sheets for a document code, or read up to 100 original XLSX/XLSM cells. | reader | no |
 | `read_pages` | Text of pages of a document or of its part (code E-00006-02; PDF page numbers), at most 15 pages at a time: exactly as the text of the library has it, its "Cite:" references on top. | reader | no |
 | `book_map` | Map of a document: the table of contents with PDF page ranges; with page — the part of the contents around that page and which tables, figures, formulas and appendices lie in its section. | reader | no |
+| `inspect_page` | Read layout candidates from one original PDF page. | reader | no |
 | `page_image` | Image of a page of the original (PDF page number) to check figures, tables, formulas and charts, or to show the user the page of a reference. | reader | no |
 | `export_references` | Copy the files of the documents cited into a folder of the user and make there one PDF of the pages cited, a page a sheet, each with its reference and title on top and its quote marked in yellow. | reader | no: writes copies into a folder the user names |
 | `verify_quote` | Check a quote before citing it word for word, or a number taken from a table: is the text on that PDF page of the document (or the page before or after it)? | reader | no |
@@ -155,7 +157,7 @@ Assistant X web reading, intake and confirmation are unverified. See [OpenAI con
 | `library_hierarchy` | The hierarchy of the documents the answers follow (which kind rules over which; a higher level wins a conflict): without levels, the levels in force and where they come from. | all | writes its own work files |
 | `library_remove` | Take documents out of the library (a document that got in by mistake): nothing is deleted, the originals, the cards and the texts go to inbox\_to_delete\removed_<code>_<date>, the codes stay reserved and the base by words is rebuilt. | all | yes, after the user's yes to a plan |
 | `intake_reindex` | Finish the search base for new documents. | all | writes its own work files |
-| `library` | Every command of the library in one tool: action is the name of a command as the guide names it (library_guide, search_library, read_pages, book_map, page_image, verify_quote, document_info, list_documents, export_references, library_hierarchy, the intake_* and base_* commands, library_remove), args its arguments by name, as in library(action="search_library", args={"query": "gas velocity in a field pipeline"}). | one | as the command it carries |
+| `library` | Search the user’s library for a document, standard, table, drawing, formula or workbook before public catalogs. | one | as the command it carries |
 | `base_export` | The library as a base package file (out: a path ending in .axbase). | all | writes its own work files |
 | `base_inspect` | What installing a base package (an .axbase file or its unpacked folder) would do: problems, warnings, who keeps the codes, the documents the library has already, and the questions for the user. | all | no |
 | `base_install` | Install a base package. | all | yes, after the user's yes to a plan |

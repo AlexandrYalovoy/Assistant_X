@@ -260,13 +260,16 @@ def prerecognise(items, dpi, language):
             pages = split_tsv(f.read())
         with open(base + ".txt", encoding="utf-8", errors="replace") as f:
             plains = f.read().split("\f")
-        if len(plains) < len(items):
-            return 0
+        if plains and not plains[-1]:
+            plains.pop()
+        if len(plains) != len(items) or set(pages) != set(range(1, len(items) + 1)):
+            return 0  # A missing or extra page could shift every later reading.
+        complete = {}
         for k, (no, png) in enumerate(items):
             text, confs, words = parse_tsv(pages.get(k + 1, ""))
             img = pymupdf.Pixmap(png)
             with open(png, "rb") as f:
-                PRE[no] = (
+                complete[no] = (
                     f.read(),
                     {
                         "words": words,
@@ -276,6 +279,7 @@ def prerecognise(items, dpi, language):
                         "m": measure(text, confs),
                     },
                 )
+        PRE.update(complete)
         return len(items)
     finally:
         _clean(tmp)

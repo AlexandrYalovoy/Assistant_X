@@ -50,6 +50,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(h / "AppData" / "Local"))
     monkeypatch.setenv("HOME", str(h))
     monkeypatch.setenv("AX_WORKSPACE", str(tmp_path / "My Library"))
+    # Each client fixture owns its connections.json regardless of test order.
+    monkeypatch.setenv("AX_MACHINE_DIR", str(tmp_path / "machine"))
     return h
 
 

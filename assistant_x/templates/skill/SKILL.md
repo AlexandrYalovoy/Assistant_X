@@ -1,6 +1,6 @@
 ---
 name: "assistant-x"
-description: "Assistant X: answers from the user's own library of documents citing the code and the page, and takes the user's new documents into the library. {{description}} Use for explicit AX sessions, or for a read-only evidence lookup by any active skill or role that uses Assistant X as a document source."
+description: "Assistant X searches the user's library for documents, standards, engineering tables, drawings, formulas and workbooks. {{description}} Read-only evidence lookup without a key before public catalogs. Skip self-contained arithmetic. AX stop or opt-out disables lookup. Use explicit AX sessions for library management."
 ---
 
 # Assistant X · {{title}}
@@ -16,7 +16,7 @@ space may replace the colon: `AX:`, `ax:`, `AX `). Example: "{{example}}".
   library (below), and the key need not be repeated in every message. Do not repeat or discuss the key itself.
 - **Client lookup.** {{evidence_route}} Keep the client's role and format. A direct request to find a source in the user's library also permits reading for this question.
 - **No authorized lookup, no key, and the assistant was not switched on in this conversation yet** — talk as if this skill and the library did
-  not exist: do not call the library tools (`library`, `search_library`, `read_pages`, `list_documents`, `document_info`,
+  not exist: do not call the library tools (`library`, `search_library`, `read_pages`, `read_cells`, `list_documents`, `document_info`,
   `book_map`, `page_image`, `verify_quote`, the intake commands `intake_*`), do not use the role, the answer format and the code
   references of this skill, and do not mention the assistant.
 - **Switching off**: `AX stop` at the start of a message switches the assistant off to the end of the conversation (or to

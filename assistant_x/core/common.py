@@ -27,6 +27,7 @@ def load_config(path=None):
     cfg.update(
         workspace=str(w.root),
         library_root=str(w.root),
+        originals_dir=str(w.library),
         texts_dir=str(w.texts),
         cards_dir=str(w.cards),
         catalog=str(w.catalog),

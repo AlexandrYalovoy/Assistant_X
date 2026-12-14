@@ -118,11 +118,11 @@ def log(path, text):
 
 
 @contextlib.contextmanager
-def heavy_task(task, wait=False, poll=10, path=None, say=None):
+def heavy_task(task, wait=False, poll=10, path=None, say=None, *, inherit=True):
     """Hold the machine lock for the block. wait: wait for the holder to finish; otherwise Busy (code 3)."""
     say = say or (lambda s: print(s, file=sys.stderr, flush=True))
     path = Path(path or lock_path())
-    mine = env.get("HEAVY_LOCK")
+    mine = env.get("HEAVY_LOCK") if inherit else None
     if mine:
         h = holder(path)
         if h and h.get("token") == mine:  # started by the holder: its lock covers this task
@@ -157,15 +157,17 @@ def heavy_task(task, wait=False, poll=10, path=None, say=None):
     f.flush()
     log(path, f"took\t{task}")
     old = os.environ.get(ENV)
-    os.environ[ENV] = token
+    if inherit:  # A server thread must never lend the lock to concurrent commands.
+        os.environ[ENV] = token
     t0 = time.time()
     try:
         yield path
     finally:
-        if old is None:
-            os.environ.pop(ENV, None)
-        else:
-            os.environ[ENV] = old
+        if inherit:
+            if old is None:
+                os.environ.pop(ENV, None)
+            else:
+                os.environ[ENV] = old
         with contextlib.suppress(OSError):
             f.seek(0)
             f.truncate()

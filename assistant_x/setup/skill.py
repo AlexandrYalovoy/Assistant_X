@@ -79,7 +79,7 @@ def fill(text, profile=None, app="claude"):
 def skill_id():
     """The id of the thin skill of this version: its template's digest. The skill passes it to library_guide; another
     id is an outdated skill (an app that keeps an uploaded copy, Claude Desktop, cannot be updated by the program)."""
-    return digest(TEMPLATE.read_text(encoding="utf-8"))
+    return digest(TEMPLATE.read_text(encoding="utf-8") + EVIDENCE_ROUTE)
 
 
 def rules(profile=None):

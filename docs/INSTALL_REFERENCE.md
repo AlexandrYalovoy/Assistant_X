@@ -97,8 +97,10 @@ without library changes. Cost and measurements: [COST.md](COST.md).
 | `answer_context` | Get ranked evidence, cited page bodies and quality warnings in one call. | reader | no |
 | `verify_answer` | Check citations and verbatim quotes in a finished answer. | reader | no |
 | `search_library` | Find fragments of the library for a question (words + meaning); every fact taken from them is cited as its "Cite:" line shows. | reader | no |
+| `read_cells` | List Excel files or visible sheets for a document code, or read up to 100 original XLSX/XLSM cells. | reader | no |
 | `read_pages` | Text of pages of a document or of its part (code E-00006-02; PDF page numbers), at most 15 pages at a time: exactly as the text of the library has it, its "Cite:" references on top. | reader | no |
 | `book_map` | Map of a document: the table of contents with PDF page ranges; with page — the part of the contents around that page and which tables, figures, formulas and appendices lie in its section. | reader | no |
+| `inspect_page` | Read layout candidates from one original PDF page. | reader | no |
 | `page_image` | Image of a page of the original (PDF page number) to check figures, tables, formulas and charts, or to show the user the page of a reference. | reader | no |
 | `export_references` | Copy the files of the documents cited into a folder of the user and make there one PDF of the pages cited, a page a sheet, each with its reference and title on top and its quote marked in yellow. | reader | no: writes copies into a folder the user names |
 | `verify_quote` | Check a quote before citing it word for word, or a number taken from a table: is the text on that PDF page of the document (or the page before or after it)? | reader | no |
@@ -113,7 +115,7 @@ without library changes. Cost and measurements: [COST.md](COST.md).
 | `library_hierarchy` | The hierarchy of the documents the answers follow (which kind rules over which; a higher level wins a conflict): without levels, the levels in force and where they come from. | all | writes its own work files |
 | `library_remove` | Take documents out of the library (a document that got in by mistake): nothing is deleted, the originals, the cards and the texts go to inbox\_to_delete\removed_<code>_<date>, the codes stay reserved and the base by words is rebuilt. | all | yes, after the user's yes to a plan |
 | `intake_reindex` | Finish the search base for new documents. | all | writes its own work files |
-| `library` | Every command of the library in one tool: action is the name of a command as the guide names it (library_guide, search_library, read_pages, book_map, page_image, verify_quote, document_info, list_documents, export_references, library_hierarchy, the intake_* and base_* commands, library_remove), args its arguments by name, as in library(action="search_library", args={"query": "gas velocity in a field pipeline"}). | one | as the command it carries |
+| `library` | Search the user’s library for a document, standard, table, drawing, formula or workbook before public catalogs. | one | as the command it carries |
 | `base_export` | The library as a base package file (out: a path ending in .axbase). | all | writes its own work files |
 | `base_inspect` | What installing a base package (an .axbase file or its unpacked folder) would do: problems, warnings, who keeps the codes, the documents the library has already, and the questions for the user. | all | no |
 | `base_install` | Install a base package. | all | yes, after the user's yes to a plan |
@@ -125,7 +127,7 @@ without library changes. Cost and measurements: [COST.md](COST.md).
 Every app gets the one tool `library` by default: it carries every command of the table by its name and
 arguments (`library(action="search_library", args={"query": "..."})`), so the app asks once or keeps one rule to
 allow it; LM Studio gets the commands of the reference mode. `--full` gives every tool apart, `--reader` the reading
-tools apart (`library_guide`, `search_library`, `search_library_data`, `answer_context`, `verify_answer`, `read_pages`, `book_map`, `page_image`, `verify_quote`, `document_info`, `list_documents`, `export_references`). Every command that changes the library asks for the user's yes to a plan first.
+tools apart (`library_guide`, `search_library`, `search_library_data`, `answer_context`, `verify_answer`, `read_pages`, `read_cells`, `book_map`, `page_image`, `inspect_page`, `verify_quote`, `document_info`, `list_documents`, `export_references`). Every command that changes the library asks for the user's yes to a plan first.
 
 ## The commands
 

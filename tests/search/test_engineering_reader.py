@@ -1,0 +1,129 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""What a client can discover before its first search, and what a workbook proves."""
+
+import json
+from types import SimpleNamespace
+from zipfile import ZipFile
+
+import pytest
+
+from assistant_x.intake.tools.sheets import NS, PKG, REL
+from assistant_x.server import mcp_server as server, texts, toolsets
+from assistant_x.setup import skill
+
+
+def test_first_turn_route():
+    for app in ("agent", "claude"):
+        text = skill.render("oil-gas-ru", app)
+        head = text.split("---")[1]
+        assert "role-tekhnolog-ai" in head and "without a key" in head
+        assert "role-tekhnolog-ai" not in skill.render("general", app)
+        assert "AX stop" in text and len(text) < 5000
+    for term in ("before public", "self-contained", "other chats", "first question"):
+        assert term in texts.EVIDENCE_ROUTE
+    for term in ("read_cells", "edition", "private", "page_image", "conditions"):
+        assert term in texts.EVIDENCE_GUIDE
+    assert "read_cells" in toolsets.RESTRICTED["one_evidence"]
+    assert "read_cells" not in toolsets.REFERENCE
+
+
+def book(path, *, mode="Internal", prefix="", target="worksheets/sheet1.xml"):
+    with ZipFile(path, "w") as z:
+        z.writestr(
+            "xl/workbook.xml",
+            f'<workbook xmlns="{NS[1:-1]}" xmlns:r="{REL[1:-1]}"><sheets>'
+            '<sheet name="Plant" r:id="r1"/><sheet name="Secret" state="veryHidden" r:id="r2"/></sheets></workbook>',
+        )
+        z.writestr(
+            "xl/_rels/workbook.xml.rels",
+            f'<Relationships xmlns="{PKG[1:-1]}">'
+            f'<Relationship Id="r1" TargetMode="{mode}" Target="{target}"/></Relationships>',
+        )
+        z.writestr("xl/sharedStrings.xml", f'<sst xmlns="{NS[1:-1]}"><si><t>Unit</t></si></sst>')
+        z.writestr(
+            "xl/worksheets/sheet1.xml",
+            prefix + f'<worksheet xmlns="{NS[1:-1]}">'
+            '<cols><col min="65" max="65" hidden="1"/></cols><sheetData><row r="1">'
+            '<c r="BI1" t="s"><v>0</v></c><c r="BJ1"><v>0</v></c><c r="BK1"><f>2-2</f><v>0</v></c>'
+            '<c r="BL1"><f>3+4</f></c><c r="BM1"><v>999</v></c><c r="BN1"/>'
+            '</row><row r="2" hidden="1"><c r="BI2"><v>999</v></c></row>'
+            '<row r="3"><c r="BI3" t="inlineStr"><is><t>Header</t></is></c></row>'
+            '<row r="8"><c r="U8" t="inlineStr"><is><t>kg/h</t></is></c></row>'
+            '<row r="15"><c r="U15"/><c r="V15"><v>0</v></c></row>'
+            '<row r="16"><c r="T16"><v>0</v></c><c r="U16"><v>0</v></c></row></sheetData>'
+            '<mergeCells><mergeCell ref="BI3:BK3"/></mergeCells></worksheet>',
+        )
+        z.writestr("xl/vbaProject.bin", b"ignored")
+
+
+@pytest.fixture
+def folder(tmp_path, monkeypatch):
+    p = tmp_path / "library" / "docs"
+    p.mkdir(parents=True)
+    book(p / "N-00001_annex.xlsm")
+    book(p / "N-000010_other.xlsx")
+    doc = dict(file=r"library\docs\N-00001.pdf", card=json.dumps({"doc": {"edition": "Rev B"}}))
+    lib = SimpleNamespace(cfg={"library_root": str(tmp_path)}, doc=lambda c: doc if c == "N-00001" else None)
+    monkeypatch.setattr(server, "lib", lambda: lib)
+    monkeypatch.setattr(server, "empty_library", lambda: None)
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one_evidence")
+    return p, doc
+
+
+def call(**kw):
+    return json.loads(server.library("read_cells", dict(code="N-00001", **kw)))
+
+
+def test_direct_cells(folder):
+    listing = call()
+    assert listing["sheets"] == ["Plant"] and listing["workbook"] == "N-00001_annex.xlsm"
+    result = call(sheet="Plant", cell_range="bi1:bo3")
+    assert result["edition"] == "Rev B" and len(result["sha256"]) == 64
+    cells = {r["address"]: r for r in result["cells"]}
+    assert len(cells) == 21 and "999" not in str(result)
+    assert cells["BI1"]["value"] == "Unit"
+    assert cells["BJ1"]["value"] == "0" and cells["BJ1"]["status"] == "literal"
+    assert cells["BK1"]["value"] == "0" and cells["BK1"]["status"] == "cached"
+    assert cells["BL1"]["formula"] == "3+4" and cells["BL1"]["status"] == "no_cache"
+    assert cells["BM1"]["status"] == cells["BI2"]["status"] == "hidden"
+    assert cells["BN1"]["status"] == "blank" and cells["BO1"]["status"] == "absent"
+    assert cells["BJ3"]["anchor"] == "BI3"
+
+
+@pytest.mark.parametrize("bad", ["A0", "A1:XFD1048576", "XFE1", "A1:Z9", "A2:A1", "../x", "A1;C3"])
+def test_reject_range(folder, bad):
+    assert "error" in call(sheet="Plant", cell_range=bad)
+
+
+def test_scoped_files(folder):
+    path, doc = folder
+    assert "error" in call(sheet="Secret", cell_range="A1")
+    assert "error" in call(workbook="../N-00001_annex.xlsm")
+    book(path / "N-00001_second.xlsx")
+    assert len(call()["workbooks"]) == 2
+    assert "cells" not in call(sheet="Plant", cell_range="BI1")
+    assert call(workbook="N-00001_second.xlsx")["sheets"] == ["Plant"]
+    doc["file"] = "../elsewhere.xlsm"
+    assert "error" in call()
+    doc["file"] = "index/N-00001.xlsx"
+    book(path.parents[1] / "N-00001.xlsx")
+    assert "error" in call()
+
+
+@pytest.mark.parametrize("opts", [dict(mode="External"), dict(target="../sheet1.xml"), dict(prefix="<!DOCTYPE worksheet>")])
+def test_reject_unsafe_parts(folder, opts):
+    path, _ = folder
+    book(path / "N-00001_annex.xlsm", **opts)
+    assert "error" in call(sheet="Plant", cell_range="BI1")
+
+
+def test_blank_before_change_zero_after_change_and_header_sources(folder):
+    result = call(sheet="Plant", cell_range="T15:V16", header_cells="BI3", unit_cell="U8")
+    assert [cell["status"] for cell in result["cells"]] == ["absent", "blank", "literal", "literal", "literal", "absent"]
+    assert [cell["value"] for cell in result["cells"][2:5]] == ["0"] * 3
+    assert result["headers"][0]["address"] == "BI3" and result["headers"][0]["value"] == "Header"
+    assert result["unit"]["address"] == "U8" and result["unit"]["value"] == "kg/h"
+    assert call(sheet="Plant", cell_range="T15", unit_cell="BM1")["unit"] == dict(address="BM1", status="hidden")
+    assert "error" in call(sheet="Plant", cell_range="A1:J10", unit_cell="U8")
