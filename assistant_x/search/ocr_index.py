@@ -116,6 +116,113 @@ def lookup(base, db_path, path, query):
         ).fetchall()
 
 
+def focus(text, terms, n=1200):
+    """Choose a contiguous window without changing the reading or assembling new sentences."""
+    if len(text) <= n:
+        return text
+    starts = list(range(0, len(text) - n, max(n // 2, 1))) + [len(text) - n]
+    best = max(starts, key=lambda i: len(terms.intersection(common.tokens(text[i : i + n]))))
+    return text[best : best + n]
+
+
+def candidates(lib, path, query, filters):
+    """Apply the primary library's visibility filters before returning any OCR reading."""
+    from assistant_x.search.retrieval import DOC_SQL, QUALITY_SQL, PAGE_SQL
+
+    terms = set(common.tokens(query, drop_stop=True))
+    sql, args = lib._filter_sql(**filters)
+    result = []
+    for hit in lookup(lib.con, lib.cfg["db"], path, query):
+        r = lib.con.execute(
+            f"""SELECT d.code,p.page,p.text,d.title,d.section,d.year,d.page_offset,
+                            {DOC_SQL},{QUALITY_SQL},{PAGE_SQL}
+                            FROM docs d JOIN pages p ON p.code=d.code WHERE d.code=? AND p.page=? {sql}""",
+            [hit["code"], hit["page"], *args],
+        ).fetchone()
+        if r is None or checksum(r["text"] or "") != hit["original"]:
+            continue
+        checks = json.loads(hit["checks"])
+        gpu = hit["gpu"]
+        if not isinstance(checks, list) or len(checks) > 12 or not isinstance(gpu, str) or len(gpu) > 80000:
+            raise ValueError("Invalid OCR reading")
+        variants = []
+        for item in checks:
+            source, text, box = item["source"], item["text"], item["box"]
+            if (
+                source not in ("cpu_crop", "gpu_crop")
+                or not isinstance(text, str)
+                or len(box) != 4
+                or any(type(x) != int for x in box)
+            ):
+                raise ValueError("Invalid OCR crop")
+            variants.append(dict(source=source, text=text[:300], box=box))
+        alternatives = gpu + "\n" + "\n".join(x["text"] for x in variants)
+        overlap = terms.intersection(common.tokens(alternatives))
+        if len(overlap) < min(2, len(terms)) or not overlap:
+            continue
+        variants.sort(key=lambda x: -len(terms.intersection(common.tokens(x["text"]))))
+        gpu_excerpt = focus(gpu, terms)
+        evidence = dict(
+            status="unverified",
+            pdf_sha256=hit["pdf"],
+            gpu=gpu_excerpt,
+            crops=variants[:2],
+            truncated=gpu_excerpt != gpu or len(variants) > 2,
+        )
+        row = dict(
+            r,
+            id=-int(hit["rowid"]),
+            kind="text",
+            heading="",
+            text=focus(r["text"] or "", terms),
+            model_src=focus(alternatives, terms),
+            ocr_review=evidence,
+        )
+        result.append(row)
+        if len(result) >= 12:
+            break
+    return result
+
+
+def augment(lib, path, query, filters, order, rows, fused, stats, rrf_k):
+    """Add a retrieval channel, not a replacement page. Fail closed on any stale or damaged index."""
+    try:
+        additions = candidates(lib, path, query, filters)
+    except (OSError, sqlite3.Error, ValueError, KeyError, TypeError, AttributeError, IndexError):
+        stats["ocr_review"] = "unavailable"
+        return
+    stats["ocr_review"] = len(additions)
+    for rank, row in enumerate(additions):
+        matches = [
+            i
+            for i in order
+            if rows[i]["kind"] == "text" and (rows[i]["code"], rows[i]["page"]) == (row["code"], row["page"])
+        ]
+        if matches:
+            for i in matches:
+                rows[i]["ocr_review"] = row["ocr_review"]
+            best = matches[0]
+            fused[best] += 1 / (rrf_k + rank)
+        else:
+            key = row["id"]
+            rows[key] = row
+            fused[key] = 1 / (rrf_k + rank)
+            order.append(key)
+
+
+def bounded(evidence, limit):
+    """Count every character sent to the answer model, including crop readings."""
+    gpu = evidence["gpu"][:limit]
+    remaining = limit - len(gpu)
+    crops = []
+    for row in evidence["crops"]:
+        if len(row["text"]) <= remaining:
+            crops.append(row)
+            remaining -= len(row["text"])
+    cut = len(crops) < len(evidence["crops"]) or gpu != evidence["gpu"]
+    return dict(evidence, gpu=gpu, crops=crops, truncated=evidence["truncated"] or cut), limit - remaining
+
+
 def main(argv=None):
     from assistant_x.intake.tools.ocr_review_find import pages
 

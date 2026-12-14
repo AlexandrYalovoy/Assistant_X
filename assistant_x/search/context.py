@@ -88,7 +88,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 label, score, flags = m.lib().page_info(r["code"], page, page).get(page, (None, None, None))
                 expanded.append(
                     dict(
-                        r,
+                        {key: value for key, value in r.items() if key != "ocr_review"},
                         page=page,
                         text=text,
                         label=label,
@@ -110,8 +110,17 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         per_page = remaining // min(slots, len(chosen) - i)
         code, page = r["code"], r["page"]
         body = (r["text"] if r.get("expanded") else m.lib().page_text(code, page)) or ""
-        if not body.strip():
+        review = r.get("ocr_review")
+        if not body.strip() and not review:
             continue
+        evidence = None
+        if review and per_page >= 300:
+            from assistant_x.search import ocr_index
+
+            budget = min(1800, per_page // 3)
+            evidence, size = ocr_index.bounded(review, budget)
+            remaining -= size
+            per_page -= size
         prefix = page_marker(page) + "\n\n"
         text = prefix + escape_marker(body)
         truncated = len(text) > per_page
@@ -141,6 +150,13 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 "text": text,
             }
         )
+        if evidence:
+            entry = page_rows[-1]
+            entry["ocr_review"] = evidence
+            entry["risks"].append("ocr_unverified")
+            entry["suspect_text"] |= m.addressed_to_ai(evidence["gpu"]) or any(
+                m.addressed_to_ai(x["text"]) for x in evidence["crops"]
+            )
     returned_pages = {(p["code"], p["pdf_page"]) for p in page_rows}
     matches = []
     for r in visible:
@@ -150,6 +166,10 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         )
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, res)) if x]
+    if any("ocr_review" in p for p in page_rows):
+        notes.append(
+            "OCR alternatives are unverified leads. Never quote them as originals. Check numbers, layout and conflicts against the PDF."
+        )
     if res and not page_rows:
         notes.append("Matches found, but no supporting page text was returned. Read a source page before citing.")
     return {

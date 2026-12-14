@@ -13,7 +13,7 @@ Usage: assistant-x search "question" [--k 10] [--section Standards] [--code L-00
 
 import argparse, difflib, json, os, re, threading
 from assistant_x.core import card as C
-from assistant_x.core import debuglog, lang
+from assistant_x.core import debuglog, env, lang
 from assistant_x.search.evidence import exact_parts, risks
 from assistant_x.core.common import (
     load_config,
@@ -645,6 +645,10 @@ class Library:
             )
         }
         order = [i for i in order if i in rows]  # a fragment removed by a rebuild a moment ago
+        if review_path := env.get("OCR_SEARCH"):
+            from assistant_x.search import ocr_index
+
+            ocr_index.augment(self, review_path, query, flt, order, rows, fused, stats, RRF_K)
         for i in order:  # a garbled or doubled page answers less well than a clean one of the same closeness
             if {"garbled", "doubled"} & set((rows[i].get("page_flags") or "").split(",")):
                 fused[i] *= GARBLED_WEIGHT
@@ -694,6 +698,10 @@ class Library:
                     flags="" if card else r["page_flags"] or "",
                 )
             )
+            if r.get("ocr_review"):
+                hit = out[-1]
+                hit["ocr_review"] = r["ocr_review"]
+                hit["page_note"] = (hit["page_note"] + " OCR alternative requires a visual check.").strip()
             seen[at] = out[-1]
 
         for cid in order:

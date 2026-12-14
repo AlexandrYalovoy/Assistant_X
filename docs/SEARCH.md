@@ -372,3 +372,7 @@ python -m assistant_x.search.ocr_index --output D:/Checks/review.sqlite D:/Check
 ```
 
 The builder compares every previous page body to the current SQLite page and rejects mismatched, duplicate or incomplete readings. Empty readings add nothing. The file is tied to the absolute database path and its update marker. It contains private OCR text. Keep it outside the original library. Rebuild it after a source or database change. No model is required to index completed readings.
+
+Set the process variable `AX_OCR_SEARCH` to the absolute path of that file to include this optional channel. With the variable unset the normal search is unchanged. Up to 12 matching OCR pages join the candidate pool before reranking. Source restrictions apply to these pages. A missing, invalid or outdated file leaves normal search available.
+
+The bounded context may include `ocr_review` with a GPU excerpt, up to two crop readings, pixel boxes and a PDF hash. Each alternative is marked unverified. The page body, printed page and quote checks remain tied to the primary text. These excerpts help locate evidence. Inspect the source image before relying on numbers, units, formulas or table structure. Only the original page can establish a conflict.
