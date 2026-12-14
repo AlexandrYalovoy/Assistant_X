@@ -676,3 +676,11 @@ The local JSON contains both readings. The states are `agreement` for identical 
 The review comparison counts both missing and added occurrences, including repeated values. Comparison keys treat `4,0` and `4.0` alike and support the established plain spelling of mg/dm³. They keep signs and ambiguous separators such as `1,000` distinct. A scale warning means a decimal value disappeared while the same digits without the separator became more frequent. The review prioritizes up to six candidate regions per page. A page-level match cannot verify a cell, a formula or a unit. The original strings remain available for inspection.
 
 Selected regions are read together in one Tesseract call. Contrast and edge rules are adjusted only on the temporary CPU copy. The check retains the original crop, rotation, box, spellings and comparison result. A short raised mark beside digits can indicate a tolerance or exponent. Review the image even if both engines agree. Strips that overlap in the CPU result remain ambiguous.
+
+Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
+
+```console
+python -m assistant_x.intake.tools.ocr_review --workspace D:/Library --out D:/Checks/run1 --cuda-models D:/AX-OCR E-12345 E-12346
+```
+
+A single GPU worker serves the batch while up to two Tesseract tasks check the strips. The report contains private page text, image crops, source digests, pixel coordinates and unverified OCR. It never updates the index. Append `--resume` to the same command after interruption. The tool verifies the source and checkpoint digests, retries failed CPU checks and writes the summary after all documents finish. Use a new directory after changing Tesseract, its language data or settings. Exit 1 indicates incomplete CPU checks, 2 a failed review and 3 a busy machine. The standard CPU intake works without this tool.

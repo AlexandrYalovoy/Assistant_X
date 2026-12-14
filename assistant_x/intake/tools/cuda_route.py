@@ -119,7 +119,7 @@ def request(pixels, folder):
             raise
 
 
-def reading(data, shape):
+def reading(data, shape, *, allow_empty=False):
     from assistant_x.intake.tools import ocr_page
 
     height, width = shape
@@ -128,7 +128,7 @@ def reading(data, shape):
         data["device"] != "cuda:0"
         or data["model"] != cuda_ocr.MODEL_ID
         or not isinstance(lines, list)
-        or not 1 <= len(lines) <= cuda_ocr.MAX_REGIONS
+        or not (0 if allow_empty else 1) <= len(lines) <= cuda_ocr.MAX_REGIONS
     ):
         raise ValueError
     words, conf = [], []
@@ -154,6 +154,8 @@ def reading(data, shape):
         words.append((x, y, u - x, v - y, text, (0, 0, i)))
         conf.append(100 * p)
     body = "\n".join(w[4] for w in words)
+    if not words and allow_empty:
+        return None, 0
     if not words or len(body) > 80000:
         raise ValueError
     result = dict(words=words, size=(width, height), text=body, plain=body, m=ocr_page.measure(body, conf))
