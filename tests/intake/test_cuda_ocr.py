@@ -104,6 +104,26 @@ def test_short_line_batches_and_memory_retry():
         assert gpu.batch_limit(width, 8) == 8
 
 
+def test_fused_inference_matches_parallel_branches():
+    torch = pytest.importorskip("torch")
+    layers = pytest.importorskip("transformers.models.pp_lcnet_v3.modeling_pp_lcnet_v3")
+    with torch.random.fork_rng(devices=[]), torch.inference_mode():
+        torch.manual_seed(142)
+        for groups, stride, k in ((1, 1, 1), (1, 1, 3), (4, 1, 5), (4, 2, 3)):
+            block = layers.PPLCNetV3LearnableRepLayer(4, 4, k, "hardswish", stride, 3, groups)
+            assert not gpu.fuse_branches(block, torch)
+            block.eval()
+            for bn in block.modules():
+                if isinstance(bn, torch.nn.BatchNorm2d):
+                    bn.running_mean.uniform_(-0.2, 0.2)
+                    bn.running_var.uniform_(0.5, 1.5)
+            inputs = torch.randn(2, 4, 17, 13)
+            before = block(inputs)
+            assert gpu.fuse_branches(block, torch) == 1
+            assert len(block.conv_symmetric) == 1 and block.identity is None
+            torch.testing.assert_close(before, block(inputs), rtol=1e-4, atol=1e-5)
+
+
 def test_reject_overloaded_or_corrupt_detection_maps():
     scipy = pytest.importorskip("scipy.ndimage")
     heat = np.zeros((320, 320), np.float32)

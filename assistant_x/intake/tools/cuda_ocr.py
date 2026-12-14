@@ -131,6 +131,41 @@ def batch_limit(width, batch_size):
     return min(batch_size * 4, max(batch_size, batch_size * 1280 // width))
 
 
+def fuse_branches(net, torch):
+    """Fold linear PP-LCNetV3 branches into one FP32 convolution for inference only."""
+    nn = torch.nn
+    count = 0
+    for layer in list(net.modules()):
+        if type(layer).__name__ != "PPLCNetV3LearnableRepLayer" or layer.training:
+            continue
+        parts = list(layer.conv_symmetric)
+        if layer.conv_small_symmetric is not None:
+            parts.append(layer.conv_small_symmetric)
+        if not parts or not all(isinstance(p.activation, nn.Identity) for p in parts):
+            continue
+        conv = nn.utils.fuse_conv_bn_eval
+        merged = conv(parts[0].convolution, parts[0].normalization)
+        with torch.no_grad():
+            for part in parts[1:]:
+                extra = conv(part.convolution, part.normalization)
+                pad = (merged.kernel_size[0] - extra.kernel_size[0]) // 2
+                merged.weight.add_(nn.functional.pad(extra.weight, (pad,) * 4))
+                merged.bias.add_(extra.bias)
+            if layer.identity is not None:
+                impulse = torch.zeros_like(merged.weight)
+                nn.init.dirac_(impulse, groups=merged.groups)
+                bn = layer.identity
+                weight, bias = nn.utils.fusion.fuse_conv_bn_weights(
+                    impulse, None, bn.running_mean, bn.running_var, bn.eps, bn.weight, bn.bias
+                )
+                merged.weight.add_(weight)
+                merged.bias.add_(bias)
+        layer.identity = layer.conv_small_symmetric = None
+        layer.conv_symmetric = nn.ModuleList([merged]).eval()
+        count += 1
+    return count
+
+
 class Engine:
     """One model pair per worker, never initialized on the default Tesseract route."""
 
@@ -150,7 +185,8 @@ class Engine:
             config = cls.config_class.from_dict(json.loads(files["config.json"]))
             net = cls(config)
             net.load_state_dict(load(files["model.safetensors"]), strict=True)
-            setattr(self, key, net.eval().to(self.device))
+            fuse_branches(net.eval(), torch)
+            setattr(self, key, net.to(self.device))
             if key == "rec":
                 self.alphabet = json.loads(files["preprocessor_config.json"])["character_list"]
         self.mean = torch.tensor([0.406, 0.456, 0.485], device=self.device)[None, :, None, None]
