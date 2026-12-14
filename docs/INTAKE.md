@@ -684,3 +684,12 @@ python -m assistant_x.intake.tools.ocr_review --workspace D:/Library --out D:/Ch
 ```
 
 A single GPU worker serves the batch while up to two Tesseract tasks check the strips. The report contains private page text, image crops, source digests, pixel coordinates and unverified OCR. It never updates the index. Append `--resume` to the same command after interruption. The tool verifies the source and checkpoint digests, retries failed CPU checks and writes the summary after all documents finish. Use a new directory after changing Tesseract, its language data or settings. Exit 1 indicates incomplete CPU checks, 2 a failed review and 3 a busy machine. The standard CPU intake works without this tool.
+
+Search only the completed review folder, or list priority cases for visual inspection.
+
+```console
+python -m assistant_x.intake.tools.ocr_review_find D:/Checks/run1 --find 200
+python -m assistant_x.intake.tools.ocr_review_find D:/Checks/run1 --priority
+```
+
+Each JSON line keeps the source, page and available box. Search is case insensitive and respects number boundaries. Add `--equivalent` to compare supported spellings. Results always need review. The priority list highlights possible scale changes, malformed separators and raised numeric suffixes. Other disagreements remain in the page files. An empty list does not certify accuracy.
