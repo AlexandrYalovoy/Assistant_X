@@ -132,6 +132,7 @@ def reading(data, shape):
     ):
         raise ValueError
     words, conf = [], []
+    blank = False
     for i, line in enumerate(lines):
         x, y, u, v = line["box"]
         p = line["confidence"]
@@ -144,17 +145,19 @@ def reading(data, shape):
             or not 0 <= p <= 1
             or not isinstance(text, str)
             or len(text) > 2000
-            or not text.strip()
             or not text.isprintable()
         ):
             raise ValueError
+        if not text.strip():
+            blank = True
+            continue
         words.append((x, y, u - x, v - y, text, (0, 0, i)))
         conf.append(100 * p)
     body = "\n".join(w[4] for w in words)
-    if len(body) > 80000:
+    if not words or len(body) > 80000:
         raise ValueError
     result = dict(words=words, size=(width, height), text=body, plain=body, m=ocr_page.measure(body, conf))
-    return result, min(conf)
+    return result, 0 if blank else min(conf)
 
 
 def select(pixels, cpu):
@@ -178,9 +181,16 @@ def select(pixels, cpu):
             seconds = data["seconds"]
             if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
                 raise ValueError
-            trace.update(device="cuda:0", model=cuda_ocr.MODEL_ID, seconds=seconds, regions=len(data["lines"]))
+            rotation = data.get("rotation", 0)
+            if type(rotation) is not int or rotation not in (0, 90, 180, 270):
+                raise ValueError
+            trace.update(
+                device="cuda:0", model=cuda_ocr.MODEL_ID, seconds=seconds, regions=len(data["lines"]), rotation=rotation
+            )
             if chosen == "compare":
                 reason = "comparison"
+            elif rotation:
+                reason = "orientation"
             elif minimum < 90 or ocr_page.weak(gpu["m"]):
                 reason = "low_confidence"
             elif gpu["m"]["words"] < ocr_page.MIN_WORDS:

@@ -558,6 +558,10 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
                 rotate = 0
             if len(state["osd"]) < OSD_SAMPLE:
                 state["osd"].append((rotate, rconf))
+        osd = [rotate, rconf]
+        if not rotate and trace.get("rotation") and weak(first["m"]):
+            # A GPU angle proposes a CPU retry, never an unverified rotated text layer.
+            rotate = guess = trace["rotation"]
         if rotate:
             turn(pix, rotate, os.path.join(tmp, "r.png"))
             tried[f"rotate {rotate}"] = recognise(os.path.join(tmp, "r.png"), dpi, language, tmp, "v1")
@@ -599,7 +603,7 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
             **best["m"],
             "variant": key,
             "rotate": rotate if "rotate" in key else 0,
-            "osd": [rotate, rconf],
+            "osd": osd,
             "tried": {k: v["m"]["score"] for k, v in tried.items()},
             "seconds": round(time.time() - t0, 1),
         }

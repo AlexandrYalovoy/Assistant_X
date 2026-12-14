@@ -104,6 +104,29 @@ def test_short_line_batches_and_memory_retry():
         assert gpu.batch_limit(width, 8) == 8
 
 
+@pytest.mark.parametrize("deg", [0, 90, 180, 270])
+def test_page_angle_and_original_coordinates(deg):
+    tall = deg in (90, 270)
+    regions = [(i, 0, i + 4, 16) if tall else (i, 0, i + 16, 4) for i in range(50)]
+
+    def predict(angle, sample):
+        assert len(sample) <= 24
+        return [("12.5", 0.93 if angle == deg else 0.52)] * len(sample)
+
+    assert gpu.orientation(regions, predict) == deg
+    box = (0, 5, 180, 72)
+    turned = gpu.rotate_box(box, 180, 100, deg)
+    width, height = (100, 180) if tall else (180, 100)
+    assert gpu.rotate_box(turned, width, height, -deg % 360) == box
+
+
+def test_orientation_ignores_ambiguous_short_or_sparse_text():
+    regions = [(0, 0, 16, 4)] * 20
+    assert gpu.orientation(regions, lambda *_: [("name", 0.73)] * 20) == 0
+    assert gpu.orientation(regions, lambda *_: [("5", 0.99)] * 20) == 0
+    assert gpu.orientation(regions[:5], lambda *_: pytest.fail("sparse")) == 0
+
+
 def test_fused_inference_matches_parallel_branches():
     torch = pytest.importorskip("torch")
     layers = pytest.importorskip("transformers.models.pp_lcnet_v3.modeling_pp_lcnet_v3")

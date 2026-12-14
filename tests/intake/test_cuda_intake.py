@@ -54,6 +54,26 @@ def test_first_reading_enters_the_standard_layout_and_trace(tmp_path, monkeypatc
         assert stats["accelerator"]["selected"] == ("cuda" if mode == "cuda" else "tesseract")
 
 
+def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch):
+    monkeypatch.setattr(cuda_route, "mode", lambda: "cuda")
+    for key in ("STATS", "OVERRIDE", "PRE", "DOCS"):
+        monkeypatch.setattr(ocr_page, key, {})
+    monkeypatch.setattr(ocr_page, "SCAN_PAGES", None)
+    monkeypatch.setattr(ocr_page, "orientation", lambda *_: (0, 0.3))
+    monkeypatch.setattr(ocr_page, "weak", lambda m: m["score"] < 50)
+    trace = dict(rotation=90, selected="tesseract", checked=True)
+    monkeypatch.setattr(cuda_route, "select", lambda *_: (dict(m=dict(score=20)), trace))
+    monkeypatch.setattr(ocr_page, "recognise", lambda *_: dict(m=dict(score=75), plain="upright CPU"))
+    with fitz.open() as doc:
+        page = doc.new_page(width=200, height=100)
+        raster = page.get_pixmap(colorspace=fitz.csGRAY)
+        monkeypatch.setattr(ocr_page, "page_image", lambda *_: (raster, [], False, False, None, []))
+        ocr_page.exec_ocr(page, dpi=72, language="eng")
+    assert ocr_page.OVERRIDE[0] == "upright CPU"
+    assert ocr_page.STATS[0]["rotate"] == 90
+    assert ocr_page.STATS[0]["osd"] == [0, 0.3]
+
+
 def test_conflict_reaches_page_information(tmp_path, monkeypatch):
     from assistant_x.search.retrieval import page_note
 

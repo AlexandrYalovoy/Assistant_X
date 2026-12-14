@@ -26,6 +26,19 @@ def page(monkeypatch, tmp_path):
     return pixels, response
 
 
+def test_blanks_retain_a_comparison_and_rotation_requires_cpu(page):
+    pixels, response = page
+    response["lines"].append(dict(text="", confidence=0, box=[1, 1, 2, 2]))
+    _, trace = route.select(pixels, lambda: {"text": "CPU"})
+    assert trace["reason"] == "low_confidence" and trace["conflict"]
+    response["rotation"] = 180
+    _, trace = route.select(pixels, lambda: {"text": "CPU"})
+    assert trace["reason"] == "orientation" and trace["rotation"] == 180 and trace["selected"] == "tesseract"
+    response["rotation"] = -90
+    _, trace = route.select(pixels, lambda: {"text": "CPU"})
+    assert "rotation" not in trace and "checked" not in trace
+
+
 def test_default_cpu_never_starts_a_worker(page, monkeypatch):
     monkeypatch.delenv("AX_OCR_ENGINE")
     monkeypatch.setattr(route, "request", lambda *_: pytest.fail("unexpected GPU"))

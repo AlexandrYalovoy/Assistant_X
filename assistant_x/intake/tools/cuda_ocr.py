@@ -131,6 +131,51 @@ def batch_limit(width, batch_size):
     return min(batch_size * 4, max(batch_size, batch_size * 1280 // width))
 
 
+def rotate_box(box, width, height, degrees):
+    """Rotate a half-open source rectangle clockwise without rounding its edges."""
+    x, y, u, v = box
+    if degrees == 90:
+        return height - v, x, height - y, u
+    if degrees == 180:
+        return width - u, height - v, width - x, height - y
+    if degrees == 270:
+        return y, width - u, v, width - x
+    if degrees:
+        raise ValueError("Unsupported angle")
+    return box
+
+
+def orientation(regions, predict):
+    """Compare opposite readings of a bounded sample. Leave sparse or ambiguous pages alone."""
+    horizontal, vertical = [], []
+    for box in regions:
+        x, y, u, v = box
+        wide, high = u - x, v - y
+        if 2 * high <= wide <= 6.5 * high:
+            horizontal.append(box)
+        elif 2 * wide <= high <= 6.5 * wide:
+            vertical.append(box)
+    sideways = len(vertical) > 2 * len(horizontal)
+    candidates = vertical if sideways else horizontal
+    if len(candidates) < 10:
+        return 0
+    count = min(24, len(candidates))
+    sample = [candidates[i * len(candidates) // count] for i in range(count)]
+
+    def score(angle):
+        evidence = [p for text, p in predict(angle, sample) if sum(c.isalnum() for c in text) >= 3]
+        return sum(max(0, p - 0.55) for p in evidence) / count
+
+    first = 90 if sideways else 0
+    a = score(first)
+    if first == 0 and a >= 0.23:
+        return 0
+    b = score(first + 180)
+    if max(a, b) < 0.10 or abs(a - b) < 0.07:
+        return 0
+    return first if a > b else first + 180
+
+
 def fuse_branches(net, torch):
     """Fold linear PP-LCNetV3 branches into one FP32 convolution for inference only."""
     nn = torch.nn
@@ -242,12 +287,28 @@ class Engine:
         with torch.inference_mode():
             t = time.monotonic()
             gray = torch.as_tensor(pixels.copy(), device=self.device)[None, None].float()
-            image = torch.nn.functional.interpolate(gray, (dh, dw), mode="bilinear", align_corners=False)
-            prob = self._forward(self.det, (image / 255 - self.mean) / self.std)
-            heat = prob[0, 0].cpu().numpy()
-            regions = boxes(heat, w, h, self.ndi)
+
+            def detect(source):
+                height, width = source.shape[-2:]
+                dims = (dw, dh) if (height, width) != (h, w) else (dh, dw)
+                image = torch.nn.functional.interpolate(source, dims, mode="bilinear", align_corners=False)
+                prob = self._forward(self.det, (image / 255 - self.mean) / self.std)
+                return boxes(prob[0, 0].cpu().numpy(), width, height, self.ndi)
+
+            def probe(angle, sample):
+                source = torch.rot90(gray, -(angle // 90), (2, 3)) if angle else gray
+                crops = [rotate_box(box, w, h, angle) for box in sample]
+                return self.lines(source, crops, batch_size)
+
+            regions = detect(gray)
             det = time.monotonic() - t
+            turn = orientation(regions, probe)
+            if turn:
+                gray = torch.rot90(gray, -(turn // 90), (2, 3))
+                regions = detect(gray)
             readings = self.lines(gray, regions, batch_size)
+            if turn:
+                regions = [rotate_box(box, gray.shape[3], gray.shape[2], 360 - turn) for box in regions]
             torch.cuda.synchronize(self.device)
             elapsed = time.monotonic() - t
         return dict(
@@ -255,6 +316,7 @@ class Engine:
                 dict(box=list(box), text=text, confidence=round(score, 6))
                 for box, (text, score) in zip(regions, readings, strict=True)
             ],
+            rotation=turn,
             device=str(self.device),
             model=MODEL_ID,
             seconds=round(elapsed, 4),
