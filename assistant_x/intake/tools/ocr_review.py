@@ -74,7 +74,7 @@ def prepare(page, base, models):
     if raw.get("error") or raw.get("sha256") != checksum:
         raise ValueError("Missing GPU result or mismatched pixels")
     cuda_route.reading(raw, pixels.shape, allow_empty=True)
-    result, png = ocr_strips.prepare(pixels, base, raw)
+    result, png = ocr_strips.prepare(pixels, base, raw, models)
     result.update(width=pix.width, height=pix.height, dpi=dpi, prepare_seconds=round(time.monotonic() - start, 4))
     return result, png
 
@@ -101,7 +101,9 @@ def document(workspace, code, folder, models, pool):
         raise ValueError("Document exceeds the review limit")
     content, md = pdf.read_bytes(), index.read_bytes()
     pages = split_pages(md.decode("utf-8-sig"))
-    identity = dict(schema=SCHEMA, code=code, pdf=digest(content), index=digest(md), model=cuda_ocr.MODEL_ID)
+    identity = dict(
+        schema=SCHEMA, code=code, pdf=digest(content), index=digest(md), model=cuda_ocr.MODEL_ID, decimal_retry=1
+    )
     prefix = code + "-" + digest(encoded(identity))[:16]
     pending = deque()
     files = []

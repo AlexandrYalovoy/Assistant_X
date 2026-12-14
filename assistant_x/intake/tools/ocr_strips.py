@@ -5,10 +5,11 @@
 
 import base64
 import hashlib
+import re
 import time
 
 from assistant_x.core import proc
-from assistant_x.intake.tools import ocr_evidence as evidence, region_ocr
+from assistant_x.intake.tools import cuda_route, ocr_evidence as evidence, region_ocr
 
 
 def png(pixels):
@@ -55,7 +56,36 @@ def raised_suffix(strip):
     return bool(len(tall) >= 2 and bottom - top < 0.72 * height and bottom < np.median(tall) - 0.25 * height)
 
 
-def prepare(pixels, indexed, gpu):
+def decimal_check(crop, text, models):
+    """Reread one malformed decimal. No correction by string replacement or numeric inference."""
+    import numpy as np
+
+    match = re.fullmatch(r"([+\-\u2212]?\d{1,16})(?:[.,]{2})(\d{1,12})", text.strip())
+    if not match:
+        return None
+    h, w = crop.shape
+    scale = min(84 / h, 1600 / w, 5)
+    sh, sw = max(1, round(h * scale)), max(1, round(w * scale))
+    enhanced = enhance(crop.copy())
+    pixels = np.pad(enhanced[np.arange(sh) * h // sh, :][:, np.arange(sw) * w // sw], 24, constant_values=255)
+    try:
+        raw = cuda_route.request(pixels, models)
+        if raw.get("error") or raw["sha256"] != hashlib.sha256(pixels.tobytes()).hexdigest():
+            raise ValueError
+        cuda_route.reading(raw, pixels.shape, allow_empty=True)
+        lines = [line for line in raw["lines"] if line["text"].strip() and line["confidence"] >= 0.5]
+        result = dict(status="unresolved", reading=raw)
+        if len(lines) == 1 and lines[0]["confidence"] >= 0.85 and raw.get("rotation", 0) == 0:
+            value = lines[0]["text"].strip()
+            parsed = re.fullmatch(r"([+\-\u2212]?\d+)[.,](\d+)", value)
+            if parsed and parsed.groups() == match.groups():
+                result.update(status="candidate", text=value)
+        return result
+    except (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError, MemoryError):
+        return dict(status="unavailable")
+
+
+def prepare(pixels, indexed, gpu, models=None):
     """Build on the rendering thread. Only pass encoded PNG bytes to the CPU worker."""
     import numpy as np
 
@@ -80,6 +110,10 @@ def prepare(pixels, indexed, gpu):
         box = [max(0, x - 2), max(0, y - 2), min(w, u + 2), min(h, v + 2)]
         x, y, u, v = box
         crop = np.rot90(pixels[y:v, x:u], -(rotation // 90))
+        if models is not None and item["reason"] == "punctuation":
+            extra = decimal_check(crop, line["text"], models)
+            if extra:
+                item["decimal_check"] = extra
         ch, cw = crop.shape
         scale = min(48 / ch, 2000 / cw, 3)
         sh, sw = max(1, round(scale * ch)), max(1, round(scale * cw))

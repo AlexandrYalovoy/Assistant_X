@@ -46,7 +46,14 @@ def priorities(page):
         if item["raised"] and re.fullmatch(r"[+\-\u2212]?\d+(?:[.,]\d+)?", raw.strip()):
             flags.append("raised_number")
         if flags:
-            yield dict(flags=flags, box=item["box"], gpu=raw, cpu=item.get("cpu"), line=item["line"])
+            yield dict(
+                flags=flags,
+                box=item["box"],
+                gpu=raw,
+                cpu=item.get("cpu"),
+                line=item["line"],
+                gpu_crop=item.get("decimal_check", {}).get("text"),
+            )
 
 
 def matches(page, query, *, equivalent=False):
@@ -72,6 +79,9 @@ def matches(page, query, *, equivalent=False):
         for item in page["checks"]:
             if item.get("cpu"):
                 yield "cpu_crop", item["cpu"], item["box"]
+            retry = item.get("decimal_check", {})
+            if retry.get("status") == "candidate":
+                yield "gpu_crop", retry["text"], item["box"]
 
     for source, raw, box in lines():
         for line in raw.splitlines():

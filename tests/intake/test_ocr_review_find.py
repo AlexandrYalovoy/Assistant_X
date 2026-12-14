@@ -54,3 +54,11 @@ def test_review_catalog_cannot_open_arbitrary_files(tmp_path):
     (tmp_path / "review.json").write_text(json.dumps(dict(schema=find.review.SCHEMA, documents=[doc])))
     with pytest.raises(ValueError, match="checkpoint"):
         list(find.pages(tmp_path))
+
+
+def test_gpu_crop_has_independent_provenance_and_remains_unverified():
+    p = data()
+    p["checks"][0]["decimal_check"] = dict(status="candidate", text="4,7")
+    assert list(find.matches(p, "4,7")) == [dict(source="gpu_crop", box=[0, 0, 30, 12], text="4,7")]
+    p["checks"][0]["decimal_check"]["status"] = "unresolved"
+    assert not list(find.matches(p, "4,7"))

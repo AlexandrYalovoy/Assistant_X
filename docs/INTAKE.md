@@ -695,3 +695,5 @@ python -m assistant_x.intake.tools.ocr_review_find D:/Checks/run1 --priority
 Each JSON line keeps the source, page and available box. Search is case insensitive and respects number boundaries. Add `--equivalent` to compare supported spellings. Results always need review. The priority list highlights possible scale changes, malformed separators and raised numeric suffixes. Other disagreements remain in the page files. An empty list does not certify accuracy.
 
 A number after an internal ASCII hyphen can be a field in a code or a range. A search for `2016` finds `12345-2016` and excludes a standalone `-2016`. Always check the surrounding text for the intended meaning.
+
+For a standalone damaged decimal such as `3.,2` the review can read an enlarged crop again on CUDA. It offers a `gpu_crop` candidate only when the reading passes confidence and orientation checks and preserves the sign and every digit on both sides. The initial readings and the visual warning remain. The retry does not interpret ranges or infer a missing tolerance. A second pass with the same model is not independent confirmation.

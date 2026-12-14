@@ -65,3 +65,41 @@ def test_smaller_raised_glyph_requires_visual_review_even_if_both_engines_agree(
     mask[21:37, 87:93] = 100
     assert not strips.raised_suffix(strips.enhance(mask))
     assert not strips.raised_suffix(np.zeros((8, 8), dtype=np.uint8))
+
+
+@pytest.mark.parametrize(
+    "new,confidence,status",
+    [
+        ("-4,1", 0.95, "candidate"),
+        ("4,1", 0.99, "unresolved"),
+        ("-41", 0.98, "unresolved"),
+        ("-4.7", 0.98, "unresolved"),
+        ("-4,1", 0.75, "unresolved"),
+        ("-4.1", 0.96, "candidate"),
+    ],
+)
+def test_decimal_check_is_a_separate_reading_and_preserves_all_digits(monkeypatch, new, confidence, status):
+    def response(pixels, folder):
+        return dict(
+            device="cuda:0",
+            model=strips.cuda_route.cuda_ocr.MODEL_ID,
+            sha256=strips.hashlib.sha256(pixels.tobytes()).hexdigest(),
+            lines=[dict(box=[1, 1, 30, 30], text=new, confidence=confidence)],
+        )
+
+    monkeypatch.setattr(strips.cuda_route, "request", response)
+    pixels = np.full((30, 50), 240, np.uint8)
+    raw = dict(lines=[dict(box=[0, 0, 40, 28], text="-4.,1", confidence=0.92)])
+    result, _ = strips.prepare(pixels, "", raw, "models")
+    extra = result["checks"][0]["decimal_check"]
+    assert extra["status"] == status
+    assert ("text" in extra) == (status == "candidate")
+    assert result["gpu"]["lines"][0]["text"] == "-4.,1"
+
+
+def test_retry_cannot_erase_gpu_on_failure_or_reinterpret_ranges(monkeypatch):
+    monkeypatch.setattr(strips.cuda_route, "request", lambda *args: dict(error="oom"))
+    pixels = np.zeros((30, 50), np.uint8)
+    assert strips.decimal_check(pixels, "3.,2", "models") == dict(status="unavailable")
+    for text in ("0,05...0,15", "30002", "1.234", "0.,03 V", "-3.2"):
+        assert strips.decimal_check(pixels, text, "models") is None
