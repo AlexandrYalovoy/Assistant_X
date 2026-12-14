@@ -18,6 +18,7 @@ import time
 
 from assistant_x.core import lock, proc
 from assistant_x.intake.tools import region_ocr
+from assistant_x.search.evidence import value_key
 from assistant_x.server.page_layout import clip, region_ok
 
 
@@ -53,6 +54,40 @@ def local_worker(python, directory, digest):
     return execute
 
 
+def cuda_worker(directory):
+    """Compare the same gray line as Tesseract. A selection containing several regions needs another crop."""
+    import numpy as np
+    from assistant_x.intake.tools import cuda_ocr, cuda_route
+
+    def process(items):
+        result = []
+        for item in items:
+            raw = base64.b64decode(item["gray"], validate=True)
+            if hashlib.sha256(raw).hexdigest() != item["sha256"]:
+                raise ValueError("Different line")
+            gray = np.frombuffer(raw, dtype=np.uint8).reshape(item["height"], item["width"])
+            response = cuda_route.request(gray, directory)
+            if response.get("device") != "cuda:0" or response.get("model") != cuda_ocr.MODEL_ID:
+                raise ValueError("Unverified CUDA result")
+            lines = response.get("lines", [])
+            if len(lines) != 1:
+                result.append(dict(id=item["id"], error="select_one_line"))
+                continue
+            line = lines[0]
+            result.append(
+                dict(
+                    id=item["id"],
+                    text=line["text"],
+                    confidence=line["confidence"],
+                    device=response["device"],
+                    model=response["model"],
+                )
+            )
+        return result
+
+    return process
+
+
 def _run(items, engine, split=True):
     """A failed worker never discards completed CPU evidence. Only an OOM permits a single split."""
     try:
@@ -61,6 +96,9 @@ def _run(items, engine, split=True):
             raise ValueError
         checked = {}
         for row in rows:
+            if isinstance(row, dict) and row.get("error") == "select_one_line":
+                checked[row["id"]] = dict(error="select_one_line")
+                continue
             if not isinstance(row, dict) or not isinstance(row.get("text"), str) or len(row["text"]) > 2000:
                 raise ValueError
             confidence = row.get("confidence")
@@ -155,8 +193,9 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False):
                 row.update(state="cpu_fallback", reason=item["error"])
                 continue
             agree = bool(row["selected"]) and row["selected"] == item["text"]
-            row.update(gpu=item, state="agreement" if agree else "conflict")
-            if mode == "auto" and not agree:
+            equivalent = bool(row["selected"]) and value_key(row["selected"]) == value_key(item["text"])
+            row.update(gpu=item, state="agreement" if agree else "equivalent" if equivalent else "conflict")
+            if mode == "auto" and not equivalent:
                 row["selected"] = None
     return dict(
         mode=mode,
@@ -175,6 +214,7 @@ def main(argv=None):
     ap.add_argument("--region", action="append", nargs=4, type=float, required=True)
     ap.add_argument("--mode", choices=("cpu", "compare", "auto"), default="cpu")
     ap.add_argument("--model-dir", type=Path)
+    ap.add_argument("--cuda-models", type=Path, help="Local pinned PP-OCRv5 directory for comparison")
     ap.add_argument("--sha256")
     ap.add_argument("--qualified-sha256")
     ap.add_argument("--gpu-python", type=Path, default=Path(sys.executable))
@@ -183,8 +223,15 @@ def main(argv=None):
         ap.error("Use an absolute path for --gpu-python.")
     if bool(a.model_dir) != bool(a.sha256):
         ap.error("Supply --model-dir and --sha256 together.")
+    if a.cuda_models and (a.model_dir or a.mode != "compare"):
+        ap.error("Use --cuda-models with --mode compare and no ONNX model.")
     try:
         engine = local_worker(a.gpu_python, a.model_dir, a.sha256) if a.model_dir and a.mode != "cpu" else None
+        if a.cuda_models:
+            from assistant_x.intake.tools import cuda_ocr, cuda_route
+
+            engine = cuda_worker(a.cuda_models.resolve())
+            a.sha256 = cuda_ocr.MODEL_ID
         with lock.heavy_task("OCR line comparison"):
             report = review(
                 a.file, a.page, a.region, a.mode, engine, qualified=bool(a.sha256 and a.qualified_sha256 == a.sha256)
@@ -193,6 +240,11 @@ def main(argv=None):
         print(json.dumps(report, ensure_ascii=True, allow_nan=False))
     except (ValueError, OSError, RuntimeError, proc.TimeoutExpired) as e:
         ap.error(f"Comparison incomplete ({type(e).__name__}). Check the local tools, model, file and selected regions.")
+    finally:
+        if a.cuda_models:
+            from assistant_x.intake.tools import cuda_route
+
+            cuda_route.close()
 
 
 if __name__ == "__main__":

@@ -657,3 +657,11 @@ Both GPU modes run a separate process with a single device lease. The process re
 Look for `accelerator` in the OCR chunk metrics and `ocr_engine` in the assembled page information. Only `selected=cuda` means the GPU result was used. On `ocr_disagreement`, inspect the original. The comparison tolerates plain mg/dm3 for mg/dm³ while verbatim quotations retain their original spelling. Matching readings do not certify an engineering conclusion. Existing cached chunks are reused. Benchmark each mode in a fresh workspace.
 
 For subsequent CPU runs set `$env:AX_OCR_ENGINE = 'cpu'`. The setup does not modify installed applications or search indexes.
+
+For a direct comparison on selected printed lines, use the same PP-OCRv5 folder. The first region below is one line. Repeat the option with a separate box for each additional line.
+
+```console
+python -m assistant_x.intake.tools.ocr_compare example.pdf --page 3 --region 0.30 0.20 0.43 0.24 --mode compare --cuda-models D:/AX-OCR
+```
+
+The local JSON contains both readings. The states are `agreement` for identical strings, `equivalent` for the supported plain unit spelling, and `conflict` for other differences. When detection cannot isolate a single line, `select_one_line` asks for a tighter crop. Review the original before using a disputed value.

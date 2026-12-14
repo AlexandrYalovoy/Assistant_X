@@ -69,6 +69,48 @@ def test_agreement_is_not_proof_and_unqualified_auto_does_not_start(sample):
     assert inspect(sample, "compare")["state"] == "not_configured"
 
 
+def test_equivalent_unit_is_distinct_from_verbatim_agreement(sample, monkeypatch):
+    monkeypatch.setattr(compare.region_ocr, "tesseract", lambda *_: ([(0.1, 0.2, 0.4, 0.8, "5 mg/dm\u00b3")], "eng"))
+
+    def plain(items):
+        return [dict(candidate(items)[0], text="5 mg/dm3")]
+
+    row = inspect(sample, "auto", plain, qualified=True)
+    assert row["state"] == "equivalent" and row["selected"] == "5 mg/dm\u00b3"
+    assert row["gpu"]["text"] == "5 mg/dm3"
+
+
+def test_local_cuda_can_compare_selected_regions(sample, tmp_path, monkeypatch, capsys):
+    from assistant_x.intake.tools import cuda_route, cuda_ocr
+
+    def fake(pixels, folder):
+        assert folder == tmp_path and pixels.ndim == 2 and pixels.dtype == np.uint8
+        return dict(
+            device="cuda:0", model=cuda_ocr.MODEL_ID, lines=[dict(text="+12,5", box=[0, 0, 40, 20], confidence=0.99)]
+        )
+
+    monkeypatch.setattr(cuda_route, "request", fake)
+    compare.main(
+        [
+            str(sample),
+            "--page",
+            "1",
+            "--region",
+            ".04",
+            ".25",
+            ".5",
+            ".45",
+            "--mode",
+            "compare",
+            "--cuda-models",
+            str(tmp_path),
+        ]
+    )
+    data = json.loads(capsys.readouterr().out)
+    assert data["lines"][0]["state"] == "agreement"
+    assert data["lines"][0]["gpu"]["device"] == "cuda:0" and data["bundle_sha256"] == cuda_ocr.MODEL_ID
+
+
 @pytest.mark.parametrize("mode", ["timeout", "wrong_region", "duplicates", "malformed", "oom", "lost"])
 def test_invalid_gpu_response_preserves_cpu(sample, mode):
     def bad(items):
