@@ -362,3 +362,13 @@ processor keeps float32 (1.3 fragments/s in ONNX float32, 2.2 in int8).
 The index commits the card, pages and search fragments together per document. A pending map update survives an interruption. Rerun the build after the cause has been fixed. Use `assistant-x check --storage` to check page counts and missing full-text rows in current and pending databases. Use `assistant-x check --deep` to compare stored page bodies, hashes and fragment boundaries with source texts as well. Both checks only read. Keep the regular card check. After reviewing the findings, `assistant-x build --repair` reconstructs affected documents in the normal build target (the pending database when present). Recheck and run the usual embedding step. A difference in the previous active database can remain until the pending one is published.
 
 A quote match checks extracted text. `source_check=not_checked` and `structure_check=not_checked` leave the original and table layout unverified. Treat uncertain units, reduced resolution, truncated text and formula warnings as reasons to check the source. Ellipses can conceal a condition or negation.
+
+## Optional OCR review search on a test copy
+
+Point `AX_WORKSPACE` at a test copy of the search database. Build a separate FTS5 index from completed private OCR review folders (see [Intake](INTAKE.md)). Use a fresh output filename.
+
+```console
+python -m assistant_x.search.ocr_index --output D:/Checks/review.sqlite D:/Checks/run1
+```
+
+The builder compares every previous page body to the current SQLite page and rejects mismatched, duplicate or incomplete readings. Empty readings add nothing. The file is tied to the absolute database path and its update marker. It contains private OCR text. Keep it outside the original library. Rebuild it after a source or database change. No model is required to index completed readings.
