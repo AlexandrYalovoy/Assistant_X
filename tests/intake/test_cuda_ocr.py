@@ -1,0 +1,95 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Exercise the GPU backend's CPU-side boundary without CUDA or downloaded weights."""
+
+import hashlib
+
+import numpy as np
+import pytest
+
+from assistant_x.intake.tools import cuda_ocr as gpu
+
+
+def test_pinned_weights_and_no_implicit_download(tmp_path, monkeypatch):
+    data = b"pinned bytes"
+    spec = (len(data), hashlib.sha256(data).hexdigest())
+    file = tmp_path / "weights"
+    with pytest.raises(OSError):
+        gpu.verified(file, spec)
+    file.write_bytes(data)
+    assert gpu.verified(file, spec) == data
+    for broken in (b"x" + data[1:], data + b"x", data[:-1]):
+        file.write_bytes(broken)
+        with pytest.raises(ValueError):
+            gpu.verified(file, spec)
+
+
+def test_local_model_directory_is_never_overwritten(tmp_path):
+    target = tmp_path / "existing"
+    target.mkdir()
+    (target / "keep").write_bytes(b"unchanged")
+    with pytest.raises(FileExistsError):
+        gpu.fetch(target)
+    assert (target / "keep").read_bytes() == b"unchanged"
+
+
+def test_all_six_files_verified_before_publication(tmp_path, monkeypatch):
+    import io
+    from urllib import request
+
+    class Download(io.BytesIO):
+        def geturl(self):
+            return "https://huggingface.co/example"
+
+    good = b"fixture"
+    count = []
+
+    def response(url, timeout):
+        assert timeout == 90 and url.startswith("https://huggingface.co/PaddlePaddle/")
+        count.append(url)
+        return Download(b"corrupt" if len(count) == 6 else good)
+
+    monkeypatch.setattr(request, "urlopen", response)
+    for _, _, spec in gpu.MODELS.values():
+        for path in spec:
+            monkeypatch.setitem(spec, path, (len(good), hashlib.sha256(good).hexdigest()))
+    target = tmp_path / "local"
+    with pytest.raises(ValueError):
+        gpu.fetch(target)
+    assert not target.exists()
+    gpu.fetch(target)
+    assert len(list(target.glob("*/*"))) == 6
+
+
+def test_blank_ctc_repeats_symbols_and_case():
+    indexes = [1, 1, 0, 1, 2, 3, 4, 5, 6, 7, 0]
+    text, confidence = gpu.decode(indexes, [0.9] * len(indexes), ["blank", "1", ",", "2", " ", "m", "P", "a"])
+    assert text == "11,2 mPa" and confidence == pytest.approx(0.9)
+    with pytest.raises(ValueError):
+        gpu.decode([1], [float("nan")], ["blank", "a"])
+
+
+def test_boxes_in_source_pixels_and_order():
+    scipy = pytest.importorskip("scipy.ndimage")
+    heat = np.zeros((100, 200), np.float32)
+    heat[10:16, 120:164] = 0.94
+    heat[11:17, 10:62] = 0.95
+    heat[52:61, 1:20] = 0.98
+    heat[70:80, 30:40] = 0.41
+    result = gpu.boxes(heat, 400, 200, scipy)
+    assert len(result) == 3
+    assert result[0][0] < result[1][0] and result[2][1] > result[1][1]
+    for x, y, u, v in result:
+        assert 0 <= x < u <= 400 and 0 <= y < v <= 200
+    assert result[0][0] < 20 and result[0][2] > 124
+
+
+def test_reject_overloaded_or_corrupt_detection_maps():
+    scipy = pytest.importorskip("scipy.ndimage")
+    heat = np.zeros((320, 320), np.float32)
+    heat[::2, ::2] = 0.99
+    with pytest.raises(ValueError):
+        gpu.boxes(heat, 320, 320, scipy)
+    with pytest.raises(ValueError):
+        gpu.boxes(heat * np.nan, 320, 320, scipy)

@@ -625,3 +625,16 @@ The optional `compare` mode retains the CPU reading alongside the GPU candidate.
 - `recognizer.onnx` is a single self-contained model up to 256 MiB. Input is float32 NCHW with three copies of grayscale scaled to [−1, 1], resized proportionally with nearest neighbor sampling and padded with zeros on the right. Output is a batch of per-step CTC probabilities with blank index 0. The worker requires CUDA device 0.
 
 The pilot always runs CPU OCR on image regions first. The `auto` comparison requires an explicit `--qualified-sha256` equal to the manifest digest. Supply it only after testing the exact deployment against reviewed samples. A disagreement then leaves `selected` empty. A missing backend, invalid response or timeout preserves the CPU result and reports the reason. This pilot does not accelerate regular intake or validate a model for production.
+
+## Optional offline CUDA models
+
+The CUDA reader uses PyTorch for both text detection and Cyrillic line recognition. It requires a CUDA-enabled PyTorch, Transformers with PP-OCRv5 mobile support, safetensors, NumPy and SciPy. The tested environment used torch 2.13.0+cu130 and transformers 5.20.2. Tesseract requires none of these GPU components.
+
+Only the explicit fetch command downloads files. Choose a new folder outside the repository and the library. Use the project interpreter. On an offline PC, copy the entire verified folder and run only the second command.
+
+```console
+python -m assistant_x.intake.tools.cuda_ocr fetch D:/AX-OCR
+python -m assistant_x.intake.tools.cuda_ocr verify D:/AX-OCR
+```
+
+Both PaddlePaddle models use Apache-2.0. See [PP-OCRv5 mobile det](https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_safetensors/tree/c5041d225cf951ff06900ab81a3c7d543c45e2ad) and [Cyrillic mobile rec](https://huggingface.co/PaddlePaddle/cyrillic_PP-OCRv5_mobile_rec_safetensors/tree/365e51a40970de46b7f2cba9cfc2fe529d2575cc). The reader verifies the size and SHA-256 of all six files. The verify command runs both networks on test tensors and checks their device. Accuracy requires labeled pages.
