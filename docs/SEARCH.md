@@ -145,36 +145,17 @@ The server loads the embedding model in the background (about 10 s, with a trial
 While it loads, `search_library` answers at once, by words only, with the note "the semantic search is still loading,
 repeat the query in 10 s".
 
-## When something breaks: the debug report
+## Diagnostics and privacy
 
-- All failures of the server and the scripts go to `.assistant_x\debug\failures.log` (with the traceback), every call of a
-  library command goes as a line to `calls.log` (time, duration, result, arguments). The files trim themselves to 1–2 MB.
-- When a command fails, Claude gets not a bare "Error executing tool" but the text of the error and a hint how to
-  make a report.
-- **The report:** double-click [`scripts\debug_report.bat`](../scripts/debug_report.bat). After 1–2 minutes `debug_report_<PC id>_<date>.md` appears in
-  `.assistant_x\debug`, the folder opens by itself. This file is what to send. A quick variant without loading the models:
-  `scripts\debug_report.bat --quick`.
-- In the report: the PC (OS, processor, memory, disks, video card), Python and the package versions, whether torch sees
-  the video card, the installation files with checksums (shows which version is installed), assistant_x.toml and a check of
-  all paths, the state of the base and the embeddings, the connection in Claude Desktop and its journal about
-  assistant-x, a self-test of every search layer with its time (words, meaning, reranking, page image, starting the
-  MCP server), the last failures and calls, and on top a list of the problems found.
-- What the report does not hold: the content of documents and other settings of Claude (other servers show only their
-  names). It holds the names of the PC and the user, paths and the texts of the last queries to the library.
-- If Python is not found on the PC, the window says so: then a screenshot of the window is enough.
+Run `assistant-x debug-report` or [the Windows shortcut](../scripts/debug_report.bat). Review the file in `.assistant_x/debug` before sharing it. This summary includes a pseudonymous PC id, platform and Python version, a read-only check that the base opens, missing component names, failure counts and timing statistics for known actions. The summary excludes tracebacks, raw arguments, settings, paths and query text even if older logs contain them. It does not test model loading.
 
-## Query review: learning from real questions
+Use `assistant-x debug-report --local-details` only for private diagnosis. This runs the detailed checks and writes a separate file ending in `_PRIVATE.md`. Add `--quick` to skip model loading. Legacy journals, system paths, settings and client logs can contain private data. Never forward the private report without reviewing and redacting it.
 
-[`scripts\query_log.bat`](../scripts/query_log.bat) (or `assistant-x query-log [journals of other PCs…]`) creates in `.assistant_x\debug` the file
-`query_log_<PC id>_<date>.md`:
-- a summary by command: how many calls, failures, how long they took;
-- **weak queries**: the best fragment by meaning is closer than 0.5 or nothing was found by words. These are candidates
-  for new documents or for new lines in `synonyms.txt`;
-- **long searches**: 4 or more searches in a row on one question, i.e. what was needed was not found at once;
-- slow calls, all queries and a draft of lines for `questions.md` (the answer, i.e. the code and pages, is filled in by
-  a specialist, after which the question takes part in `assistant-x eval`).
-The same summary is part of the debug report. Entries without the closeness and the number of
-matches count only in the overall figures.
+## Local query review
+
+The MCP action journal records bounded technical fields and timings. Reading evidence through the router counts the inner action once. Search metrics cover `search_library`, `search_library_data` and `answer_context`. An action that completed successfully may still have found no evidence. Failure logs record code locations and omit exception messages. Previously recorded history remains subject to ordinary log rotation.
+
+To include query text for a local review, explicitly set `AX_LOG_QUERIES=1` for the server process before starting it. Remove the variable and restart to stop collecting text. The journal can retain up to 300 characters of each query. Treat `assistant-x query-log` output as private, especially when reading older files. Without the opt-in, new questions are shown as private and omitted from lists of phrases to review. Local timing and weak-match statistics remain available.
 
 "Low closeness" above the results of `search_library` says the library may not cover a question. Two tests: the
 closeness of the best fragment by meaning below the threshold (and the reranker not sure either), or half the content

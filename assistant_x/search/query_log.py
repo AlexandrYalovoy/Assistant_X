@@ -90,7 +90,8 @@ def summary(calls, weak=WEAK, limit=300):
         )
     out.append(table(rows, ("Command", "Calls", "Failures", "Median", "95 %", "Longest")))
 
-    searches = [c for c in calls if c["tool"] == "search_library" and c["args"].get("query")]
+    searches = [c for c in calls if c["tool"] in ("search_library", "search_library_data", "answer_context")]
+    searches = [dict(c, args=dict(c["args"], query=c["args"].get("query") or "[private]")) for c in searches]
     rated = [c for c in searches if c["close"] is not None or c["words"] is not None]
     weak_list = [c for c in searches if is_weak(c, weak)]
     out.append(
@@ -160,6 +161,8 @@ def summary(calls, weak=WEAK, limit=300):
 
     seen = {}
     for c in searches:
+        if c["args"]["query"] == "[private]":
+            continue
         q = re.sub(r"\s+", " ", c["args"]["query"]).strip()
         s = seen.setdefault(q.lower(), dict(q=q, n=0, last=c["time"], close=None))
         s["n"] += 1

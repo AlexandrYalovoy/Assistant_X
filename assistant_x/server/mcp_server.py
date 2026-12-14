@@ -729,21 +729,6 @@ def search_library(
         norms=norms,
         context=context,
     )
-    # the journal line shows how strong the match was: query_log.py lists the weak ones
-    debuglog.note(
-        f"by words {stats.get('words', 0)}"
-        + (f", closeness {stats['dense_top']:.2f}" if stats.get("dense_top") is not None else "")
-        + (", meaning still loading" if stats.get("dense_pending") else "")
-        + (
-            f", no meaning: {stats.get('dense_error') or 'no vectors'}"
-            if stats.get("dense_error") or stats.get("no_vectors")
-            else ""
-        )
-        + (f", without vectors {stats['unvectored'][0]} of {stats['unvectored'][1]}" if stats.get("unvectored") else "")
-        + (", second instance: processor" if light else "")
-        + f", found {len(res)}: "
-        + ", ".join(f"{r['code']}:{r['page']}" for r in res[:5])
-    )
     note = search_note(stats, light, query, res)
     pending = "\n".join(
         x
@@ -971,6 +956,11 @@ def search_note(stats, light, query="", res=None):
     """The lines above the results when they come from the words alone, and why; the low closeness of the best
     results (by meaning, or by the words of the question none of them has); and how many fragments have no meaning
     vector yet (an interrupted recalculation)."""
+    if res is not None:
+        debuglog.note(
+            f"by words {stats.get('words', 0)}, found {len(res)}"
+            + (f", closeness {stats['dense_top']:.2f}" if stats.get("dense_top") is not None else "")
+        )
     gap = common.vector_gap_note(*stats["unvectored"]) if stats.get("unvectored") else ""
     if stats.get("dense_error"):
         why = NO_DENSE.format(why=stats["dense_error"])
@@ -1039,7 +1029,12 @@ def calibrated_weak():
     except Exception:  # noqa: BLE001 — no journal: the default
         return None
     close = sorted(
-        c["close"] for c in calls if c["tool"] == "search_library" and c["ok"] and c["close"] is not None and c["found"]
+        c["close"]
+        for c in calls
+        if c["tool"] in ("search_library", "search_library_data", "answer_context")
+        and c["ok"]
+        and c["close"] is not None
+        and c["found"]
     )
     if len(close) < CALIBRATE_MIN:
         return None

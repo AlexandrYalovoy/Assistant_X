@@ -3,7 +3,8 @@
 """Build "debug_report_<PC id>_<date>.md" in debug/: computer, Python environment, installation, base,
 Claude Desktop connection, self-test of every search layer and the failure journal.
 Every section is collected on its own, so the report is written even when half of the installation is broken.
-Usage: assistant-x debug-report [--quick] [--no-open]   (--quick: skip loading the embedding models)"""
+The default report contains only technical counts and checks. Detailed diagnostics are private.
+Usage: assistant-x debug-report [--local-details] [--quick] [--no-open]   (--quick: skip loading the embedding models)"""
 
 import argparse, datetime, glob, hashlib, importlib, json, locale, os, platform, shutil, sys, time, traceback
 
@@ -595,16 +596,110 @@ def journal():
     return "\n\n".join(out)
 
 
+def shareable(cfg):
+    """Construct a support summary from allowed fields, including for pre-redaction journals."""
+    import statistics
+    from contextlib import closing
+    from assistant_x.core import common
+    from assistant_x.server.toolsets import READER, INTAKE, EXPORT
+
+    cfg = cfg or {}
+    findings = []
+    if not cfg:
+        findings.append("Configuration unavailable")
+    for name in ("embed_model", "rerank_model", "texts_dir", "cards_dir", "index_dir"):
+        path = cfg.get(name)
+        if name == "rerank_model" and cfg.get("rerank") is not True:
+            continue
+        if path and os.path.isabs(path) and not os.path.exists(path):
+            findings.append(f"No path {name}")
+    result = "unavailable"
+    try:
+        if cfg.get("db") and os.path.isfile(cfg["db"]):
+            with closing(common.connect(cfg["db"], readonly=True)) as con:
+                con.execute("SELECT 1 FROM docs LIMIT 1").fetchone()
+                result = "ok"
+    except Exception:
+        result = "failed"
+    if result == "unavailable" and cfg.get("catalog"):
+        if no_documents_yet(cfg):
+            result = "skipped (new workspace)"
+        else:
+            findings.append("No path db")
+    elif result != "ok":
+        findings.append("Search base " + result)
+    rows = {}
+    allowed = set(READER + INTAKE + EXPORT)
+    for path in (debuglog.calls_path() + ".1", debuglog.calls_path()):
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    fields = line.split("\t", 4)
+                    if len(fields) != 5 or fields[1] not in allowed or fields[3] not in ("ok", "FAILED"):
+                        continue
+                    duration = fields[2].removesuffix(" ms")
+                    if not duration.isdecimal() or len(duration) > 9:
+                        continue
+                    times, errors = rows.setdefault(fields[1], ([], []))
+                    times.append(int(duration))
+                    errors.append(fields[3] == "FAILED")
+        except OSError:
+            continue
+    calls = [
+        (tool, len(t), sum(e), statistics.median(t), sorted(t)[(95 * len(t) - 1) // 100])
+        for tool, (t, e) in sorted(rows.items())
+    ]
+    failures = 0
+    try:
+        with open(debuglog.errors_path(), encoding="utf-8", errors="replace") as f:
+            failures = sum(line.startswith("=== ") for line in f)
+    except OSError:
+        pass
+    return (
+        "\n\n".join(
+            [
+                "# Assistant X support summary",
+                "## What stands out",
+                "\n".join("- " + f for f in findings) or "No obvious problems found in basic checks.",
+                "## Computer",
+                f"PC id {debuglog.pc_id()}, platform {sys.platform}, Python {sys.version_info.major}.{sys.version_info.minor}, CPU count {os.cpu_count()}",
+                "## Self-test",
+                f"opening the base: {result}",
+                "## Failure journal",
+                f"Recorded failures: {failures}",
+                table(calls, ("Action", "Calls", "Failed", "Median ms", "p95 ms")) if calls else "No action metrics.",
+            ]
+        )
+        + "\n"
+    )
+
+
 def main():
     ap = argparse.ArgumentParser(prog="assistant-x debug-report")
     ap.add_argument("--quick", action="store_true")
+    ap.add_argument(
+        "--local-details",
+        action="store_true",
+        help="private diagnostics including legacy logs and paths, for local use only",
+    )
     ap.add_argument("--no-open", action="store_true")
     a = ap.parse_args()
     t0 = time.time()
-    print("Collecting the debug report… (the self-test with loading the models may take up to 1–2 minutes)", flush=True)
+    print("Collecting diagnostics…", flush=True)
     now = datetime.datetime.now()
     os.makedirs(debuglog.log_dir(), exist_ok=True)
     path = os.path.join(debuglog.log_dir(), f"debug_report_{debuglog.pc_id()}_{now:%Y-%m-%d_%H%M}.md")
+    if not a.local_details:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(shareable(cfg_or_none()))
+        print(f"\nDone: {path}\nReview the summary before sharing.")
+        if debuglog.may_open() and not a.no_open:
+            try:
+                proc.popen(["explorer", f"/select,{path}"])
+            except OSError:
+                pass
+        return
+    path = path.removesuffix(".md") + "_PRIVATE.md"
     steps = [
         ("Computer", computer, ()),
         ("Python and packages", python_env, ()),
@@ -638,7 +733,7 @@ def main():
         print(f"  {title}…", flush=True)
         parts.append(fn(*args))
     write()
-    print(f"\nDone: {path}\nPass this file on for a look.")
+    print(f"\nDone: {path}\nPrivate report for local use only.")
     if debuglog.may_open() and not a.no_open:
         try:
             proc.popen(["explorer", f"/select,{path}"])

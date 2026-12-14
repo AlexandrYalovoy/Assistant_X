@@ -4,7 +4,7 @@
 (one line per MCP call) and changes.log (every call of a command that changes the library: planned, refused, started).
 Standard library only, so it works even when the other packages are missing or broken."""
 
-import datetime, functools, hashlib, json, os, platform, sys, threading, time, traceback
+import datetime, functools, hashlib, json, os, platform, re, sys, threading, time, traceback
 
 from assistant_x.core import env, workspace
 
@@ -40,7 +40,7 @@ def may_open():
     return os.name == "nt" and not env.flag("NO_OPEN")
 
 
-REPORT_HINT = 'run "assistant-x debug-report" and pass on the file it creates, "debug_report_….md"'
+REPORT_HINT = 'run "assistant-x debug-report" and review the file it creates, "debug_report_….md"'
 
 
 def _append(path, text, limit):
@@ -58,23 +58,41 @@ def _now():
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _short(args):
-    try:
-        s = json.dumps(args, ensure_ascii=False, default=str)
-    except (TypeError, ValueError):
-        s = repr(args)
-    return s if len(s) <= 500 else s[:500] + "…"
+def _short(args, allow_query=False):
+    """Select safe scalar fields before serialization. Never stringify an arbitrary nested value."""
+    args = args if isinstance(args, dict) else {}
+    result = {}
+    for key in ("auto", "compact", "k", "norms", "pages", "chars", "truncated", "hits"):
+        value = args.get(key)
+        if type(value) in (int, bool) and 0 <= value <= 10**9:
+            result[key] = value
+    if args.get("mode") in ("fast", "balanced", "deep"):
+        result["mode"] = args["mode"]
+    if args.get("outcome") in ("empty", "not_found", "ok", "failed", "no_pages", "pages_available"):
+        result["outcome"] = args["outcome"]
+    if allow_query and env.get("LOG_QUERIES") == "1" and isinstance(args.get("query"), str):
+        result["query"] = args["query"][:300]
+    return json.dumps(result, ensure_ascii=False)
+
+
+def _metrics(note):
+    return ", ".join(re.findall(r"\b(?:by words \d+|closeness -?\d+\.\d+|found \d+|\d+ chars)\b", note))
 
 
 def log_error(where, exc=None, args=None):
-    tb = "".join(traceback.format_exception(exc)) if exc else traceback.format_exc()
+    exc = exc or sys.exc_info()[1]
+    frames = traceback.extract_tb(exc.__traceback__) if exc else []
+    tb = "Traceback (locations only)\n" + "\n".join(f"{os.path.basename(f.filename)}:{f.lineno} {f.name}" for f in frames)
+    tb += "\n" + type(exc).__name__
     _append(errors_path(), f"=== {_now()} | {where} | pid {os.getpid()}\narguments: {_short(args or {})}\n{tb}\n", 2_000_000)
 
 
 def log_text(where, trace, args=None):
     """A failure whose traceback is text already (it came from a worker process)."""
     _append(
-        errors_path(), f"=== {_now()} | {where} | pid {os.getpid()}\narguments: {_short(args or {})}\n{trace}\n", 2_000_000
+        errors_path(),
+        f"=== {_now()} | {where} | pid {os.getpid()}\narguments: {_short(args or {})}\nTraceback withheld ({len(trace)} chars)\n",
+        2_000_000,
     )
 
 
@@ -89,7 +107,7 @@ def note(text):
 def log_call(tool, seconds, ok, args=None, note=""):
     _append(
         calls_path(),
-        f"{_now()}\t{tool}\t{seconds * 1000:.0f} ms\t{'ok' if ok else 'FAILED'}\t{_short(args or {})}\t{note}\n",
+        f"{_now()}\t{tool}\t{seconds * 1000:.0f} ms\t{'ok' if ok else 'FAILED'}\t{_short(args, tool in ('answer_context', 'search_library', 'search_library_data'))}\t{_metrics(note)}\n",
         1_000_000,
     )
 
@@ -107,10 +125,12 @@ def logged(fn):
     def wrapper(*args, **kwargs):
         t = time.time()
         _local.note = ""
+        _local.action_logged = False
         shown = {k: v for k, v in kwargs.items() if k != "ctx"}  # the request context of the MCP SDK is no argument
         try:
             res = fn(*args, **kwargs)
         except Exception as e:
+            _local.action_logged = True
             log_error(fn.__name__, e, shown)
             log_call(fn.__name__, time.time() - t, False, shown, f"{type(e).__name__}: {e}")
             return (
@@ -119,7 +139,20 @@ def logged(fn):
                 "assistant-x doctor --json names the known causes, each with the command that fixes it."
             )
         size = f"{len(res)} chars" if isinstance(res, str) else ""
-        log_call(fn.__name__, time.time() - t, True, shown, "; ".join(x for x in (_local.note, size) if x))
+        if isinstance(res, dict):
+            shown["outcome"] = res.get("evidence_status") or res.get("status")
+            if fn.__name__ == "answer_context":
+                pages = res.get("pages") or []
+                shown.update(
+                    pages=len(pages),
+                    chars=sum(len(p.get("text", "")) for p in pages),
+                    truncated=any(p.get("truncated") for p in pages),
+                )
+            if fn.__name__ == "search_library_data":
+                shown["hits"] = len(res.get("hits") or [])
+        if fn.__name__ != "library" or not getattr(_local, "action_logged", False):
+            log_call(fn.__name__, time.time() - t, True, shown, "; ".join(x for x in (_local.note, size) if x))
+        _local.action_logged = True
         return res
 
     return wrapper
@@ -132,6 +165,6 @@ def run(main, name):
     except SystemExit:
         raise
     except BaseException as e:
-        log_error(f"{name} {' '.join(sys.argv[1:])}", e)
+        log_error(name, e)
         print(f"\nThe failure was logged in {errors_path()}. To pass it on for a look, {REPORT_HINT}.", file=sys.stderr)
         raise
