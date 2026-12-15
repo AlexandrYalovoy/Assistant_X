@@ -32,6 +32,8 @@ def test_client_guide_through_router_keeps_the_calling_role(monkeypatch):
         assert "user's exact question" in guide and "Omit secrets and unrelated details" in guide
         assert "Rephrase only on follow-up" in guide and "Verify the named document first" in guide
         assert "missing fact, conflict or requested comparison" in guide
+        assert "read_pages(code, start_page, end_page)" in guide
+        assert "retry inspect_page on a small region with read_scan=true and check_sheet=true" in guide
         assert "intake_run" not in guide
 
 

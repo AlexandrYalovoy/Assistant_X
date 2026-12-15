@@ -84,7 +84,7 @@ token describe their plan and confirmation steps in the command help. Check the 
   loading: repeat in 10–20 s, or use `quotes=true`), "Low closeness …" (the library may have nothing on it), "Weak
   match …". The first search of a session (not with `quotes=true`) also carries the rules of the answers for an AI
   model: a program can skip the text before the first hit.
-- `read_pages`: the text of the pages with their `Cite:` lines; `verify_quote`: "Found word for word …", "Found with
+- `read_pages(code, start_page, end_page)`: the text of the pages with their `Cite:` lines; `verify_quote`: "Found word for word …", "Found with
   small differences …", "Not on PDF N, but on …" or "Not found …".
 - `page_image`: a `text` block (what the image is, and whether the quote is marked) and an `image` block (PNG, or
   JPEG for a dense scan; base64 in `data`, `mimeType`). `quote`, `clause` and `table` mark the quote, the whole

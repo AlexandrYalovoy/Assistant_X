@@ -118,7 +118,7 @@ LM Studio ──────stdio─ bridge ──┘          one per workspace
   загружается: повторите через 10–20 с или используйте `quotes=true`), «Low closeness …» (в библиотеке может не быть
   ничего по вопросу), «Weak match …». Первый поиск сессии (не с `quotes=true`) несёт ещё и правила ответа для модели
   ИИ: программа может пропустить текст до первого фрагмента.
-- `read_pages`: текст страниц со строками `Cite:`; `verify_quote`: «Found word for word …», «Found with small
+- `read_pages(code, start_page, end_page)`: текст страниц со строками `Cite:`; `verify_quote`: «Found word for word …», «Found with small
   differences …», «Not on PDF N, but on …» или «Not found …».
 - `page_image`: блок `text` (что за изображение и отмечена ли цитата) и блок `image` (PNG или JPEG для плотного
   скана; base64 в `data`, `mimeType`). `quote`, `clause` и `table` отмечают жёлтым цитату, весь пункт или строку
