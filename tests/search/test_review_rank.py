@@ -57,6 +57,25 @@ def test_primary_cues_use_only_eligible_text_and_decline_ambiguous_matches(prima
     assert not review_rank.requested_pages(primary, genre.replace("pressure", ""), rows, [12])[1]
 
 
+def test_reviewed_table_requires_title_tag_and_unique_body_in_reviewed_pages(primary):
+    query = "Pump protocol for unit ZR-28 pressure readings during nominal flow tests"
+    title = "Pump unit protocol ZR-28"
+    table = "|pressure|readings|flow|\n|---|---|---|\n|nominal|12|15|"
+    primary.con.execute("UPDATE pages SET text=? WHERE page=4", (table,))
+    hit = dict(code="A", title=title, page=4, kind="text", ocr_review={"text": "other"})
+    rows = {-1: hit, 12: hit, 11: dict(hit, page=3)}
+    assert review_rank.requested_pages(primary, query, rows, [11]) == ("tagged_table", [-1])
+    for changed in ("ZR-29", "", "ZR-28 AB-5"):
+        assert not review_rank.requested_pages(primary, query.replace("ZR-28", changed), rows, [11])[1]
+    for change in (dict(ocr_review=None), dict(kind="card"), dict(title="Pump ZR-28")):
+        assert not review_rank.requested_pages(primary, query, {12: dict(hit, **change)}, [11])[1]
+    assert not review_rank.requested_pages(primary, query.replace("pressure", ""), rows, [11])[1]
+    primary.con.execute("UPDATE pages SET text=? WHERE page=3", (table,))
+    assert not review_rank.requested_pages(primary, query, rows, [11])[1]
+    primary.con.execute("UPDATE pages SET text='pressure readings nominal flow' WHERE page=4")
+    assert review_rank.requested_pages(primary, query, rows, [11]) == ("tagged_table", [11])
+
+
 def test_source_selection_does_not_score_a_stem_that_is_a_stop_word(primary, monkeypatch):
     query = "Fluid dynamics lecture handbook pressure gradient flows"
     rows = {10: dict(code="A", title="Fluid dynamics lecture handbook")}

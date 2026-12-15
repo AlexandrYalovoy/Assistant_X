@@ -151,6 +151,34 @@ def title_support(words, matches, source):
     return len(matches | counts.keys()), sum(n > 1 for n in counts.values())
 
 
+def reviewed_table(lib, query, rows, words, genre):
+    """An equipment or site tag can disambiguate short titles, but cannot certify a row label."""
+    tags = {w for w in common.exact_tokens(query) if re.fullmatch(r"[^\W\d_]{2,}-\d+(?:[.-]\d+)*", w)}
+    if not tags:
+        return None, []
+    candidates = {}
+    for i, row in rows.items():
+        key = row["code"], row.get("page")
+        if not row.get("ocr_review") or row.get("kind") != "text" or not key[1] or key in candidates:
+            continue
+        title = row["title"] or ""
+        terms = set(common.tokens(title))
+        if len(terms & words) < 3 or not terms.intersection(common.tokens(genre)):
+            continue
+        if tags.issubset(common.exact_tokens(title)):
+            candidates[key] = i, words - terms
+    if len(candidates) > 12 or len({code for code, _ in candidates}) > 4:
+        return None, []
+    matches = []
+    for key, (i, wanted) in candidates.items():
+        body = (lib.page_text(*key) or "")[:12000]
+        if sum(line.lstrip().startswith("|") and line.count("|") >= 4 for line in body.splitlines()) < 3:
+            continue
+        if len(wanted.intersection(common.tokens(body))) >= 4:
+            matches.append(i)
+    return ("tagged_table", matches) if len(matches) == 1 else (None, [])
+
+
 def requested_pages(lib, query, rows, word_ids):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
     quoted = titles(query)
@@ -171,6 +199,8 @@ def requested_pages(lib, query, rows, word_ids):
         elif len(words & terms) < 4 or not terms.intersection(common.tokens(genre[0])):
             continue
         eligible[row["code"]] = words - terms
+    if not eligible and not quoted and genre:
+        return reviewed_table(lib, query, rows, words, genre[0])
     if not eligible or len(eligible) > 4:
         return None, []
     if quoted and year:
