@@ -378,3 +378,9 @@ Set the process variable `AX_OCR_SEARCH` to the absolute path of that file to in
 The bounded context may include `ocr_review` with a GPU excerpt, up to two crop readings, pixel boxes and a PDF hash. Each alternative is marked unverified. The page body, printed page and quote checks remain tied to the primary text. These excerpts help locate evidence. Inspect the source image before relying on numbers, units, formulas or table structure. Only the original page can establish a conflict.
 
 When the optional index returns candidates and a question names a numbered reference, a page, a quoted multiword title or a structured drawing identifier, up to two distinct ranked source pages precede the generic topic norms. Normal jurisdiction and scope restrictions still apply. This ordering does not verify that the page contains the requested reference.
+
+### Checking a paired search experiment
+
+Run `python tests/golden/paired_search.py DIRECTORY` offline on a private trial directory. It checks the questions and slots in `plan.json`, final fingerprints in `after.json`, ephemeral client records in `runs/*.json` and server operations in `calls.jsonl`. Only the calibration slots `testA` and `testB` are excluded from the server log. Keep the directory outside the repository.
+
+Each question needs one ordinary session (A) and one session with the OCR index enabled (B), using the same snapshot, model, reasoning effort and search settings. Each session must have one recorded answer context. Zero OCR matches in B is valid. The check compares recorded fingerprints and operations. Review the answers and original pages separately to assess correctness.
