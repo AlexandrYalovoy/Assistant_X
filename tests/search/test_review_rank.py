@@ -42,6 +42,58 @@ def test_named_figure_and_publication_keep_caption_and_title_page_together(prima
     assert not review_rank.requested_pages(primary, query, rows, [10])[1]
 
 
+def test_textbook_needs_the_requested_equation_in_the_matching_body(primary):
+    query = "Fluid Dynamics Gas Textbook pressure gradient flow (5.2)"
+    rows = {10: dict(code="A", title="Fluid Dynamics Gas Textbook")}
+    assert review_rank.requested_pages(primary, query, rows, [12]) == ("named_genre", [12])
+    assert not review_rank.requested_pages(primary, query.replace("5.2", "7.9"), rows, [12])[1]
+    assert not review_rank.requested_pages(primary, query.replace("Gas", ""), rows, [12])[1]
+
+
+def test_equipment_table_pairs_exact_serial_with_identification_in_the_same_attachment(primary):
+    query = 'At site "North" MX-52 serial No. 003 cooling pump flow pressure volume'
+    title = "North MX-52 pump serial 003"
+    primary.con.execute("UPDATE pages SET text='Cooling pump serial number 003' WHERE page=1")
+    table = "|pump|flow|15|\n|pressure|8|bar|\n|volume|20|L|"
+    primary.con.execute("UPDATE pages SET text=? WHERE page=4", (table,))
+    first = dict(code="A", page=1, kind="text", title=title, ocr_review=True)
+    rows = {10: first, -4: dict(first, page=4)}
+
+    def pick(text=query, hits=rows):
+        return review_rank.requested_pages(primary, text, hits, [10])
+
+    assert pick() == ("serial_table", [-4, 10])
+    for a, b in [("003", "03"), ("003", "0034"), ("003", "003-5"), ("North", "West"), ("MX-52", "MX-5")]:
+        assert not pick(query.replace(a, b))[1]
+    assert not pick(query + " and serial 004")[1]
+    assert not pick(hits={**rows, 14: dict(first, code="B")})[1]
+    assert not pick(hits={**rows, 10: dict(first, ocr_review=False)})[1]
+    primary.con.execute("UPDATE pages SET text=? WHERE page=5", (table,))
+    assert not pick(hits={**rows, 13: dict(first, page=5)})[1]
+    primary.con.execute("UPDATE pages SET text='Cooling pump serial 004' WHERE page=1")
+    assert not pick()[1]
+
+
+def test_schedule_keeps_repeated_dimensions_and_declines_partial_or_conflicting_matches(primary):
+    query = "AB-330-XY cooling unit item 12.2 pipe 22x3 and 57\u00d72.5"
+    row = dict(code="A", page=3, kind="text", title="AB-330-XY unit pos. 12.2", ocr_review=True)
+    rows = {-1: row, -2: dict(row, page=4)}
+    primary.con.execute("UPDATE pages SET text='|tube 22x3|ft|10|' WHERE page=3")
+    primary.con.execute("UPDATE pages SET text='|tube 22x3|ft|4|\n|tube 57 X 2,5|ft|5|' WHERE page=4")
+
+    def pick(text=query, hits=rows):
+        return review_rank.requested_pages(primary, text, hits, [11])
+
+    assert pick() == ("schedule_sizes", [-1, -2])
+    for a, b in [("AB-330", "AB-331"), ("12.2", "12.3"), ("22x3", "22x30"), ("22x3", "2x3"), ("22x3", "")]:
+        assert not pick(query.replace(a, b))[1]
+    assert not pick(hits={**rows, 14: dict(row, code="B")})[1]
+    primary.con.execute("UPDATE pages SET text='|tube 57x2.5|ft|8|' WHERE page=5")
+    assert not pick(hits={**rows, 13: dict(row, page=5)})[1]
+    primary.con.execute("UPDATE pages SET text='plain text 57 x 2.5' WHERE page=4")
+    assert not pick()[1]
+
+
 def test_primary_cues_use_only_eligible_text_and_decline_ambiguous_matches(primary):
     query = 'In "Fluid Dynamics" compare (5.2) and (5.3) pressure gradient flow'
     genre = "Fluid dynamics lecture handbook pressure gradient flow"

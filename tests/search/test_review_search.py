@@ -74,6 +74,21 @@ def test_selective_context_is_opt_in_and_does_not_override_explicit_reranking(li
     assert len(calls) == 5
 
 
+def test_project_evidence_notes_are_specific_to_the_page_selection(lib, monkeypatch):
+    from assistant_x.server import mcp_server as server
+
+    monkeypatch.setattr(server, "_lib", lib)
+    for cue, words in [(None, []), ("serial_table", ["serial number"]), ("schedule_sizes", ["repeated sizes"])]:
+
+        def find(query, k, stats, *args, **kwargs):
+            stats["primary_cue"] = cue
+            return []
+
+        monkeypatch.setattr(server, "find_fragments", find)
+        text = " ".join(context.build("pump")["notes"])
+        assert [phrase for phrase in ("serial number", "repeated sizes") if phrase in text] == words
+
+
 def test_review_is_explicit_and_preserves_primary_evidence(lib, monkeypatch, tmp_path):
     from assistant_x.server import mcp_server as server
 

@@ -181,6 +181,12 @@ def reviewed_table(lib, query, rows, words, genre):
 
 def requested_pages(lib, query, rows, word_ids):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
+    from assistant_x.search import project_pages
+
+    if word_ids:
+        cue, preferred = project_pages.select(lib, query, rows)
+        if preferred:
+            return cue, preferred
     quoted = titles(query)
     labels = set(PAREN_REF.findall(query))
     year = re.search(rf"\b(?:{lang.alt('publication_year_words')})\b", query, re.I)
@@ -236,7 +242,7 @@ def requested_pages(lib, query, rows, word_ids):
     )
     scores = {}
     for cid, code, _, text in candidates:
-        if not text or quoted and not labels.issubset(PAREN_REF.findall(text)):
+        if not text or labels and not labels.issubset(PAREN_REF.findall(text)):
             continue
         terms = Counter(common.tokens(text))
         matched = {w for w in eligible[code] if w in terms or (len(w) >= 7 and w[:-1] in terms)}
