@@ -16,6 +16,7 @@ from assistant_x.core.textmap import UNCERTAIN_UNIT
 MAX_CHARS = 32000
 MAX_SEGMENTS = 1200
 MAX_WORDS = 5000
+MAX_TABLE_CELLS = 240
 SNAPSHOT_LIMIT = 64 * 2**20
 
 
@@ -121,12 +122,42 @@ def _state(text):
     return "zero" if re.fullmatch(r"[+\-−]?0+(?:[.,]0+)?", text) else "text"
 
 
+def _row_regions(table, original, box):
+    """Suggest at most eight small crops without splitting a merged row or returning any cell text."""
+    import pymupdf as fitz
+
+    cols = table.col_count
+    if not 1 <= cols <= 24:
+        return []
+    step = min(24, 96 // cols)
+    if table.row_count * cols <= MAX_TABLE_CELLS or table.row_count > 8 * step:
+        return []
+    rows = table.rows
+    left, top, right, bottom = table.bbox
+    regions = []
+    count = math.ceil(len(rows) / step)
+    for i in range(count):
+        first, last = i * len(rows) // count, (i + 1) * len(rows) // count
+        if last < len(rows):
+            edge = rows[last].bbox[1]
+            if any(row.bbox[3] > edge for row in rows[first:last]):
+                return []
+        else:
+            edge = bottom
+        if edge <= top:
+            return []
+        rect = fitz.Rect(left - 1, top - 1, right + 1, edge + 1) & original
+        regions.append(dict(first_row=first + 1, last_row=last, region=box(rect)))
+        top = edge
+    return regions
+
+
 def _table(table, words, box, header_rows):
     """Associate headers by horizontal extent. A covered position never inherits the data of its neighbor."""
     import pymupdf as fitz
 
     rows = table.rows
-    if len(rows) <= header_rows or len(rows) * table.col_count > 240:
+    if len(rows) <= header_rows or len(rows) * table.col_count > MAX_TABLE_CELLS:
         return None
     # Use the original words. A table parser may detach a decimal comma or a superscript.
     cells = []
@@ -326,6 +357,13 @@ def inspect(page, region=None, header_rows=1):
                     continue
                 rects.append(fitz.Rect(table.bbox))
                 candidate = _table(table, words, box, header_rows)
+                if candidate is None and len(finder.tables) == 1 and (regions := _row_regions(table, original, box)):
+                    return dict(
+                        base,
+                        status="limit",
+                        row_regions=regions,
+                        hint="Rows count from 1 in the grid. Item numbers can differ. Retry a region with header_rows=0 for body rows. Verify the header and section on the original.",
+                    )
                 if candidate is None or len(tables) >= 5:
                     return dict(base, status="limit", hint="Check header_rows or select a smaller region.")
                 tables.append(candidate)

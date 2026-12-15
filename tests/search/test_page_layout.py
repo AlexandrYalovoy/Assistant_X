@@ -459,3 +459,49 @@ def test_read_scan_releases_local_lock_after_permission_error(monkeypatch):
     for _ in range(2):
         result = page_layout.read_scan("test", 1, [0, 0, 1, 1], lambda: pytest.fail("unexpected render"), 0)
         assert result == {"status": "ocr_unavailable"}
+
+
+@pytest.mark.parametrize("rotation", [0, 90, 180, 270])
+def test_large_table_returns_usable_regions_without_cell_text(rotation):
+    from assistant_x.server import page_layout
+
+    with fitz.open() as doc:
+        page = doc.new_page(width=450, height=980)
+        for x in range(20, 421, 100):
+            page.draw_line((x, 20), (x, 935))
+        for i in range(62):
+            y = 20 + i * 15
+            page.draw_line((20, y), (420, y))
+            if i < 61:
+                page.insert_text((25, y + 11), f"Item-{i}", fontsize=9)
+        page.set_rotation(rotation)
+        result = page_layout.inspect(page)
+        assert result["status"] == "limit" and "tables" not in result
+        parts = result["row_regions"]
+        assert len(parts) == 3 and "Item-" not in str(parts)
+        seen = []
+        for part in parts:
+            assert part["first_row"] == len(seen) + 1
+            retry = page_layout.inspect(page, part["region"], header_rows=0)
+            assert retry["status"] == "candidates"
+            rows = retry["tables"][0]["rows"]
+            assert len(rows) <= 24
+            seen.extend(r["cells"][0]["text"] for r in rows)
+            assert part["last_row"] == len(seen)
+        assert seen == [f"Item-{i}" for i in range(61)]
+
+
+def test_region_hints_decline_oversized_or_crossing_rows():
+    from types import SimpleNamespace
+    from assistant_x.server import page_layout
+
+    rect = fitz.Rect(0, 0, 60, 610)
+    rows = [SimpleNamespace(bbox=(0, i * 10, 60, (i + 1) * 10)) for i in range(61)]
+    table = SimpleNamespace(rows=rows, row_count=len(rows), col_count=4, bbox=rect)
+    assert len(page_layout._row_regions(table, rect, list)) == 3
+    rows[19].bbox = (0, 190, 60, 210)
+    assert not page_layout._row_regions(table, rect, list)
+    table.row_count = 200
+    assert not page_layout._row_regions(table, rect, list)
+    table.row_count = 60
+    assert not page_layout._row_regions(table, rect, list)
