@@ -223,9 +223,50 @@ def test_numbered_long_source_limits_second_search_to_the_eligible_code(sheets):
 
     sheets.word_search = more
     assert choose(sheets, q, ids=[1]) == ("source_detail", [2])
-    assert calls == [(q, 48, ["A"])]
+    assert len(calls) == 1
+    detail, limit, codes = calls[0]
+    assert "thermal transfer coefficient units" in detail
+    assert "Valley" not in detail and "522" not in detail
+    assert (limit, codes) == (48, ["A"])
     sheets.word_search = lambda *args, **kwargs: [4]
     assert not choose(sheets, q, ids=[1])[1]
+
+
+def test_location_requires_all_words_of_an_unmarked_long_title(sheets):
+    title = "Deep reservoir water expansion seminar"
+    q = f"Which page of the {title} describes thermal pressure limits?"
+    replace_source(sheets, "A", title, "Summary", "Thermal pressure limits")
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert not choose(sheets, q.replace("reservoir", "seawater"))[1]
+    replace_source(sheets, "A", title + " 2015", "Summary", "Thermal pressure limits")
+    assert not choose(sheets, q)[1]
+
+
+def test_location_breaks_ties_by_order_and_preserves_the_original_text(sheets):
+    title = "Valley HPT filter"
+    q = f"Where in the {title} is the minimum pressure transfer coefficient?"
+    first = "Coefficient transfer pressure minimum"
+    body = "Minimum pr ~~e~~ ssure transf ~~e~~ r co ~~e~~ fficient"
+    replace_source(sheets, "A", title, first, body)
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert sheets.con.execute("SELECT text FROM pages WHERE code='A' AND page=2").fetchone()[0] == body
+    replace_source(sheets, "A", title, "Summary", "Minimum pr ~~e~~ ssure transfer")
+    assert not choose(sheets, q)[1]
+
+
+def test_repeated_table_requires_two_identical_rows_in_the_same_source(sheets):
+    title = "Delta TPC reference"
+    q = f"Where in the {title} are minimum density limits and maximum sulfur content?"
+    body = "|1|Minimum density limits|10|\n|2|Maximum sulfur content|-0.30|"
+    copy = body.replace("density limits", "density<br>limits")
+    replace_source(sheets, "A", title, body, copy)
+    assert choose(sheets, q) == ("repeated_rows", [1, 2])
+    for other in (copy.replace("-0.30", "0.30"), copy.replace("|10|", "|100|"), copy.replace("\n", "\n|Other|\n")):
+        replace_source(sheets, "A", title, body, other)
+        assert not choose(sheets, q)[1]
+    replace_source(sheets, "A", title, body, copy)
+    sheets.con.execute("INSERT INTO pages VALUES ('A',3,?)", (body,))
+    assert not choose(sheets, q)[1]
 
 
 def test_named_card_keeps_priority_and_rejects_another_document(lib, monkeypatch):

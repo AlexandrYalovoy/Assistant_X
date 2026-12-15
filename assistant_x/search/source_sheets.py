@@ -4,6 +4,7 @@
 """Verify short sources inside the original filtered lexical results."""
 
 import re
+from collections import Counter
 
 from assistant_x.core import common, lang
 from assistant_x.search import datasheet_pages
@@ -19,6 +20,7 @@ DATE = re.compile(r"\b\d{2}\.\d{2}\.\d{4}\b")
 PROPOSAL = re.compile(r"(?=[\w-]*\d)[^\W_]+(?:-[^\W_]+){2,}")
 LOCATE = re.compile(rf"\b(?:{lang.alt('location_words')}|{lang.alt('page_words')}|{lang.alt('page_query_words')})\b", re.I)
 NUMBER = re.compile(r"(?:\u2116|#|\bno\.)\s*(\d\w*(?:[./-]\w+)*)", re.I)
+SPLIT_LETTER = re.compile(r"(?<=[^\W\d_])[ \t]*~~([^\W\d_])~~[ \t]*(?=[^\W\d_])")
 
 
 def _titles(lib, word_ids):
@@ -55,8 +57,6 @@ def _source_terms(query, titles):
     numeric = {t.lower() for t in tokens if any(c.isdigit() for c in t)}
     acronyms = {t.lower() for t in tokens if t.isalpha() and t.isupper() and len(t) >= 3}
     models = {t for t in numeric if len(t) >= 4 and any(c.isalpha() for c in t)}
-    if not (numbers or models or acronyms):
-        return {}
     words = _terms(LOCATE.sub(" ", query)) - common.STOP
     matched = {}
     for code, title in titles:
@@ -65,12 +65,15 @@ def _source_terms(query, titles):
         if not (numeric | acronyms).issubset(common.EXACT_RX.findall(title.lower())):
             continue
         terms = _terms(title)
+        if not (numbers or models or acronyms):
+            if numeric or len(terms) < 5 or not terms <= words or any(c.isdigit() for c in title):
+                continue
         if len(words & terms) >= (1 if models else 3):
             matched[code] = words - terms
     return matched
 
 
-def _detail_pages(lib, code, query, word_ids, single):
+def _detail_pages(lib, code, query, word_ids, single, wanted):
     pages = _pages(lib, code)
     if pages:
         return pages
@@ -78,7 +81,9 @@ def _detail_pages(lib, code, query, word_ids, single):
     # supplemental hits to the same filtered code even if it has other parts.
     ids = list(word_ids[:200])
     if single and NUMBER.search(query):
-        ids.extend(lib.word_search(query, n=48, codes=[code]))
+        detail = " ".join(w for w in query.split() if wanted & _terms(w))
+        if detail:
+            ids.extend(lib.word_search(detail, n=48, codes=[code]))
     return dict(
         lib.con.execute(
             f"""SELECT DISTINCT p.page,substr(p.text,1,12000) FROM chunks c
@@ -89,8 +94,40 @@ def _detail_pages(lib, code, query, word_ids, single):
     )
 
 
+def _runs(tokens):
+    return set(zip(tokens, tokens[1:], tokens[2:]))
+
+
+def _detail_score(text, wanted, phrases):
+    # Some PDF converters mark every occurrence of a letter as struck out.
+    # Use this spelling only for ranking. Never rewrite a quote, number or sign.
+    if "~~" in text:
+        counts = Counter(SPLIT_LETTER.findall(text))
+        text = SPLIT_LETTER.sub(lambda m: m[1] if counts[m[1]] >= 3 else m[0], text)
+    tokens = common.tokens(BREAK.sub(" ", text), drop_stop=True)
+    matched = wanted.intersection(tokens)
+    ordered = phrases & _runs(tokens) if len(matched) >= 3 else set()
+    return len(matched), len(ordered)
+
+
+def _matching_rows(text, wanted):
+    """Keep punctuation, signs and values when comparing two repeated table rows."""
+    pairs = set()
+    previous = None
+    for line in text.splitlines():
+        line = " ".join(BREAK.sub(" ", line).split())
+        terms = wanted & _terms(line) if line.startswith("|") and line.count("|") >= 3 else set()
+        if len(terms) < 3:
+            previous = None
+            continue
+        if previous and len(terms | previous[1]) >= 6:
+            pairs.add((previous[0], line))
+        previous = line, terms
+    return pairs
+
+
 def locate(lib, query, rows, word_ids):
-    """Find a unique detail page within one filtered source or its explicitly linked parts."""
+    """Find a unique detail or a repeated table within one filtered source and its linked parts."""
     if not LOCATE.search(query):
         return None, []
     matched = _source_terms(query, _titles(lib, word_ids))
@@ -103,17 +140,25 @@ def locate(lib, query, rows, word_ids):
         ).fetchall()
         if len(roots) != 1 or roots[0][0] not in matched:
             return None, []
-    scores = {}
+    scores, bodies = {}, {}
+    runs = _runs(common.tokens(query, drop_stop=True))
     for code, wanted in matched.items():
-        pages = _detail_pages(lib, code, query, word_ids, len(matched) == 1)
+        pages = _detail_pages(lib, code, query, word_ids, len(matched) == 1, wanted)
         if not pages:
             return None, []
+        phrases = {run for run in runs if len(set(run)) == 3 and set(run) <= wanted}
         for p, text in pages.items():
             if text:
-                scores[code, p] = len(wanted & _terms(text))
-    best = max(scores.values(), default=0)
+                scores[code, p] = _detail_score(text, wanted, phrases)
+                bodies[code, p] = text
+    best = max(scores.values(), default=(0, 0))
     leaders = [key for key, score in scores.items() if score == best]
-    if best < 3 or len(leaders) != 1:
+    if len(leaders) == 2 and best[0] >= 6 and leaders[0][0] == leaders[1][0]:
+        code = leaders[0][0]
+        left, right = (_matching_rows(bodies[key], matched[code]) for key in leaders)
+        if left and left == right:
+            return _select(lib, rows, code, sorted(p for _, p in leaders), "repeated_rows")
+    if best[0] < 3 or len(leaders) != 1:
         return None, []
     code, page = leaders[0]
     return _select(lib, rows, code, [page], "source_detail")
