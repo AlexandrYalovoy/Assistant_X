@@ -12,6 +12,35 @@ from assistant_x.server import mcp_server
 TITLE = "Process Plant Design"
 FRONT = TITLE + "\nChicago Atlas Press 1992\n"
 BACK = "Process Plant Design, Atlas Press, 1992, 422 pp."
+VOLUME_TITLE = TITLE + " Volume 3 (1992)"
+VOLUME_FRONT = TITLE + "\nVolume 3\nChicago Greenwood\nRegional office 1992"
+VOLUME_BACK = "\u00a9 Original press, 1976\n\u00a9 Greenwood, changes and additions, 1992\nISBN 1234"
+
+
+def test_volume_imprint_keeps_the_set_year_and_earlier_copyright_separate():
+    result = publication.compare(VOLUME_TITLE, 1990, VOLUME_FRONT, VOLUME_BACK)
+    assert result["volume"] == 3 and "volume 3" in result["note"]
+    assert result["catalog_year"] == 1990 and result["imprint_year_candidate"] == 1992
+    assert "volume" not in publication.compare(TITLE, 1990, FRONT, BACK)
+    assert publication.compare(VOLUME_TITLE, 1990, VOLUME_FRONT, "Greenwood regional, 1992")["volume"] == 3
+
+
+@pytest.mark.parametrize(
+    "title,front,reverse",
+    [
+        (TITLE, VOLUME_FRONT, VOLUME_BACK),
+        (VOLUME_TITLE.replace("1992", "1990"), VOLUME_FRONT, VOLUME_BACK),
+        (VOLUME_TITLE, VOLUME_FRONT.replace("3", "2"), VOLUME_BACK),
+        (VOLUME_TITLE, "Volume 2\n" + VOLUME_FRONT, VOLUME_BACK),
+        (VOLUME_TITLE, VOLUME_FRONT, VOLUME_BACK.replace("1976", "2001")),
+        (VOLUME_TITLE, VOLUME_FRONT, VOLUME_BACK.replace("Greenwood", "Other press")),
+        (VOLUME_TITLE, VOLUME_FRONT, VOLUME_BACK.replace("\u00a9", "")),
+        (VOLUME_TITLE, VOLUME_FRONT, VOLUME_BACK.replace("1992", "1992-93")),
+        (VOLUME_TITLE, VOLUME_FRONT, VOLUME_BACK + "\nRevised 1996"),
+    ],
+)
+def test_conflicting_reverse_dates_require_independent_volume_evidence(title, front, reverse):
+    assert publication.compare(title, 1990, front, reverse) is None
 
 
 @pytest.mark.parametrize(
