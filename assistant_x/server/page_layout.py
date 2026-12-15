@@ -3,7 +3,7 @@
 
 """Bounded observations on the original PDF. All returned regions use the displayed, rotated sheet."""
 
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 import hashlib
 import json
 import os
@@ -398,35 +398,57 @@ def raster(page, region):
 
 
 def read_scan(code, page, region, load_page, header_rows, image_lock=None):
-    from assistant_x.intake.tools import region_ocr
+    return read_scans([(code, page, region, load_page, header_rows)], image_lock)[0]
+
+
+def read_scans(requests, image_lock=None):
+    """Local batch of up to 16 preselected regions. Render one at a time under one exclusive machine lock."""
+    from assistant_x.intake.tools import cell_gpu
     from assistant_x.core import lock
 
+    if not 1 <= len(requests) <= 16:
+        raise ValueError("Expected 1 to 16 regions")
+    requests = tuple(requests)
     if not _scan_lock.acquire(blocking=False):
-        return {"status": "busy"}
+        return [{"status": "busy"} for _ in requests]
     try:
         with lock.heavy_task("inspect_page OCR", inherit=False, say=lambda _: None):
-            data = load_page()
-            if isinstance(data, dict):
-                return data
-            if not data:
-                return {"status": "limit", "hint": "Request a smaller region."}
-            primary, secondary, rotation = data
-            out = region_ocr.read(*primary, region, image_lock)
-            if out.get("ocr", {}).get("grid"):
-                out = region_ocr.compare(
-                    out,
-                    region_ocr.read(*secondary, region, image_lock),
-                    header_rows,
-                    pixels=primary[0],
-                    region=region,
-                    image_lock=image_lock,
-                )
+            with closing(cell_gpu.Session()) as session:
+                results = []
+                for request in requests:
+                    try:
+                        results.append(_read_region(*request, image_lock, session))
+                    except OSError:
+                        results.append({"status": "ocr_unavailable"})
+                return results
     except lock.Busy:
-        return {"status": "busy"}
+        return [{"status": "busy"} for _ in requests]
     except OSError:
-        return {"status": "ocr_unavailable"}
+        return [{"status": "ocr_unavailable"} for _ in requests]
     finally:
         _scan_lock.release()
+
+
+def _read_region(code, page, region, load_page, header_rows, image_lock, session):
+    from assistant_x.intake.tools import region_ocr
+
+    data = load_page()
+    if isinstance(data, dict):
+        return data
+    if not data:
+        return {"status": "limit", "hint": "Request a smaller region."}
+    primary, secondary, rotation = data
+    out = region_ocr.read(*primary, region, image_lock)
+    if out.get("ocr", {}).get("grid"):
+        out = region_ocr.compare(
+            out,
+            region_ocr.read(*secondary, region, image_lock),
+            header_rows,
+            pixels=primary[0],
+            region=region,
+            image_lock=image_lock,
+            gpu_session=session,
+        )
     if len(json.dumps(out, ensure_ascii=False)) > MAX_CHARS:
         return {"status": "limit", "hint": "Select a smaller region."}
     return dict(

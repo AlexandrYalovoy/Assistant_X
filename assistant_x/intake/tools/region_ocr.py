@@ -241,7 +241,7 @@ def _recheck(pending, image_lock):
     return conflict
 
 
-def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None):
+def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None, gpu_session=None):
     """Only compare the same grid coordinates. Equal readings are still candidates, never ground truth."""
     primary = first["ocr"]
     alternate = second.get("ocr", {})
@@ -268,7 +268,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     from assistant_x.intake.tools import cell_gpu
 
     started = time.monotonic()
-    gpu = cell_gpu.inspect(pixels, region, primary) if pixels is not None else {}
+    gpu = cell_gpu.inspect(pixels, region, primary, gpu_session) if pixels is not None else {}
     primary["comparison"] = "aligned"
     pending = []
     review = False

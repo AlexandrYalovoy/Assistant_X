@@ -6,6 +6,7 @@
 from contextlib import closing
 import hashlib
 from pathlib import Path
+import time
 
 from assistant_x.core import env, lock, proc
 
@@ -40,26 +41,60 @@ def project(data, pixels, region, rows):
     return matches
 
 
-def inspect(pixels, region, primary):
-    """Called inside the non-inheritable inspect_page machine lock. Release the separate GPU lease on return."""
-    if env.get("OCR_ENGINE", "cpu").lower() != "compare":
-        return {}
-    from assistant_x.intake.tools import cuda_route
+class Session:
+    """One lazy worker per locked job. A timed-out pipe must never serve the next region."""
 
-    folder = env.get("OCR_MODELS")
-    meta = primary["gpu_check"] = dict(status="not_configured")
-    if not folder or not Path(folder).is_absolute():
+    def __init__(self):
+        folder = env.get("OCR_MODELS")
+        self.enabled = env.get("OCR_ENGINE", "cpu").lower() == "compare"
+        self.folder = Path(folder) if folder and Path(folder).is_absolute() else None
+        self.worker = None
+        self.failed = False
+
+    def close(self):
+        worker, self.worker = self.worker, None
+        if worker is not None:
+            try:
+                worker.close()
+            except (OSError, proc.TimeoutExpired):
+                pass
+
+    def inspect(self, pixels, region, primary):
+        if not self.enabled:
+            return {}
+        from assistant_x.intake.tools import cuda_route
+
+        meta = primary["gpu_check"] = dict(status="not_configured")
+        if not self.folder:
+            return {}
+        if self.failed:
+            meta["status"] = "disabled_after_failure"
+            return {}
+        started = time.monotonic()
+        meta["reused"] = self.worker is not None
+        try:
+            if self.worker is None:
+                self.worker = cuda_route.Worker(self.folder)
+            data = self.worker.send(pixels, timeout=30)
+            readings = project(data, pixels, region, primary["grid"])
+            meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
+            return readings
+        except (lock.Busy, BlockingIOError):
+            meta["status"] = "busy"
+        except (TimeoutError, proc.TimeoutExpired):
+            meta["status"] = "timeout"
+        except (OSError, ValueError, RuntimeError, MemoryError, TypeError, KeyError, AttributeError):
+            meta["status"] = "unavailable_or_invalid"
+        finally:
+            meta["seconds"] = round(time.monotonic() - started, 3)
+        self.failed = True
+        self.close()
         return {}
-    try:
-        with closing(cuda_route.Worker(Path(folder))) as worker:
-            data = worker.send(pixels, timeout=30)
-        readings = project(data, pixels, region, primary["grid"])
-        meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
-        return readings
-    except (lock.Busy, BlockingIOError):
-        meta["status"] = "busy"
-    except (TimeoutError, proc.TimeoutExpired):
-        meta["status"] = "timeout"
-    except (OSError, ValueError, RuntimeError, MemoryError, TypeError, KeyError, AttributeError):
-        meta["status"] = "unavailable_or_invalid"
-    return {}
+
+
+def inspect(pixels, region, primary, session=None):
+    """Use only inside a machine lock. Single reads release their own GPU lease immediately."""
+    if session is not None:
+        return session.inspect(pixels, region, primary)
+    with closing(Session()) as single:
+        return single.inspect(pixels, region, primary)

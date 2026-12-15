@@ -142,3 +142,61 @@ def test_compare_requires_explicit_local_configuration(service, monkeypatch):
 def test_open_border_is_never_evidence():
     pixels = table()[0][0]
     assert not cell_gpu.project(response(pixels, "1"), pixels, [0, 0, 1, 1], [[dict(state="open_border")]])
+
+
+def request(page, loader=table):
+    return "A-10000", page, [0.1, 0.2, 0.9, 0.8], loader, 1
+
+
+def test_batch_reuses_a_worker_inside_the_lock_and_keeps_separate_results(service, monkeypatch):
+    from assistant_x.core import lock
+
+    _, log = service
+    replies = iter(["-3.4", "3.4"])
+
+    def send(self, pixels, timeout):
+        assert lock.holder() and timeout == 30
+        return response(pixels, next(replies))
+
+    def missing():
+        raise FileNotFoundError
+
+    monkeypatch.setattr(cuda_route.Worker, "send", send)
+    a, b, c, d = page_layout.read_scans([request(1), request(2, missing), request(3, lambda: None), request(4)])
+    assert log == ["start", "closed"] and not lock.holder()
+    assert a["pdf_page"] == 1 and a["ocr"]["grid"][1][1]["text"] == "-3.4"
+    assert b == {"status": "ocr_unavailable"} and c["status"] == "limit"
+    assert d["pdf_page"] == 4 and d["ocr"]["grid"][1][1]["text"] is None
+    assert [x["ocr"]["gpu_check"]["reused"] for x in (a, d)] == [False, True]
+    assert all(x["ocr"]["gpu_check"]["seconds"] >= 0 for x in (a, d))
+
+
+def test_batch_timeout_discards_the_worker_and_preserves_cpu_results(service, monkeypatch):
+    _, log = service
+    monkeypatch.setattr(cuda_route.Worker, "reply", TimeoutError(), raising=False)
+    results = page_layout.read_scans([request(1), request(2)])
+    assert [x["ocr"]["gpu_check"]["status"] for x in results] == ["timeout", "disabled_after_failure"]
+    assert all(x["ocr"]["grid"][1][1]["text"] == "-3.4" for x in results)
+    assert log == ["start", "closed"]
+
+
+def test_batch_size_lock_and_unexpected_exception_cleanup(service, monkeypatch):
+    from assistant_x.core import lock
+
+    _, log = service
+    for n in (0, 17):
+        with pytest.raises(ValueError):
+            page_layout.read_scans([request(1)] * n)
+    with lock.heavy_task("other job"):
+        assert page_layout.read_scans([request(1)] * 2) == [{"status": "busy"}] * 2
+    assert not log
+    monkeypatch.setattr(cuda_route.Worker, "reply", response(table()[0][0], "1"), raising=False)
+
+    def broken():
+        raise RuntimeError("render failed")
+
+    with pytest.raises(RuntimeError, match="render failed"):
+        page_layout.read_scans([request(1), request(2, broken)])
+    assert log == ["start", "closed"] and not lock.holder()
+    assert page_layout.read_scans([request(1, lambda: {"status": "missing"})]) == [{"status": "missing"}]
+    assert log == ["start", "closed"]

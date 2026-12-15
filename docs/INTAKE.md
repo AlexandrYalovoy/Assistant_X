@@ -617,6 +617,8 @@ For aligned grids, one extra Tesseract batch can inspect up to 16 short numeric 
 
 The default scan reader remains CPU-only. For a local comparison, start the server with `AX_OCR_ENGINE=compare` and set `AX_OCR_MODELS` to the absolute path of the existing PP-OCRv5 folder. When both grid readings align, the reader checks the original crop on CUDA. Each request starts and releases its own worker. A cold start can take several seconds. Check `ocr.gpu_check` for availability and the number of matched cells. Only one fully enclosed line can supply a GPU candidate for a numeric cell. A disagreement clears the cell text, even when the two CPU passes agree. A busy or missing worker leaves the CPU result available. A missing GPU candidate cannot establish agreement.
 
+In a local Python job, pass a list of 1–16 tuples `(code, page, region, load_page, header_rows)` to `assistant_x.server.page_layout.read_scans`. Each loader returns `page_layout.raster(pdf[page - 1], region)` from the verified original. Use a separate loader for each page. The batch holds one machine lock, renders sequentially and starts at most one GPU worker. `gpu_check.reused` and `gpu_check.seconds` distinguish worker reuse and GPU time from total elapsed time. After a GPU failure, later regions stay on CPU. The worker closes before the lock is released. This internal API does not batch separate MCP calls or change the index.
+
 A separate command compares one to eight printed lines on one PDF page, without changing intake, the index or the library. Repeat `--region` for each line. Coordinates are left, top, right and bottom fractions of the displayed sheet, measured from the top left.
 
 ```console
