@@ -13,14 +13,18 @@ MODEL = re.compile(r"([^\W\d_]{2,})-(\d{1,5})")
 MAX_PAGES = 40
 
 
-def _manual(lib, query, word_ids, prefix, name):
-    # A single model row may be below the fusion cutoff. Use only already filtered lexical hits.
+def filtered_titles(lib, word_ids, kind):
+    """A source can be below the fusion cutoff. Use only already filtered lexical hits."""
     ids = list(word_ids)[:200]
-    candidates = lib.con.execute(
+    return lib.con.execute(
         "SELECT DISTINCT d.code,d.title FROM chunks c JOIN docs d ON c.code=d.code "
-        f"WHERE c.id IN ({','.join('?' for _ in ids)}) AND c.kind='text' AND d.doc_type='manual' LIMIT 201",
-        ids,
+        f"WHERE c.id IN ({','.join('?' for _ in ids)}) AND c.kind='text' AND d.doc_type=? LIMIT 201",
+        [*ids, kind],
     )
+
+
+def _manual(lib, query, word_ids, prefix, name):
+    candidates = filtered_titles(lib, word_ids, "manual")
     terms = {w for w in common.tokens(query, drop_stop=True) if w.isalpha() and len(w) >= 3}
     required = {prefix, name}
     found = {}
