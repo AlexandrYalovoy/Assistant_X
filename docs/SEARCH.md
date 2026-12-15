@@ -388,3 +388,7 @@ Each question needs one ordinary session (A) and one session with the OCR index 
 ### Conflicting publication years
 
 For books, textbooks and handbooks, a candidate imprint year on PDF 1 needs a matching title and a repeated year and imprint word near the start of PDF 2. A disagreement with the catalog adds a `publication` warning to search results and answer pages. Read both images and report the discrepancy. The check cannot establish a revision or an effective date. Missing warnings do not confirm the year. The catalog, year filters, edition and original text remain unchanged.
+
+### Ranking pages with explicit references
+
+With the optional review index, an extra bounded lookup can recover a quoted title or a printed page number. Within the allowed, checksum-matched pages, a matching caption, equation label, catalog size and pressure, or a dimension in the specified document can add weight before reranking. Adjacent pages must supply complementary terms. The catalog year can help locate a book but does not establish its publication date. Inspect `search.source_anchors` in the diagnostic context for the contributing cues. The pool still contributes at most 12 pages. A ranking cue never verifies a citation or table cell.

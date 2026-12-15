@@ -99,6 +99,8 @@ def query_terms(query):
 
 def lookup(base, db_path, path, query):
     """Open the private index read-only. A test snapshot cannot affect a different production database."""
+    from assistant_x.search import review_rank
+
     terms = query_terms(query)
     if not terms:
         return []
@@ -110,11 +112,17 @@ def lookup(base, db_path, path, query):
         if con.execute("SELECT * FROM snapshot").fetchone() != identity(base, db_path):
             raise ValueError("Review snapshot changed")
         con.row_factory = sqlite3.Row
-        return con.execute(
-            """SELECT r.rowid,r.* FROM lookup f JOIN readings r ON r.rowid=f.rowid
-                              WHERE lookup MATCH ? ORDER BY bm25(lookup),r.rowid LIMIT 60""",
-            (terms,),
-        ).fetchall()
+        sql = """SELECT r.rowid,r.* FROM lookup f JOIN readings r ON r.rowid=f.rowid
+                 WHERE lookup MATCH ? ORDER BY bm25(lookup),r.rowid LIMIT ?"""
+        hits = con.execute(sql, (terms, 60)).fetchall()
+        if extra := review_rank.narrow(query):
+            anchor, rest = extra
+            body = query_terms(rest)
+            if body:
+                seen = {r["rowid"] for r in hits}
+                more = con.execute(sql, (f"{anchor} AND ({body})", 128))
+                hits.extend(r for r in more if r["rowid"] not in seen)
+        return hits
 
 
 def focus(text, terms, n=1200):
@@ -128,11 +136,12 @@ def focus(text, terms, n=1200):
 
 def candidates(lib, path, query, filters):
     """Apply the primary library's visibility filters before returning any OCR reading."""
+    from assistant_x.search import review_rank
     from assistant_x.search.retrieval import DOC_SQL, QUALITY_SQL, PAGE_SQL
 
     terms = set(common.tokens(query, drop_stop=True))
     sql, args = lib._filter_sql(**filters)
-    result = []
+    eligible = []
     for hit in lookup(lib.con, lib.cfg["db"], path, query):
         r = lib.con.execute(
             f"""SELECT d.code,p.page,p.text,d.title,d.section,d.year,d.page_offset,
@@ -142,9 +151,17 @@ def candidates(lib, path, query, filters):
         ).fetchone()
         if r is None or checksum(r["text"] or "") != hit["original"]:
             continue
+        gpu = hit["gpu"]
+        if not isinstance(gpu, str) or len(gpu) > 80000:
+            raise ValueError("Invalid OCR reading")
+        eligible.append((r, hit))
+    anchors = review_rank.choose(query, ((r, hit["gpu"]) for r, hit in eligible))
+    eligible.sort(key=lambda pair: (pair[0]["code"], pair[0]["page"]) not in anchors)
+    result = []
+    for r, hit in eligible:
         checks = json.loads(hit["checks"])
         gpu = hit["gpu"]
-        if not isinstance(checks, list) or len(checks) > 12 or not isinstance(gpu, str) or len(gpu) > 80000:
+        if not isinstance(checks, list) or len(checks) > 12:
             raise ValueError("Invalid OCR reading")
         variants = []
         for item in checks:
@@ -178,6 +195,7 @@ def candidates(lib, path, query, filters):
             text=focus(r["text"] or "", terms),
             model_src=focus(alternatives, terms),
             ocr_review=evidence,
+            anchor=anchors.get((r["code"], r["page"])),
         )
         result.append(row)
         if len(result) >= 12:
@@ -194,6 +212,11 @@ def augment(lib, path, query, filters, order, rows, fused, stats, rrf_k):
         return
     stats["ocr_review"] = len(additions)
     for rank, row in enumerate(additions):
+        weight = 1 / (rrf_k + rank)
+        if row["anchor"]:
+            # A structural match can outrank a generic two-channel hit. The reranker still has the final say.
+            weight += 2 / rrf_k
+            stats.setdefault("source_anchors", []).append(row["anchor"])
         matches = [
             i
             for i in order
@@ -203,11 +226,11 @@ def augment(lib, path, query, filters, order, rows, fused, stats, rrf_k):
             for i in matches:
                 rows[i]["ocr_review"] = row["ocr_review"]
             best = matches[0]
-            fused[best] += 1 / (rrf_k + rank)
+            fused[best] += weight
         else:
             key = row["id"]
             rows[key] = row
-            fused[key] = 1 / (rrf_k + rank)
+            fused[key] = weight
             order.append(key)
 
 
