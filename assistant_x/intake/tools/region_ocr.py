@@ -203,7 +203,7 @@ def _grid(mask, columns, lines, words, region):
 def read(pixels, dpi, region, image_lock=None):
     """A raster result never certifies empty fields, a reading order or a critical engineering value."""
     import pymupdf as fitz
-    from assistant_x.intake.tools import script_ocr
+    from assistant_x.intake.tools import script_ocr, unit_ocr
 
     t0 = time.monotonic()
     if pixels.ndim != 2 or pixels.size > MAX_PIXELS or min(pixels.shape) < 8:
@@ -237,21 +237,29 @@ def read(pixels, dpi, region, image_lock=None):
         note="OCR candidates only. An unread cell is not an empty cell. Check units, signs and open borders with page_image.",
     )
     scripts = []
+    units = []
     for word, entry in zip(words, meta["words"]):
         mark = script_ocr.locate(pixels, word)
-        if not mark:
+        unit = unit_ocr.locate(pixels, word)
+        if mark:
+            mark["symbol"] = _rect(region, mark["symbol"])
+            scripts.append(dict(entry, **mark))
+        elif unit:
+            unit["symbol"] = _rect(region, unit["symbol"])
+            units.append(dict(entry, **unit))
+        elif UNCERTAIN_UNIT.search(entry["text"]):
+            units.append(entry.copy())
+        else:
             continue
-        mark["symbol"] = _rect(region, mark["symbol"])
-        scripts.append(dict(entry, **mark))
         x, y, u, v = entry["region"]
         for row in cells:
             for cell in row:
                 a, b, c, d = cell["region"]
                 if a <= (x + u) / 2 < c and b <= (y + v) / 2 < d:
-                    cell["script_check"] = mark["kind"]
+                    if mark:
+                        cell["script_check"] = mark["kind"]
                     if cell["state"] == "candidate":
                         cell["state"] = "uncertain"
-    units = [entry for entry in meta["words"] if UNCERTAIN_UNIT.search(entry["text"])]
     if units:
         meta["uncertain_units"] = units
     if scripts:

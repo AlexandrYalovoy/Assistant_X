@@ -701,6 +701,8 @@ Large lowered marks read as a comma also require inspection. A short punctuation
 
 For comparison, a square or cube in a recognized ratio can use a plain digit. Examples include `kg/m³`, `m²/g` and `m³/(m²·h)`. Keep the case, operators and grouping intact. Standalone symbols, signs and powers of ten retain their spelling. The comparison does not convert units or update the index.
 
+For a short ratio with a displaced digit or damaged ending, read the isolated glyph on the primary crop. Reread the letters only when needed. One additional CPU batch holds at most 16 images, including any word crops. Only a separate 2 or 3 can supply a suggested square or cube. Changed letters remain a conflict. Always verify the dimension and which side of the slash carries the power.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console
