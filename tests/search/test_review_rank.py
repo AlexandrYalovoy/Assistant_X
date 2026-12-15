@@ -114,3 +114,84 @@ def test_table_continuation_needs_distinct_requested_values_and_a_matching_heade
         reading(6, "Mass at 15 800"),
     ):
         assert review_rank.choose(query, [start, other]) == {("X", 5): "caption"}
+
+
+def test_nominal_size_list_matches_both_limits_in_order():
+    query = "Valve diagram for DN 10-50"
+    for sizes in ("10, 20, 40", "10, 50, 40, 50", "10, 30, 50, 65", "10.20, 50", "10, 20, 50 bar"):
+        assert not review_rank.choose(query, [reading(1, "Valve diagram DN " + sizes)])
+    pool = [reading(2, "Valve diagram DN 10, 20. 30, 50")]
+    assert review_rank.choose(query, pool) == {("X", 2): "catalog_sizes"}
+
+
+def test_two_parenthesized_labels_need_connected_pages_and_shared_words():
+    query = "Compare phase balance in (3.1) and (3.9)"
+    left = reading(2, "Phase balance (3.1)")
+    right = "Phase balance (3.9)"
+    assert review_rank.choose(query, [left, reading(3, right)]) == {("X", 2): "equation_pair", ("X", 3): "equation_pair"}
+    explicit = query.replace("in", "equations")
+    assert review_rank.choose(explicit, [left, reading(3, right)]) == {("X", 2): "equation_pair", ("X", 3): "equation_pair"}
+    for wrong in (
+        reading(4, right),
+        reading(3, right, code="Y"),
+        reading(3, "Pressure (3.9)"),
+        reading(3, "Phase balance (3.8)"),
+    ):
+        assert not review_rank.choose(query, [left, wrong])
+
+
+def test_neighbor_must_add_terms_and_refer_to_the_same_figure():
+    query = "Figure 10.1 oil heater outlet flow description"
+    caption = reading(6, "Figure 10.1 Oil heater outlet")
+    text = "Oil heater outlet flow, see Figure 10.1"
+    assert review_rank.choose(query, [caption, reading(5, text)]) == {("X", 6): "caption", ("X", 5): "figure_text"}
+    for wrong in (
+        reading(4, text),
+        reading(5, text, code="Y"),
+        reading(5, text.replace("10.1", "10.2")),
+        reading(5, text.replace(" flow", "")),
+    ):
+        assert review_rank.choose(query, [caption, wrong]) == {("X", 6): "caption"}
+
+
+def test_only_leading_distinct_text_pages_can_survive_reranking():
+    rows = {i: dict(code="X", page=p, kind="text", anchor="caption" if p != 1 else None) for i, p in enumerate([1, 1, 2, 3])}
+    rows[4] = dict(code="X", kind="card", page=0)
+    assert ocr_index.leading_sources([4, 0, 1, 2, 3], rows) == [2]
+    assert ocr_index.leading_sources([3, 2, 1, 0], rows) == [3, 2]
+
+
+@pytest.mark.parametrize("merged", [True, False])
+def test_rerank_preserves_leading_reference_within_limits(lib, monkeypatch, tmp_path, merged):
+    code = "N-00001"
+    item = dict(
+        source=dict(code=code, page=1, pdf="a" * 64),
+        status="checked",
+        indexed=lib.page_text(code, 1),
+        gpu=dict(lines=[dict(text="Table 48 pressure range")]),
+        checks=[],
+    )
+    path = tmp_path / "review.sqlite"
+    ocr_index.build(lib.cfg["db"], path, [item])
+    monkeypatch.setenv("AX_OCR_SEARCH", str(path))
+    chunks = [
+        r[0]
+        for r in lib.con.execute(
+            "SELECT min(id) FROM chunks WHERE code=? AND kind='text' GROUP BY page ORDER BY page", (code,)
+        )
+    ]
+    assert len(chunks) >= 3
+    monkeypatch.setattr(lib, "word_search", lambda query, **flt: chunks if merged else chunks[1:])
+
+    def demote(query, order, rows, fused, stats):
+        assert len(order) >= 3
+        return sorted(order, key=lambda i: rows[i]["page"] == 1)
+
+    monkeypatch.setattr(lib, "rerank", demote)
+    stats = {}
+    result = lib.search("Table 48 pressure", dense=False, rerank=True, max_per_doc=1, stats=stats)
+    assert stats["retained_sources"] == 1
+    assert [(hit["code"], hit["page"]) for hit in result] == [(code, 1)]
+    assert result[0]["ocr_review"]["status"] == "unverified"
+    monkeypatch.delenv("AX_OCR_SEARCH")
+    assert lib.search("Table 48 pressure", dense=False, rerank=True)[0]["page"] != 1

@@ -214,7 +214,7 @@ def augment(lib, path, query, filters, order, rows, fused, stats, rrf_k):
     for rank, row in enumerate(additions):
         weight = 1 / (rrf_k + rank)
         if row["anchor"]:
-            # A structural match can outrank a generic two-channel hit. The reranker still has the final say.
+            # A structural match can outrank a generic two-channel hit.
             weight += 2 / rrf_k
             stats.setdefault("source_anchors", []).append(row["anchor"])
         matches = [
@@ -226,12 +226,26 @@ def augment(lib, path, query, filters, order, rows, fused, stats, rrf_k):
             for i in matches:
                 rows[i]["ocr_review"] = row["ocr_review"]
             best = matches[0]
+            if row["anchor"]:
+                rows[best]["anchor"] = row["anchor"]
             fused[best] += weight
         else:
             key = row["id"]
             rows[key] = row
             fused[key] = weight
             order.append(key)
+
+
+def leading_sources(order, rows):
+    """Keep a cue only if the page also made the leading two text pages after quality penalties."""
+    pages = {}
+    for cid in order:
+        row = rows[cid]
+        if row["kind"] == "text":
+            pages.setdefault((row["code"], row["page"]), cid)
+            if len(pages) == 2:
+                break
+    return [i for i in pages.values() if rows[i].get("anchor")]
 
 
 def bounded(evidence, limit):

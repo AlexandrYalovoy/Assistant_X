@@ -656,8 +656,13 @@ class Library:
                 fused[i] *= TOC_WEIGHT
         order.sort(key=lambda i: -fused[i])
         if rerank and order:
+            sources = ocr_index.leading_sources(order, rows) if review_path and stats.get("source_anchors") else []
             try:
                 order = self.rerank(query, order, rows, fused, stats)
+                if sources:
+                    # Preserve explicit references without changing model scores, scope or document limits.
+                    order = sources + [i for i in order if i not in sources]
+                    stats["retained_sources"] = len(sources)
             except Exception as exc:
                 # Retain the fused results. A transient model failure must not become "no evidence".
                 debuglog.log_error("reranking search results", exc)

@@ -402,3 +402,9 @@ In the tested Codex CLI build, `codex features list` showed the experimental `ho
 ### Folios, notes and continued tables
 
 The optional OCR search can match a printed number at the end of a paragraph in a book when the second reading shows two consecutive folios on separate lines. Title words help break a tie. An explicit request for a double footnote needs a line starting with two asterisks and matching terms. An adjacent table page must belong to the same document, share header terms, supply different requested values and have no conflicting table caption. These cues guide retrieval only. Check the actual note, header, units and row on the original sheets.
+
+### Keeping source pages through reranking
+
+With the review index enabled, at most two distinct text pages can keep their place ahead of the model ranking. Each needs a structural cue and a place among the first two text pages in the fused results after quality adjustments. Check `search.retained_sources` when reranking runs. Named document cards, visibility filters, per-document limits and original model scores still apply. The answer budget does not grow.
+
+Other cues include both endpoints of an ordered DN list, a pair of equation labels in parentheses on consecutive pages with shared terms, and an adjacent description that names the same figure and adds terms from the question. Confirm the reading visually before using it as evidence.
