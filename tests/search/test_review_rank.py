@@ -77,6 +77,33 @@ def test_equipment_table_pairs_exact_serial_with_identification_in_the_same_atta
     assert not pick()[1]
 
 
+def test_unlabeled_title_serial_needs_the_named_site_and_a_labeled_cover(primary):
+    question = "For the Bayview storage vessel passport serial 00123 find cycle limits and service life"
+    title = "Bayview storage vessel passport 00123"
+    front = dict(code="A", kind="text", title=title, ocr_review=True, page=1)
+    rows = {10: front, 11: dict(front, page=3), 12: dict(front, page=4)}
+    cover = "Storage vessel passport serial 00123"
+    primary.con.execute("UPDATE pages SET text=? WHERE page IN (1,3)", (cover,))
+    table = "|cycle limits|100|\n|service life|20|\n|volume|5|"
+    primary.con.execute("UPDATE pages SET text=? WHERE page=4", (table,))
+
+    def pick(text=question, hits=rows):
+        return review_rank.requested_pages(primary, text, hits, [10])
+
+    assert pick() == ("serial_table", [12, 10])
+    for word in ("0123", "001234", "00123-2"):
+        assert not pick(question.replace("00123", word))[1]
+    for a, b in [("Bayview", "Westlake"), ("Bayview", ""), ("serial", ""), ("storage", ""), ("passport", "WX-7")]:
+        assert not pick(question.replace(a, b))[1]
+    assert not pick(hits={**rows, 14: dict(front, code="B")})[1]
+    assert not pick(hits={**rows, 10: dict(front, ocr_review=False)})[1]
+    for other in (title + " serial 00789", title + "4", title.replace("Bayview", "Westlake")):
+        assert not pick(hits={i: dict(hit, title=other) for i, hit in rows.items()})[1]
+    for text in ("Storage vessel passport 00123", "Storage vessel serial 45678"):
+        primary.con.execute("UPDATE pages SET text=? WHERE page=1", (text,))
+        assert not pick()[1]
+
+
 def test_schedule_keeps_repeated_dimensions_and_declines_partial_or_conflicting_matches(primary):
     query = "AB-330-XY cooling unit item 12.2 pipe 22x3 and 57\u00d72.5"
     row = dict(code="A", page=3, kind="text", title="AB-330-XY unit pos. 12.2", ocr_review=True)

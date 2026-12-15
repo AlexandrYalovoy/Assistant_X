@@ -6,6 +6,7 @@
 import re
 
 from assistant_x.core import common, lang
+from assistant_x.search import datasheet_pages
 from assistant_x.search.retrieval import QUOTED_RX
 
 SERIAL = re.compile(rf"\b(?:{lang.alt('serial_words')})\s*[#\u2116:]?\s*(\d{{1,18}})(?!\w|[./-]\w)", re.I)
@@ -33,13 +34,13 @@ def _schedule(pages, sizes):
     return None, []
 
 
-def _passport(pages, serials, words):
+def _passport(pages, serials, words, *, require_cover=False):
     identity, tables = [], {}
     for page, (cid, text) in pages.items():
         labels = set(SERIAL.findall(text))
         if labels and labels != serials:
             return None, []
-        if labels and len(words.intersection(common.tokens(text))) >= 2:
+        if labels and (page == 1 or not require_cover) and len(words.intersection(common.tokens(text))) >= 2:
             identity.append((page, cid))
         lines = [s for s in text.splitlines() if s.lstrip().startswith("|") and s.count("|") >= 3]
         if len(lines) >= 3:
@@ -66,7 +67,11 @@ def select(lib, query, rows):
     tags = {
         w for w in common.exact_tokens(query) if "-" in w and any(c.isalpha() for c in w) and any(c.isdigit() for c in w)
     }
-    if not tags or not serials and not any(w.count("-") >= 2 for w in tags):
+    if not serials and not any(w.count("-") >= 2 for w in tags):
+        return None, []
+    words = {w for w in common.tokens(query, drop_stop=True) if len(w) >= 3 and w.isalpha() and w not in common.STOP}
+    sites = datasheet_pages.site_terms(query)
+    if not tags and (not sites or len(next(iter(serials))) < 5):
         return None, []
     positions = set(POSITION.findall(query))
     names = [common.exact_tokens(match[1]) for match in QUOTED_RX.finditer(query)]
@@ -80,8 +85,15 @@ def select(lib, query, rows):
             continue
         if any(" " + " ".join(name) + " " not in " " + " ".join(tokens) + " " for name in names):
             continue
-        if serials and set(SERIAL.findall(title)) != serials:
-            continue
+        if serials:
+            labeled = set(SERIAL.findall(title))
+            if (tags or labeled) and labeled != serials:
+                continue
+            if not tags:
+                # A bare serial in a title needs corroboration on the original identification page.
+                terms = set(common.tokens(title))
+                if not serials.issubset(tokens) or not sites <= terms or len(words & terms) < 4:
+                    continue
         page = row["page"]
         hits = candidates.setdefault(row["code"], {})
         if row.get("ocr_review"):
@@ -93,6 +105,5 @@ def select(lib, query, rows):
         return None, []
     pages = {p: (cid, (lib.page_text(code, p) or "")[:12000]) for p, cid in hits.items()}
     if serials:
-        words = {w for w in common.tokens(query, drop_stop=True) if len(w) >= 3 and w.isalpha() and w not in common.STOP}
-        return _passport(pages, serials, words)
+        return _passport(pages, serials, words, require_cover=not tags)
     return _schedule(pages, sizes)

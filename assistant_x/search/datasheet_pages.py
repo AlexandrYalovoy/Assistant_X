@@ -19,6 +19,11 @@ def _tags(text):
     return {w for w in common.exact_tokens(DASH.sub("-", text)) if TAG.fullmatch(w)}
 
 
+def site_terms(query):
+    """Capitalized words within a phrase can qualify the site of an equipment record."""
+    return set(common.tokens(" ".join(w for w in MID_PHRASE.findall(query) if w.istitle())))
+
+
 def _identity(query, rows, words):
     """Require one eligible source, independently supported by the opening text and the title."""
     tags = _tags(query)
@@ -26,7 +31,7 @@ def _identity(query, rows, words):
     if len(tags) + len(years) != 1:
         return None
     names = set(common.exact_tokens(" ".join(w for w in WORD.findall(query) if w.isupper())))
-    sites = set(common.tokens(" ".join(w for w in MID_PHRASE.findall(query) if w.istitle())))
+    sites = site_terms(query)
     if tags and not sites or years and not names:
         return None
     found = set()
