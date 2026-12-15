@@ -6,6 +6,7 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
+from assistant_x.core.textmap import UNCERTAIN_UNIT, value_key
 from assistant_x.intake.tools import cell_ocr, region_ocr, script_ocr
 from assistant_x.server import page_layout
 
@@ -160,3 +161,38 @@ def test_secondary_geometry_survives_comparison():
     out = region_ocr.compare(first, second, 0)
     assert out["status"] == "review_required" and out["ocr"]["grid"][0][0]["text"] is None
     assert out["ocr"]["comparison_scripts"] == second["ocr"]["scripts"]
+
+
+def test_large_lowered_digit_can_look_like_a_comma():
+    image = sample(position="lowered")
+    assert script_ocr.locate(image, box("10,"))["kind"] == "lowered"
+    image[30:37, 40:49] = 255
+    assert not script_ocr.locate(image, box("10,"))
+    assert not script_ocr.locate(sample(), box("10,"))
+    assert not script_ocr.locate(sample(position="lowered"), box("10,3"))
+
+
+@pytest.mark.parametrize("raw", ["mg/dm\u00b0", "mg/dm?", "M\u00b0/cyT", "\u043c\u00b0/\u0441\u0443\u0442"])
+def test_suspicious_units_require_review_even_outside_a_grid(monkeypatch, raw):
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
+    area = [0.1, 0.2, 0.9, 0.7]
+    result = region_ocr.read(sample(), 300, area)
+    data = result["ocr"]
+    assert result["status"] == "review_required" and "scripts" not in data
+    assert data["uncertain_units"] == [{"text": raw, "region": area}] and value_key(raw) == raw
+
+
+def test_units_do_not_erase_normal_spellings_angles_or_temperatures():
+    for text in ("mg/dm3", "mg/dm\u00b3", "m3/day", "m\u00b3/day", "m/s", "10\u00b0", "W/m\u00b0C", "kg/\u00b0C"):
+        assert not UNCERTAIN_UNIT.search(text)
+    assert value_key("mg/dm\u00b3") == value_key("mg/dm3") == "mg/dm3"
+
+
+def test_disputed_unit_on_other_scale_survives_grid_comparison():
+    row = [[dict(region=[0, 0, 1, 1], state="candidate", text="12")]]
+    first = dict(status="ocr_candidates", ocr=dict(seconds=0, grid=row))
+    second = deepcopy(first)
+    second["ocr"]["uncertain_units"] = [dict(text="mg/dm?", region=[0, 0, 0.2, 0.2])]
+    out = region_ocr.compare(first, second, 0)
+    assert out["status"] == "review_required"
+    assert out["ocr"]["comparison_uncertain_units"] == second["ocr"]["uncertain_units"]

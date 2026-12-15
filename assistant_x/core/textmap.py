@@ -123,7 +123,11 @@ def value_key(text):
     return _CUBIC_DECIMETER.sub(lambda m: m[0][:-1] + "3", text)
 
 
-UNCERTAIN_UNIT = re.compile(r"(?i)\b[a-z\u0400-\u04ff]{1,5}\s*/\s*[a-z\u0400-\u04ff]{1,4}\s*[*?\ufffd]")
+UNCERTAIN_UNIT = re.compile(
+    r"(?i)\b(?:[a-z\u0400-\u04ff]{1,5}\s*/\s*[a-z\u0400-\u04ff]{1,4}\s*[*?\ufffd]"
+    r"|[a-z\u0400-\u04ff]{1,5}\s*/\s*[a-z\u0400-\u04ff]{0,3}[m\u043c]\u00b0(?!\w)"
+    r"|[m\u043c][\u00b0*?\ufffd]\s*/\s*[a-z\u0400-\u04ff]{1,5}\b)"
+)
 
 
 def has_formula(text):

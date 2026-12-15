@@ -28,7 +28,8 @@ def _glyphs(mask):
 def locate(pixels, word):
     """Return a review cue, never the value. Input and output use crop-relative word coordinates."""
     text = word[4]
-    if not NUMBER.fullmatch(text):
+    punctuation = text.endswith(",") and re.fullmatch(r"\d{2,12},", text)
+    if not punctuation and not NUMBER.fullmatch(text):
         return None
     height, width = pixels.shape
     x, y, u, v = (round(p * s) for p, s in zip(word[:4], (width, height, width, height)))
@@ -61,6 +62,9 @@ def locate(pixels, word):
     elif b > first + 0.25 * main and d >= last - 0.1 * main:
         kind = "lowered"
     else:
+        return None
+    # A large lowered numeral can be transcribed as punctuation. Ignore ordinary short commas.
+    if punctuation and (kind != "lowered" or run < main * 0.48):
         return None
     return dict(
         kind=kind,

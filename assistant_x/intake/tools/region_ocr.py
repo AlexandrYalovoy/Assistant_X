@@ -251,8 +251,12 @@ def read(pixels, dpi, region, image_lock=None):
                     cell["script_check"] = mark["kind"]
                     if cell["state"] == "candidate":
                         cell["state"] = "uncertain"
+    units = [entry for entry in meta["words"] if UNCERTAIN_UNIT.search(entry["text"])]
+    if units:
+        meta["uncertain_units"] = units
     if scripts:
         meta["scripts"] = scripts
+    if scripts or units:
         meta["note"] = "Possible exponent, index or unit. Check the original image before using the digits."
         return dict(status="review_required", ocr=meta)
     return dict(status="ocr_candidates" if words else "image_required", ocr=meta)
@@ -303,6 +307,8 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     alternate = second.get("ocr", {})
     if alternate.get("scripts"):
         primary["comparison_scripts"] = alternate["scripts"]
+    if alternate.get("uncertain_units"):
+        primary["comparison_uncertain_units"] = alternate["uncertain_units"]
     rows = primary["grid"]
     other = alternate.get("grid", [])
     primary["comparison_dpi"] = alternate.get("dpi")
@@ -330,7 +336,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     sheet = sheet_reader(primary) if sheet_reader is not None else {}
     primary["comparison"] = "aligned"
     pending = []
-    review = bool(primary.get("scripts") or alternate.get("scripts"))
+    review = any(result.get("scripts") or result.get("uncertain_units") for result in (primary, alternate))
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
             c = other[i][j]
