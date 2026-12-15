@@ -203,6 +203,7 @@ def _grid(mask, columns, lines, words, region):
 def read(pixels, dpi, region, image_lock=None):
     """A raster result never certifies empty fields, a reading order or a critical engineering value."""
     import pymupdf as fitz
+    from assistant_x.intake.tools import script_ocr
 
     t0 = time.monotonic()
     if pixels.ndim != 2 or pixels.size > MAX_PIXELS or min(pixels.shape) < 8:
@@ -235,6 +236,25 @@ def read(pixels, dpi, region, image_lock=None):
         grid=cells,
         note="OCR candidates only. An unread cell is not an empty cell. Check units, signs and open borders with page_image.",
     )
+    scripts = []
+    for word, entry in zip(words, meta["words"]):
+        mark = script_ocr.locate(pixels, word)
+        if not mark:
+            continue
+        mark["symbol"] = _rect(region, mark["symbol"])
+        scripts.append(dict(entry, **mark))
+        x, y, u, v = entry["region"]
+        for row in cells:
+            for cell in row:
+                a, b, c, d = cell["region"]
+                if a <= (x + u) / 2 < c and b <= (y + v) / 2 < d:
+                    cell["script_check"] = mark["kind"]
+                    if cell["state"] == "candidate":
+                        cell["state"] = "uncertain"
+    if scripts:
+        meta["scripts"] = scripts
+        meta["note"] = "Possible exponent, index or unit. Check the original image before using the digits."
+        return dict(status="review_required", ocr=meta)
     return dict(status="ocr_candidates" if words else "image_required", ocr=meta)
 
 
@@ -308,7 +328,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     sheet = sheet_reader(primary) if sheet_reader is not None else {}
     primary["comparison"] = "aligned"
     pending = []
-    review = False
+    review = bool(primary.get("scripts"))
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
             c = other[i][j]

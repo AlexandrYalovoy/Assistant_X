@@ -691,6 +691,8 @@ The review comparison counts both missing and added occurrences, including repea
 
 Selected regions are read together in one Tesseract call. Contrast and edge rules are adjusted only on the temporary CPU copy. The check retains the original crop, rotation, box, spellings and comparison result. A short raised mark beside digits can indicate a tolerance or exponent. Review the image even if both engines agree. Strips that overlap in the CPU result remain ambiguous.
 
+For a scanned PDF region, `inspect_page` also checks the vertical position of a trailing numeric symbol in the original word image. `ocr.scripts` retains the verbatim text, word region and displaced symbol region in displayed-page coordinates. A raised or lowered mark, including a possible sign, requires visual review. Two equal OCR strings do not resolve the position. A displaced number in a ruled table stays uncertain. Ordinary digits alone never trigger an exponent conversion. Separated words, touching glyphs and long expressions may require direct inspection.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console
