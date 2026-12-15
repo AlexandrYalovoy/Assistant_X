@@ -29,11 +29,11 @@ def test_first_turn_route():
     assert "read_cells" not in toolsets.REFERENCE
 
 
-def book(path, *, mode="Internal", prefix="", target="worksheets/sheet1.xml"):
+def book(path, *, mode="Internal", prefix="", target="worksheets/sheet1.xml", properties=""):
     with ZipFile(path, "w") as z:
         z.writestr(
             "xl/workbook.xml",
-            f'<workbook xmlns="{NS[1:-1]}" xmlns:r="{REL[1:-1]}"><sheets>'
+            f'<workbook xmlns="{NS[1:-1]}" xmlns:r="{REL[1:-1]}">{properties}<sheets>'
             '<sheet name="Plant" r:id="r1"/><sheet name="Secret" state="veryHidden" r:id="r2"/></sheets></workbook>',
         )
         z.writestr(
@@ -79,6 +79,7 @@ def call(**kw):
 def test_direct_cells(folder):
     listing = call()
     assert listing["sheets"] == ["Plant"] and listing["workbook"] == "N-00001_annex.xlsm"
+    assert listing["date_system"] == "1900"
     result = call(sheet="Plant", cell_range="bi1:bo3")
     assert result["edition"] == "Rev B" and len(result["sha256"]) == 64
     cells = {r["address"]: r for r in result["cells"]}
@@ -90,6 +91,27 @@ def test_direct_cells(folder):
     assert cells["BM1"]["status"] == cells["BI2"]["status"] == "hidden"
     assert cells["BN1"]["status"] == "blank" and cells["BO1"]["status"] == "absent"
     assert cells["BJ3"]["anchor"] == "BI3"
+
+
+@pytest.mark.parametrize(
+    ("properties", "expected"),
+    [
+        ("<workbookPr/>", "1900"),
+        ('<workbookPr date1904="false"/>', "1900"),
+        ('<workbookPr date1904="0"/>', "1900"),
+        ('<workbookPr date1904="true"/>', "1904"),
+        ('<workbookPr date1904="1"/>', "1904"),
+        ('<workbookPr date1904="maybe"/>', "unknown"),
+        ('<workbookPr/><workbookPr date1904="1"/>', "unknown"),
+    ],
+)
+def test_excel_date_system_preserves_raw_values(folder, properties, expected):
+    path, _ = folder
+    book(path / "N-00001_annex.xlsm", properties=properties)
+    result = call(sheet="Plant", cell_range="BJ1:BK1")
+    assert call()["date_system"] == result["date_system"] == expected
+    assert [c["value"] for c in result["cells"]] == ["0", "0"]
+    assert result["cells"][1]["formula"] == "2-2"
 
 
 @pytest.mark.parametrize("bad", ["A0", "A1:XFD1048576", "XFE1", "A1:Z9", "A2:A1", "../x", "A1;C3"])

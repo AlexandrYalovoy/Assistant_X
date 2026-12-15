@@ -242,6 +242,10 @@ Call `library(action="read_cells", args={"code":"N-00001"})` for a workbook or s
 
 Pass up to eight comma-separated A1 addresses in `header_cells` and an address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
 
+For example, read a planned amount and its components in `F14:F17` together with row labels `B15,B16,B17`, column labels `F9,F10` and unit `F12` in one call when those addresses are known. Check merged headings and independently compare the sum with the stored result.
+
+The sheet list and cell results report `date_system` as `1900`, `1904` or `unknown`. The default for an omitted `date1904` flag is `1900`. Confirm that the number represents a date before applying the [Excel date system](https://support.microsoft.com/en-us/excel/date-systems-in-excel). If the system is unknown, avoid assigning calendar dates to serial values. The raw numbers and formulas are unchanged.
+
 The result identifies a snapshot by SHA-256 and gives raw cell types, values, formulas and merged anchors. Check the header and units in the workbook. A literal zero differs from an absent, blank or hidden cell. A formula can have a cached result, no cache, an error or an unresolved shared formula. The reader skips hidden sheets, withholds hidden rows and columns, and performs no macro execution, external retrieval or recalculation. Limits are 100 cells, 64 MiB per file and 16 MiB per XML part. Ask for a smaller range if text exceeds the response budget. Compact reference mode excludes this action.
 
 ## Checking arithmetic

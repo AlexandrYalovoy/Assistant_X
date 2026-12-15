@@ -71,7 +71,20 @@ def _xml(z, name):
     return ET.fromstring(data.decode("utf-8-sig"))
 
 
-def _sheets(z):
+def _date_system(workbook):
+    """Report the workbook's date basis without inferring which numeric cells are dates."""
+    properties = workbook.findall(NS + "workbookPr")
+    if len(properties) > 1:
+        return "unknown"
+    flag = properties[0].get("date1904", "0").strip() if properties else "0"
+    if flag in ("0", "false"):
+        return "1900"
+    if flag in ("1", "true"):
+        return "1904"
+    return "unknown"
+
+
+def _sheets(z, workbook):
     rels = {}
     for link in _xml(z, "xl/_rels/workbook.xml.rels").iter(PKG + "Relationship"):
         target = link.get("Target", "")
@@ -86,7 +99,7 @@ def _sheets(z):
             raise ValueError
         rels[key] = target.lstrip("/")
     result = {}
-    for sheet in _xml(z, "xl/workbook.xml").iter(NS + "sheet"):
+    for sheet in workbook.iter(NS + "sheet"):
         if sheet.get("state", "visible") != "visible":
             continue
         name = sheet.get("name", "")
@@ -216,13 +229,15 @@ def read(lib, code, sheet="", cell_range="", workbook="", header_cells="", unit_
         with ZipFile(io.BytesIO(data)) as z:
             if len(z.filelist) > 10000 or len(z.filelist) != len(set(z.namelist())):
                 raise ValueError
-            sheets = _sheets(z)
+            metadata = _xml(z, "xl/workbook.xml")
+            sheets = _sheets(z, metadata)
             if not sheets or (sheet and sheet not in sheets):
                 return {"error": "No matching visible worksheet."}
             card = json.loads(doc.get("card") or "{}")
             result = dict(
                 code=code,
                 workbook=workbook,
+                date_system=_date_system(metadata),
                 designation=doc.get("designation", ""),
                 edition=card.get("doc", {}).get("edition"),
                 sha256=hashlib.sha256(data).hexdigest(),
