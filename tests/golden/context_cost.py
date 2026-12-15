@@ -63,7 +63,8 @@ def step_usage(steps):
     if not steps:
         raise ValueError("No usage events")
     totals = dict(inputTokens=0, cachedInputTokens=0, outputTokens=0)
-    for step in steps:
+    previous = growth = gap = cold = 0
+    for index, step in enumerate(steps):
         for key in totals:
             count = step["last"][key]
             if type(count) is not int or count < 0:
@@ -73,13 +74,25 @@ def step_usage(steps):
                 raise ValueError("Missing, duplicated or inconsistent usage event")
         if step["last"]["cachedInputTokens"] > step["last"]["inputTokens"]:
             raise ValueError("Cached input exceeds total input")
+        current, cached = step["last"]["inputTokens"], step["last"]["cachedInputTokens"]
+        if index:
+            # The counters give lengths only. A short cache hit does not prove a changed prefix or an eviction.
+            growth += max(0, current - max(previous, cached))
+            gap += max(0, min(previous, current) - cached)
+            cold += int(current > 0 and not cached)
+        previous = current
     first = steps[0]["last"]
     initial = first["inputTokens"] - first["cachedInputTokens"]
     fresh = totals["inputTokens"] - totals["cachedInputTokens"]
     return dict(
         requests=len(steps),
+        first_input=first["inputTokens"],
+        first_cached_input=first["cachedInputTokens"],
         first_uncached_input=initial,
         later_uncached_input=fresh - initial,
+        later_uncached_growth=growth,
+        later_cache_gap=gap,
+        later_zero_cache_requests=cold,
         uncached_input=fresh,
         cached_input=totals["cachedInputTokens"],
         output=totals["outputTokens"],
@@ -112,7 +125,18 @@ def summarize_trials(rows):
         )
         metrics = ["uncached_input", "cached_input", "output", "cost_usd"]
         if any("steps" in r for r in group):
-            metrics.extend(["requests", "first_uncached_input", "later_uncached_input"])
+            metrics.extend(
+                [
+                    "requests",
+                    "first_input",
+                    "first_cached_input",
+                    "first_uncached_input",
+                    "later_uncached_input",
+                    "later_uncached_growth",
+                    "later_cache_gap",
+                    "later_zero_cache_requests",
+                ]
+            )
         for metric in metrics:
             measured = all(r.get(metric) is not None for r in group)
             report[metric] = sum(r[metric] for r in group) if measured else None

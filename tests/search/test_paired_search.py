@@ -127,6 +127,41 @@ def test_paired_sessions_reject_external_evidence(trial, op):
         paired_search.verify(plan, runs, calls)
 
 
+def test_selective_trial_requires_explained_skips_and_matching_clients(trial):
+    plan, runs, calls = trial
+    plan["comparison"] = "selective"
+    calls[0]["review"] = plan["ocr"]
+    calls[0]["searches"][0]["ocr"] = 0
+    selected = calls[1]["searches"][0]
+    selected["skip"] = "page_agreement"
+    extra = dict(selected, skip=None, rerank=True)
+    calls.append(dict(calls[1], action="search_library", searches=[extra]))
+    runs[1]["actions"] = 2
+    runs[1]["events"].append(dict(server="assistant-x", op="search_library", ok=True))
+    assert paired_search.verify(plan, runs, calls) == 1
+    for reason in (None, "linked_pages"):
+        selected.update(skip=reason, rerank=reason is None)
+        assert paired_search.verify(plan, runs, calls) == 1
+    for item, changes in (
+        (selected, dict(skip=None)),
+        (selected, dict(skip="timeout")),
+        (selected, dict(err="RuntimeError")),
+        (selected, dict(rerank=True)),
+        (selected, dict(dense=False)),
+        (extra, dict(skip="page_agreement", rerank=False)),
+        (calls[0]["searches"][0], dict(skip="linked_pages")),
+        (runs[0], dict(tool_sha="different")),
+        (runs[0], dict(build="other")),
+        (runs[0], dict(host=True)),
+    ):
+        previous = item.copy()
+        item.update(changes)
+        with pytest.raises(ValueError):
+            paired_search.verify(plan, runs, calls)
+        item.clear()
+        item.update(previous)
+
+
 def test_unknown_experiment_is_not_silently_an_ocr_trial(trial):
     plan, runs, calls = trial
     with pytest.raises(ValueError, match="Unknown comparison"):

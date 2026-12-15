@@ -52,3 +52,20 @@ def test_split_uncached_tokens_without_double_counting():
 def test_invalid_step_series(steps):
     with pytest.raises(ValueError):
         step_usage(steps)
+
+
+def test_cache_gap_and_new_input_are_disjoint_when_context_changes():
+    steps = [
+        FIRST,
+        dict(last=counts(140, 80, 1), total=counts(240, 170, 4)),
+        dict(last=counts(180, 170, 2), total=counts(420, 340, 6)),
+        dict(last=counts(50, 0, 3), total=counts(470, 340, 9)),
+        dict(last=counts(0, 0, 0), total=counts(470, 340, 9)),
+    ]
+    usage = step_usage(steps)
+    assert usage["first_input"] == 100 and usage["first_cached_input"] == 90
+    assert usage["later_uncached_growth"] == 40 + 10
+    assert usage["later_cache_gap"] == 20 + 50
+    assert usage["later_uncached_input"] == 120
+    assert usage["later_zero_cache_requests"] == 1
+    assert step_usage([FIRST])["later_cache_gap"] == 0
