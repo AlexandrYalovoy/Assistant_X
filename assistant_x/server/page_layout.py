@@ -378,7 +378,7 @@ def inspect(page, region=None, header_rows=1):
 _scan_lock = threading.Lock()
 
 
-def raster(page, region):
+def raster(page, region, *, sheet_sha256=None):
     import numpy as np
     import pymupdf as fitz
     from assistant_x.intake.tools import region_ocr
@@ -394,7 +394,12 @@ def raster(page, region):
         pix = page.get_pixmap(dpi=scale, clip=rect, colorspace=fitz.csGRAY, alpha=False)
         return np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width), scale
 
-    return sample(dpi), sample(round(5 * dpi / 6)), page.rotation
+    pair = sample(dpi), sample(round(5 * dpi / 6)), page.rotation
+    if sheet_sha256 is None:
+        return pair
+    from assistant_x.intake.tools import sheet_ocr
+
+    return sheet_ocr.capture(page, region, pair, sheet_sha256)
 
 
 def read_scan(code, page, region, load_page, header_rows, image_lock=None):
@@ -403,7 +408,7 @@ def read_scan(code, page, region, load_page, header_rows, image_lock=None):
 
 def read_scans(requests, image_lock=None):
     """Local batch of up to 16 preselected regions. Render one at a time under one exclusive machine lock."""
-    from assistant_x.intake.tools import cell_gpu
+    from assistant_x.intake.tools import cell_gpu, sheet_ocr
     from assistant_x.core import lock
 
     if not 1 <= len(requests) <= 16:
@@ -414,10 +419,11 @@ def read_scans(requests, image_lock=None):
     try:
         with lock.heavy_task("inspect_page OCR", inherit=False, say=lambda _: None):
             with closing(cell_gpu.Session()) as session:
+                sheets = sheet_ocr.Cache(session)
                 results = []
                 for request in requests:
                     try:
-                        results.append(_read_region(*request, image_lock, session))
+                        results.append(_read_region(*request, image_lock, sheets))
                     except OSError:
                         results.append({"status": "ocr_unavailable"})
                 return results
@@ -429,14 +435,21 @@ def read_scans(requests, image_lock=None):
         _scan_lock.release()
 
 
-def _read_region(code, page, region, load_page, header_rows, image_lock, session):
-    from assistant_x.intake.tools import region_ocr
+def _read_region(code, page, region, load_page, header_rows, image_lock, sheets):
+    from functools import partial
+    from assistant_x.intake.tools import region_ocr, sheet_ocr
 
     data = load_page()
     if isinstance(data, dict):
         return data
     if not data:
         return {"status": "limit", "hint": "Request a smaller region."}
+    sheet_reader = None
+    if isinstance(data, sheet_ocr.Scan):
+        if data.page != page or data.region != tuple(region):
+            return {"status": "source_mismatch"}
+        sheet_reader = partial(sheets.read, data, code, image_lock=image_lock)
+        data = data.pair
     primary, secondary, rotation = data
     out = region_ocr.read(*primary, region, image_lock)
     if out.get("ocr", {}).get("grid"):
@@ -447,7 +460,8 @@ def _read_region(code, page, region, load_page, header_rows, image_lock, session
             pixels=primary[0],
             region=region,
             image_lock=image_lock,
-            gpu_session=session,
+            gpu_session=sheets.session,
+            sheet_reader=sheet_reader,
         )
     if len(json.dumps(out, ensure_ascii=False)) > MAX_CHARS:
         return {"status": "limit", "hint": "Select a smaller region."}

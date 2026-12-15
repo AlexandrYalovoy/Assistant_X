@@ -621,6 +621,8 @@ The default scan reader remains CPU-only. For a local comparison, start the serv
 
 In a local Python job, pass a list of 1–16 tuples `(code, page, region, load_page, header_rows)` to `assistant_x.server.page_layout.read_scans`. Each loader returns `page_layout.raster(pdf[page - 1], region)` from the verified original. Use a separate loader for each page. The batch holds one machine lock, renders sequentially and starts at most one GPU worker. `gpu_check.reused` and `gpu_check.seconds` distinguish worker reuse and GPU time from total elapsed time. After a GPU failure, later regions stay on CPU. The worker closes before the lock is released. This internal API does not batch separate MCP calls or change the index.
 
+For a full-sheet cross-check, open the original with `page_layout.snapshot(..., bind=True)` and return `page_layout.raster(page, region, sheet_sha256=digest or "")` from the same snapshot. An unbound snapshot keeps the crop readings only. A matching grid triggers a separate full-page Tesseract pass and, in comparison mode, a CUDA pass. Reuse is limited to one matching page in the same locked batch. `ocr.sheet_check` records the PDF, page, rotation, frame, raster hashes and engine status. `cell.sheet` lists separate, fully enclosed readings from that page. A mismatch with the crop withholds the number. No reading settles an existing conflict.
+
 A separate command compares one to eight printed lines on one PDF page, without changing intake, the index or the library. Repeat `--region` for each line. Coordinates are left, top, right and bottom fractions of the displayed sheet, measured from the top left.
 
 ```console

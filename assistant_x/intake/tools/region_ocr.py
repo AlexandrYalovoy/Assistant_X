@@ -264,7 +264,7 @@ def _recheck(pending, image_lock):
     return conflict
 
 
-def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None, gpu_session=None):
+def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None, gpu_session=None, sheet_reader=None):
     """Only compare the same grid coordinates. Equal readings are still candidates, never ground truth."""
     primary = first["ocr"]
     alternate = second.get("ocr", {})
@@ -292,6 +292,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
 
     started = time.monotonic()
     gpu = cell_gpu.inspect(pixels, region, primary, gpu_session) if pixels is not None else {}
+    sheet = sheet_reader(primary) if sheet_reader is not None else {}
     primary["comparison"] = "aligned"
     pending = []
     review = False
@@ -304,6 +305,12 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
             if match and any(ch.isdecimal() for ch in cell["text"] + c["text"] + match["text"]):
                 cell["gpu"] = match
                 conflict = conflict or cell["text"] != match["text"]
+            full = sheet.get((i, j)) if c["state"] != "open_border" else None
+            if full:
+                values = [box["text"] for box in full.values()]
+                if any(ch.isdecimal() for text in [cell["text"], c["text"], *values] for ch in text):
+                    cell["sheet"] = full
+                    conflict = conflict or any(cell["text"] != text for text in values)
             if conflict:
                 cell.update(state="conflict", readings=[cell["text"], c["text"]], text=None)
             elif cell["state"] in ("uncertain", "open_border") and any(ch.isdecimal() for ch in cell["text"]):

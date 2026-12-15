@@ -11,8 +11,8 @@ import time
 from assistant_x.core import env, lock, proc
 
 
-def project(data, pixels, region, rows):
-    """Only attribute a single fully enclosed line to a cell. Ignore a neighboring line's center."""
+def _boxes(data, pixels, region):
+    """Validate before mapping any detector coordinates onto the displayed sheet."""
     from assistant_x.intake.tools import cuda_route
     from assistant_x.intake.tools.region_ocr import _rect
 
@@ -24,7 +24,15 @@ def project(data, pixels, region, rows):
     for item in data["lines"]:
         x, y, u, v = item["box"]
         boxes.append((_rect(region, [x / w, y / h, u / w, v / h]), item["text"].strip()))
+    return boxes
 
+
+def project(data, pixels, region, rows):
+    return enclosed(_boxes(data, pixels, region), rows)
+
+
+def enclosed(boxes, rows):
+    """Only attribute a single fully enclosed line to a cell. Ignore a neighboring line's center."""
     matches = {}
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
@@ -60,23 +68,26 @@ class Session:
                 pass
 
     def inspect(self, pixels, region, primary):
+        return enclosed(self.boxes(pixels, region, primary), primary["grid"])
+
+    def boxes(self, pixels, region, primary):
         if not self.enabled:
-            return {}
+            return []
         from assistant_x.intake.tools import cuda_route
 
         meta = primary["gpu_check"] = dict(status="not_configured")
         if not self.folder:
-            return {}
+            return []
         if self.failed:
             meta["status"] = "disabled_after_failure"
-            return {}
+            return []
         started = time.monotonic()
         meta["reused"] = self.worker is not None
         try:
             if self.worker is None:
                 self.worker = cuda_route.Worker(self.folder)
             data = self.worker.send(pixels, timeout=30)
-            readings = project(data, pixels, region, primary["grid"])
+            readings = _boxes(data, pixels, region)
             meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
             return readings
         except (lock.Busy, BlockingIOError):
@@ -89,7 +100,7 @@ class Session:
             meta["seconds"] = round(time.monotonic() - started, 3)
         self.failed = True
         self.close()
-        return {}
+        return []
 
 
 def inspect(pixels, region, primary, session=None):
