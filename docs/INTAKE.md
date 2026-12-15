@@ -709,6 +709,8 @@ For a short ratio with a displaced digit or damaged ending, read the isolated gl
 
 When both powers and unit digits need review in one region, they share a single numeric pass if they fit in 16 slots. A numeric pass uses only the English model when it is already among the configured languages. Otherwise it keeps the configured languages. Word crops keep the full language list on a separate sheet. Larger sets retain their previous per-group limits. The original pass, including all letters and signs, is unchanged.
 
+A raised mark may be read as punctuation or omitted from a unit. For a damaged numerator, the reader can recheck the letters on a temporary copy with the isolated mark removed. A split ratio must have adjacent pieces on the same line. An isolated ink mark just beyond a clipped denominator can trigger review only when clear of other word boxes. Check both the word and the symbol on the original, including `outside_word` cues. Original words stay separate and missing or disputed readings remain subject to review.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console

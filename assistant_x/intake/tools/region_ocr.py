@@ -241,9 +241,13 @@ def read(pixels, dpi, region, image_lock=None):
     )
     scripts = []
     units = []
-    for word, entry in zip(words, meta["words"]):
+    for index, (word, entry) in enumerate(zip(words, meta["words"])):
         mark = script_ocr.locate(pixels, word)
-        unit = unit_ocr.locate(pixels, word)
+        unit = unit_ocr.locate(pixels, word, words)
+        if not unit and not mark and index + 1 < len(words):
+            pair = unit_ocr.joined(word, words[index + 1], pixels.shape)
+            if pair and (unit := unit_ocr.locate(pixels, pair)):
+                entry = dict(text=word[4] + " " + words[index + 1][4], region=_rect(region, pair[:4]))
         if mark:
             mark["symbol"] = _rect(region, mark["symbol"])
             scripts.append(dict(entry, **mark))

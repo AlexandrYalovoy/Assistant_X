@@ -98,3 +98,54 @@ def test_one_bounded_batch_with_timeout(monkeypatch):
     region_ocr.recheck(sample(), REGION, out)
     assert calls == [16]
     assert [item["retry"]["status"] for item in entries] == ["ocr_timeout"] * 16 + ["limit"] * 3
+
+
+@pytest.mark.parametrize("raw", ["m%/h", "m\u201c/h", "m\x60/h"])
+def test_punctuation_requires_visible_raised_digit(monkeypatch, raw):
+    entry = inspect(monkeypatch, sample(first=True), raw, ["3"])
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate="m3/h")
+    assert not unit_ocr.locate(sample(first=True, flat=True), (0, 0, 1, 1, raw))
+
+
+def test_preserve_source_words_and_reread_damaged_neighbor(monkeypatch):
+    left, right = (0, 0, 0.42, 1, "m3"), (0.44, 0, 1, 1, "/u")
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([left, right], "eng"))
+
+    def read(images, lock, *, numeric):
+        assert not numeric and len(images) == 2
+        return "checked", ["m/h", "3"]
+
+    monkeypatch.setattr(cell_ocr, "batch", read)
+    pixels = sample(first=True)
+    out = page_layout._read_region("test", 1, REGION, lambda: ((pixels, 360), None, 0), 0, None, None)
+    assert [w["text"] for w in out["ocr"]["words"]] == ["m3", "/u"]
+    entry = out["ocr"]["uncertain_units"][0]
+    assert entry["text"] == "m3 /u" and entry["region"] == REGION
+    assert entry["retry"] == dict(status="conflict", text="m/h", digit="3", candidate="m3/h")
+    assert not unit_ocr.joined(left, (0.65, 0, 1, 1, "/u"), pixels.shape)
+    assert not unit_ocr.joined((0, 0, 0.42, 0.45, "m3"), (0.44, 0.5, 1, 1, "/u"), pixels.shape)
+    assert not unit_ocr.joined(left, (0.44, 0, 1, 1, "/h"), pixels.shape)
+
+
+@pytest.mark.parametrize("letters,digit", [("M/4", "3"), ("m/h", "2"), ("m/s3", "3")])
+def test_unknown_or_contradictory_numerator_is_not_silently_replaced(monkeypatch, letters, digit):
+    entry = inspect(monkeypatch, sample(first=True), "m3/u", [letters, digit])
+    assert entry["retry"]["status"] == "conflict"
+    assert "candidate" not in entry["retry"]
+
+
+def test_clipped_unit_never_borrows_a_neighbor(monkeypatch):
+    image = np.full((100, 200), 255, dtype=np.uint8)
+    image[40:80, 10:100] = sample(flat=True)
+    image[29:52, 102:115] = 0
+    main = (0.05, 0.4, 0.5, 0.8, "kg/m")
+    mark = unit_ocr.locate(image, main)
+    assert mark["outside_word"] and mark["symbol"] == pytest.approx([0.51, 0.29, 0.575, 0.52])
+    assert not unit_ocr.locate(image, main, [(0.51, 0.29, 0.575, 0.52, "3")])
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([main], "eng"))
+    monkeypatch.setattr(cell_ocr, "batch", lambda *_, numeric: ("checked", ["3"]))
+    result = page_layout._read_region("test", 1, REGION, lambda: ((image, 360), None, 0), 0, None, None)
+    entry = result["ocr"]["uncertain_units"][0]
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate="kg/m3")
+    image[65, 117] = 0
+    assert not unit_ocr.locate(image, main)

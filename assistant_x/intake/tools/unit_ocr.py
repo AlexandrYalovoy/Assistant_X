@@ -11,7 +11,23 @@ from assistant_x.intake.tools import cell_ocr, script_ocr
 RATIO = re.compile(r"([^\W\d_]{1,4})/([^\W\d_]{1,4})([23>\u00ae\u00b0?]?)")
 DAMAGED = re.compile(r"(?:[>\u00ae\u0417\u0437]$|^[a-z]+[A-Z][a-z]*/[A-Z]{1,3}[23]$)")
 SUFFIX = re.compile(r"[>\u00ae\u0417\u0437\u00b0?23\u00b2\u00b3]$")
-MISSING = re.compile(r"(?<=[m\u043c])[\u00b0?](?=/|$)")
+MISSING = re.compile(r"(?<=[m\u043c])[\u00b0?\x60%\u2018\u2019\u201c\u201d](?=/|$)")
+BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
+
+
+def joined(left, right, shape):
+    """Consider two close pieces of a damaged ratio on the same line. Keep the source words separate."""
+    if not re.fullmatch(r"[m\u043c][23]", left[4]) or not re.fullmatch(r"/[^\W\d_]{1,4}", right[4]):
+        return None
+    if UNIT_RATIO.fullmatch(left[4] + right[4]):
+        return None
+    h, w = shape
+    x, y, u, v = left[:4]
+    a, b, c, d = right[:4]
+    height = min(d - b, v - y)
+    if not 0 <= (a - u) * w <= 0.18 * height * h or min(v, d) - max(y, b) < 0.82 * height:
+        return None
+    return x, min(y, b), c, max(v, d), left[4] + right[4]
 
 
 def _crop(pixels, region, rect):
@@ -24,16 +40,46 @@ def _crop(pixels, region, rect):
     ]
 
 
-def locate(pixels, word):
+def _adjacent(pixels, y, u, v, neighbors):
+    """A clipped denominator can end just before a detached digit. Never borrow another word's ink."""
+    import numpy as np
+
+    h, w = pixels.shape
+    size = v - y
+    top = y - size // 2
+    right = u + round(0.75 * size)
+    if top < 0 or right > w:
+        return None
+    mask = pixels[top:v, u:right] < 155
+    rows, cols = np.nonzero(mask)
+    if not len(rows):
+        return None
+    a, b, c, d = map(int, (cols.min(), rows.min(), cols.max() + 1, rows.max() + 1))
+    if not (1 <= a <= 0.18 * size and b >= 1 and c <= mask.shape[1] - 0.1 * size and mask[:, a:c].any(axis=0).all()):
+        return None
+    if not (0.4 * size <= d - b <= 0.72 * size and 0.28 * (d - b) <= c - a <= 0.88 * (d - b)):
+        return None
+    if top + b > y - 0.1 * size or top + d > y + 0.5 * size:
+        return None
+    rect = [(u + a) / w, (top + b) / h, (u + c) / w, (top + d) / h]
+    if any(x < rect[2] and r > rect[0] and t < rect[3] and bottom > rect[1] for x, t, r, bottom, _ in neighbors):
+        return None
+    return dict(side="denominator", symbol=rect, reread_letters=False, outside_word=True)
+
+
+def locate(pixels, word, neighbors=()):
     """Only inspect a short, unnumbered ratio or a suspect script mix with a separate last glyph."""
     raw = word[4].rstrip(".,;")
     if "/" not in raw:
         return None
     stripped = MISSING.sub("", raw)
-    if len(raw) - len(stripped) > 1 or not (parts := RATIO.fullmatch(stripped)):
+    known = UNIT_RATIO.fullmatch(stripped)
+    broken = not known and BROKEN.fullmatch(raw)
+    parts = RATIO.fullmatch(stripped)
+    if len(raw) - len(stripped) > 1 or not (parts or broken):
         return None
     damaged = DAMAGED.search(raw)
-    if not damaged and (not UNIT_RATIO.fullmatch(stripped) or parts[3]):
+    if not broken and not damaged and (not known or parts[3]):
         return None
     height, width = pixels.shape
     x, y, u, v = (round(p * s) for p, s in zip(word[:4], (width, height, width, height)))
@@ -45,7 +91,9 @@ def locate(pixels, word):
         boxes.pop()
     if len(boxes) < 3:
         return None
-    raised = [g for g in boxes if g[1] <= 0.12 * h and 0.33 * h <= g[3] - g[1] <= 0.68 * h and g[3] < 0.7 * h]
+    raised = [g for g in boxes if g[1] <= 0.16 * h and 0.3 * h <= g[3] - g[1] <= 0.68 * h and g[3] < 0.72 * h]
+    if not raised and known and raw == word[4] == stripped and raw.endswith(("m", "\u043c")):
+        return _adjacent(pixels, y, u, v, neighbors)
     if len(raised) > 1 or (not raised and not damaged):
         return None
     mark = raised[0] if raised else boxes[-1]
@@ -56,12 +104,14 @@ def locate(pixels, word):
     _, top, right, bottom = boxes[i - 1]
     if a - right > 0.32 * h or (raised and bottom - d < 0.23 * h) or bottom - top < 0.3 * h:
         return None
-    if i == len(boxes) - 1 and (damaged or parts[2].endswith(("m", "\u043c"))):
+    if i == len(boxes) - 1 and not broken and (damaged or parts[2].endswith(("m", "\u043c"))):
+        if not damaged and not any(g[3] - g[1] >= 0.6 * h for g in boxes[:i]):
+            return None
         side = "denominator"
     elif (
         not damaged
-        and i == len(boxes) - 3
-        and parts[1].endswith(("m", "\u043c"))
+        and 1 <= len(boxes) - i - 2 <= len(raw.split("/")[1])
+        and ((broken and i == 1) or (not broken and parts[1].endswith(("m", "\u043c"))))
         and boxes[i + 1][3] - boxes[i + 1][1] >= 0.65 * h
     ):
         side = "numerator"
@@ -72,7 +122,7 @@ def locate(pixels, word):
     return dict(
         side=side,
         symbol=[(x + a) / width, (y + b) / height, (x + c) / width, (y + d) / height],
-        reread_letters=bool(damaged),
+        reread_letters=bool(damaged or broken),
     )
 
 
@@ -99,7 +149,13 @@ def _result(entry, digit, letters):
             return retry
         if letters[-1].isdigit() and letters[-1] != digit:
             return retry
-        base = SUFFIX.sub("", letters)
+        if entry["side"] == "numerator":
+            first = raw.split("/")[0].strip()
+            if first[-1].isdigit() and first[-1] != digit:
+                return retry
+            base = letters
+        else:
+            base = SUFFIX.sub("", letters)
     else:
         base = MISSING.sub("", raw)
     if digit not in ("2", "3") or not UNIT_RATIO.fullmatch(base):
@@ -108,9 +164,24 @@ def _result(entry, digit, letters):
     candidate = base[:pos] + digit + base[pos:]
     if base[pos - 1] in ("m", "\u043c") and UNIT_RATIO.fullmatch(candidate):
         retry["candidate"] = candidate
-        if base == raw:
+        if base == raw and not entry.get("outside_word"):
             retry["status"] = "candidate"
     return retry
+
+
+def _letters(pixels, region, entry):
+    """Cut the raised glyph out of the temporary numerator before rereading the unit letters."""
+    import numpy as np
+
+    image = _crop(pixels, region, entry["region"])
+    if entry["side"] == "numerator":
+        start, _, stop, _ = entry["region"]
+        x, _, u, _ = entry["symbol"]
+        if not start < x < u < stop:
+            return None
+        i, j = (round((p - start) * image.shape[1] / (stop - start)) for p in (x, u))
+        image = np.hstack((image[:, :i], image[:, j:]))
+    return _resize(image, 32)
 
 
 def prepare(pixels, region, entries):
@@ -120,13 +191,12 @@ def prepare(pixels, region, entries):
     for entry in entries:
         if "symbol" not in entry:
             continue
-        sizes = [(entry["symbol"], 42)]
-        if entry["reread_letters"]:
-            sizes.insert(0, (entry["region"], 32))
-        if len(images) + len(sizes) > cell_ocr.MAX_CELLS:
+        if len(images) + 1 + int(entry["reread_letters"]) > cell_ocr.MAX_CELLS:
             entry["retry"] = dict(status="limit")
             continue
-        tiles = [_resize(_crop(pixels, region, rect), size) for rect, size in sizes]
+        tiles = [_resize(_crop(pixels, region, entry["symbol"]), 42)]
+        if entry["reread_letters"]:
+            tiles.insert(0, _letters(pixels, region, entry))
         if any(tile is None for tile in tiles):
             continue
         images.extend(tiles)
