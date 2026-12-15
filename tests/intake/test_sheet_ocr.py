@@ -174,7 +174,8 @@ def test_unbound_source_mismatch_and_grid_failure_skip_sheet_ocr(source):
     assert page_layout.read_scans([job(data, 2), job(data, area=[0, 0, 1, 1])]) == [{"status": "source_mismatch"}] * 2
     data.pair[1][0][:] = 255
     result = page_layout.read_scans([job(data)])[0]
-    assert result["status"] == "review_required" and "sheet_check" not in result["ocr"] and not log
+    assert result["status"] == "review_required" and not log
+    assert result["ocr"]["sheet_check"] == {"status": "no_aligned_grid"}
 
 
 def test_render_only_from_a_bound_snapshot_and_keep_displayed_rotation():

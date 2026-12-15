@@ -1208,11 +1208,19 @@ def book_map(code: str, page: int | None = None) -> str:
 @logged
 @needs_base
 def inspect_page(
-    code: str, page: int, region: list[float] | None = None, header_rows: int = 1, read_scan: bool = False
+    code: str,
+    page: int,
+    region: list[float] | None = None,
+    header_rows: int = 1,
+    read_scan: bool = False,
+    check_sheet: bool = False,
+    expected_sha256: str = "",
 ) -> dict:
     """Read layout candidates from one original PDF page. Set header_rows (0 to 6) for ruled tables.
     Optional region is [left, top, right, bottom] in 0..1 fractions of the displayed sheet from the top left.
-    For a scan select one small region and set read_scan=true for local CPU OCR. Pass returned regions to page_image. Verify headers, powers, arrowheads and junctions visually before use."""
+    For a scan select one small region and set read_scan=true for local CPU OCR. Use check_sheet=true to
+    cross-check a disputed table against the full sheet. Pass a previous pdf_sha256 as expected_sha256
+    to require the same revision. Verify headers, powers, arrows and junctions visually with page_image."""
     from assistant_x.server import page_layout
 
     if not page_layout.region_ok(region):
@@ -1221,6 +1229,10 @@ def inspect_page(
         return {"status": "invalid_header_rows"}
     if type(read_scan) is not bool or (read_scan and region is None):
         return {"status": "region_required"}
+    if type(check_sheet) is not bool or (check_sheet and not read_scan):
+        return {"status": "invalid_sheet_check"}
+    if not isinstance(expected_sha256, str) or (expected_sha256 and not re.fullmatch("[0-9a-f]{64}", expected_sha256)):
+        return {"status": "invalid_expected_sha256"}
     busy = common.maintenance(lib().cfg["index_dir"])
     if busy:
         release_pdfs()
@@ -1233,6 +1245,8 @@ def inspect_page(
 
     def load_page():
         with _pdf_lock, page_layout.snapshot(lp(path), lambda: _open_pdf(path), bind=True) as (pdf, digest):
+            if expected_sha256 and digest != expected_sha256:
+                return {"status": "source_mismatch", "source_check": "changed_or_unavailable"}
             if pdf.needs_pass:
                 return {"status": "protected"}
             if not 1 <= page <= pdf.page_count:
@@ -1240,6 +1254,8 @@ def inspect_page(
             selected = pdf[page - 1]
             provenance.update(page_layout.provenance(selected, digest))
             if read_scan:
+                if check_sheet:
+                    return page_layout.raster(selected, region, sheet_sha256=digest or "")
                 return page_layout.raster(selected, region)
             result = page_layout.inspect(selected, region, header_rows)
             result.update(code=code, pdf_page=page)

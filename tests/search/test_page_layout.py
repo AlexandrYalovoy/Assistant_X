@@ -252,6 +252,59 @@ def test_real_contention_prevents_scan_even_with_an_inherited_token(drawing, tmp
     assert lock.holder() is None
 
 
+def test_explicit_sheet_check_binds_review_strips_and_rejects_a_new_revision(drawing, monkeypatch):
+    from assistant_x.intake.tools import region_ocr
+    from assistant_x.server import page_layout
+
+    calls = []
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+
+    def fake(png, dpi, psm):
+        assert not server._pdf_lock.locked()
+        calls.append(psm)
+        if psm == 3:
+            return [(0.41, 0.2, 0.45, 0.22, "0.5")], "eng"
+        if fitz.Pixmap(png).width < 500:
+            return [], "eng"
+        return [(0.41, 0.59, 0.45, 0.64, "05")], "eng"
+
+    monkeypatch.setattr(region_ocr, "tesseract", fake)
+    args = dict(region=[0, 0.04, 1, 0.32], read_scan=True, header_rows=2)
+    initial = inspect(drawing, 4, **args)
+    digest = initial["pdf_sha256"]
+    assert 3 not in calls and "sheet_check" not in initial["ocr"]
+    result = inspect(drawing, 4, check_sheet=True, expected_sha256=digest, **args)
+    assert calls.count(3) == 1 and result["status"] == "review_required"
+    meta = result["ocr"]
+    assert meta["sheet_check"]["pdf_sha256"] == digest and meta["sheet_check"]["pdf_page"] == 4
+    cell = meta["grid"][2][1]
+    assert cell["sheet"]["cpu"]["text"] == "0.5" and cell["text"] is None
+    review = meta["review_regions"]
+    first = review["rows"][0]
+    assert first["row"] == 3 and 2 in first["columns"]
+    for strip in (review["header"], first["region"]):
+        assert page_layout.region_ok(strip) and strip[0] == 0 and strip[2] == 1
+    assert first["region"][1] < cell["region"][1] < cell["region"][3] < first["region"][3]
+    assert review["header"][3] < first["region"][3]
+    calls.clear()
+    assert inspect(drawing, 4, check_sheet=True, expected_sha256="b" * 64, **args)["status"] == "source_mismatch"
+    assert inspect(drawing, 4, expected_sha256="bad", **args)["status"] == "invalid_expected_sha256"
+    assert inspect(drawing, 4, check_sheet=True)["status"] == "invalid_sheet_check"
+    assert not calls
+    monkeypatch.setattr(page_layout, "SNAPSHOT_LIMIT", 1)
+    assert inspect(drawing, 4, check_sheet=True, expected_sha256=digest, **args)["status"] == "source_mismatch"
+    fallback = inspect(drawing, 4, check_sheet=True, **args)
+    assert fallback["ocr"]["sheet_check"]["status"] == "unbound" and 3 not in calls
+
+
+def test_disputed_row_without_a_header_does_not_invent_a_header_region():
+    from assistant_x.server import page_layout
+
+    row = [dict(state="conflict", region=[0.3, 0.01, 0.5, 0.99])]
+    result = page_layout._review_regions([row], 0)
+    assert result == {"header": None, "rows": [{"row": 1, "columns": [1], "region": [0, 0, 1, 1]}]}
+
+
 def test_scan_grid_preserves_uncertainty_and_position(drawing, monkeypatch):
     from assistant_x.intake.tools import region_ocr
 

@@ -435,6 +435,24 @@ def read_scans(requests, image_lock=None):
         _scan_lock.release()
 
 
+def _review_regions(grid, header_rows):
+    """Horizontal strips preserve the row label and units even when they lie outside the OCR crop."""
+
+    def strip(cells):
+        top = min(cell["region"][1] for cell in cells)
+        bottom = max(cell["region"][3] for cell in cells)
+        pad = min(0.02, (bottom - top) / 3)
+        return [0, max(0, round(top - pad, 6)), 1, min(1, round(bottom + pad, 6))]
+
+    headers = [cell for row in grid[:header_rows] for cell in row]
+    rows = []
+    for i, row in enumerate(grid[header_rows:], header_rows + 1):
+        columns = [j for j, c in enumerate(row, 1) if c["state"] != "candidate" or c.get("header_check")]
+        if columns:
+            rows.append(dict(row=i, columns=columns, region=strip(row)))
+    return dict(header=strip(headers) if headers else None, rows=rows)
+
+
 def _read_region(code, page, region, load_page, header_rows, image_lock, sheets):
     from functools import partial
     from assistant_x.intake.tools import region_ocr, sheet_ocr
@@ -463,6 +481,11 @@ def _read_region(code, page, region, load_page, header_rows, image_lock, sheets)
             gpu_session=sheets.session,
             sheet_reader=sheet_reader,
         )
+    if sheet_reader and "ocr" in out:
+        primary_ocr = out["ocr"]
+        primary_ocr.setdefault("sheet_check", {"status": "no_aligned_grid"})
+        if primary_ocr.get("grid") and out["status"] == "review_required":
+            primary_ocr["review_regions"] = _review_regions(primary_ocr["grid"], header_rows)
     if len(json.dumps(out, ensure_ascii=False)) > MAX_CHARS:
         return {"status": "limit", "hint": "Select a smaller region."}
     return dict(
