@@ -216,6 +216,10 @@ def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False
         cue, preferred = project_sheets.select(lib, query, rows, word_ids, quoted)
         if preferred:
             return cue, preferred
+        if not QUOTED_RX.search(query) and not PAREN_REF.search(query):
+            cue, preferred = source_sheets.locate(lib, query, rows, word_ids)
+            if preferred:
+                return cue, preferred
     labels = set(PAREN_REF.findall(query))
     year = re.search(rf"\b(?:{lang.alt('publication_year_words')})\b", query, re.I)
     genre = re.search(rf"\b(?:{lang.alt('source_genres')})\b", query, re.I)

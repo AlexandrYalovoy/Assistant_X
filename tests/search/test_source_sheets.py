@@ -162,6 +162,72 @@ def test_ordered_passage_outside_title_within_two_page_limit(sheets):
     assert not choose(sheets, q)[1]
 
 
+def test_location_requires_the_exact_number_and_a_unique_detail(sheets):
+    title = "Valley polymer pipe letter No. 405-A dated 2019"
+    body = "Inner surface roughness and thermal expansion"
+    replace_source(sheets, "A", title, "Pipe catalog", body)
+    replace_source(sheets, "B", title.replace("405-A", "406-A"), "Catalog", body)
+    q = "Which page in Valley polymer pipe letter No. 405-A dated 2019 gives inner surface roughness?"
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert choose(sheets, q.replace("405-A", "406-A")) == ("source_detail", [4])
+    assert not choose(sheets, q, ids=[3])[1]
+    for changed in (
+        q.replace("405-A", "405"),
+        q.replace("2019", "2020"),
+        q.replace("No. 405-A", ""),
+        q.replace("inner surface roughness", "surface roughness"),
+        q + " PDF 1",
+        q + " No. 406-A",
+        q + " Rev2",
+    ):
+        assert not choose(sheets, changed)[1]
+    replace_source(sheets, "A", title, body, body)
+    assert not choose(sheets, q)[1]
+
+
+def test_location_model_and_reviewed_row(sheets):
+    title = "Riverside meter ZX417"
+    replace_source(sheets, "A", title, "Minimum density", "Minimum density moisture limits")
+    q = "Where does Riverside ZX417 specify minimum density and moisture limits?"
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert not choose(sheets, q.replace("ZX417", "ZX41"))[1]
+    assert not choose(sheets, q.replace("Riverside", "Hilltop"))[1]
+    rows = {71: dict(code="A", page=2, kind="text", ocr_review=True)}
+    assert review_rank.requested_pages(sheets, q, rows, [1]) == ("source_detail", [71])
+
+
+def test_location_needs_an_explicit_parent_and_declines_tied_parts(sheets):
+    sheets.con.execute("ALTER TABLE docs ADD COLUMN parent TEXT")
+    title = "Technical station report ABC HPS 12.03.91"
+    q = "Which sheet of station report ABC HPS 12.03.91 shows liquid phase density limits?"
+    body = "Liquid phase density limits"
+    replace_source(sheets, "A", title, "Catalog", body)
+    replace_source(sheets, "B", title + " brochure", "Data", "Liquid phase")
+    assert not choose(sheets, q)[1]
+    sheets.con.execute("UPDATE docs SET parent='A' WHERE code='B'")
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert not choose(sheets, q.replace("HPS", "NPS"))[1]
+    replace_source(sheets, "B", title + " brochure", body, "Liquid phase")
+    assert not choose(sheets, q)[1]
+
+
+def test_numbered_long_source_limits_second_search_to_the_eligible_code(sheets):
+    q = "Where does Valley energy order No. 522 specify thermal transfer coefficient units?"
+    replace_source(sheets, "A", "Valley energy order No. 522", "Cover", "Thermal transfer coefficient units")
+    sheets.con.executemany("INSERT INTO pages VALUES ('A',?,'Other')", [(p,) for p in range(3, 14)])
+    calls = []
+
+    def more(query, n, codes):
+        calls.append((query, n, codes))
+        return [2, 4]
+
+    sheets.word_search = more
+    assert choose(sheets, q, ids=[1]) == ("source_detail", [2])
+    assert calls == [(q, 48, ["A"])]
+    sheets.word_search = lambda *args, **kwargs: [4]
+    assert not choose(sheets, q, ids=[1])[1]
+
+
 def test_named_card_keeps_priority_and_rejects_another_document(lib, monkeypatch):
     from assistant_x.search import ocr_index
 

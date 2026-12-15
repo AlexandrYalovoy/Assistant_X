@@ -17,6 +17,8 @@ MODEL = re.compile(
 )
 DATE = re.compile(r"\b\d{2}\.\d{2}\.\d{4}\b")
 PROPOSAL = re.compile(r"(?=[\w-]*\d)[^\W_]+(?:-[^\W_]+){2,}")
+LOCATE = re.compile(rf"\b(?:{lang.alt('location_words')}|{lang.alt('page_words')}|{lang.alt('page_query_words')})\b", re.I)
+NUMBER = re.compile(r"(?:\u2116|#|\bno\.)\s*(\d\w*(?:[./-]\w+)*)", re.I)
 
 
 def _titles(lib, word_ids):
@@ -42,6 +44,79 @@ def _select(lib, rows, code, pages, cue):
 
 def _terms(text):
     return {w for w in common.tokens(text, drop_stop=True) if w.isalpha() and len(w) >= 3}
+
+
+def _source_terms(query, titles):
+    """Match an unquoted source by its number, model or acronym, never a year alone."""
+    numbers = NUMBER.findall(query.lower())
+    if len(numbers) > 1 or REVISION.search(query):
+        return {}
+    tokens = common.EXACT_RX.findall(query)
+    numeric = {t.lower() for t in tokens if any(c.isdigit() for c in t)}
+    acronyms = {t.lower() for t in tokens if t.isalpha() and t.isupper() and len(t) >= 3}
+    models = {t for t in numeric if len(t) >= 4 and any(c.isalpha() for c in t)}
+    if not (numbers or models or acronyms):
+        return {}
+    words = _terms(LOCATE.sub(" ", query)) - common.STOP
+    matched = {}
+    for code, title in titles:
+        if numbers and NUMBER.findall(title.lower()) != numbers:
+            continue
+        if not (numeric | acronyms).issubset(common.EXACT_RX.findall(title.lower())):
+            continue
+        terms = _terms(title)
+        if len(words & terms) >= (1 if models else 3):
+            matched[code] = words - terms
+    return matched
+
+
+def _detail_pages(lib, code, query, word_ids, single):
+    pages = _pages(lib, code)
+    if pages:
+        return pages
+    # A number can displace the detail page from the original hits. Restrict
+    # supplemental hits to the same filtered code even if it has other parts.
+    ids = list(word_ids[:200])
+    if single and NUMBER.search(query):
+        ids.extend(lib.word_search(query, n=48, codes=[code]))
+    return dict(
+        lib.con.execute(
+            f"""SELECT DISTINCT p.page,substr(p.text,1,12000) FROM chunks c
+            JOIN pages p ON p.code=c.code AND p.page=c.page
+            WHERE c.code=? AND c.kind='text' AND c.id IN ({",".join("?" for _ in ids)})""",
+            [code, *ids],
+        )
+    )
+
+
+def locate(lib, query, rows, word_ids):
+    """Find a unique detail page within one filtered source or its explicitly linked parts."""
+    if not LOCATE.search(query):
+        return None, []
+    matched = _source_terms(query, _titles(lib, word_ids))
+    if not 1 <= len(matched) <= 4 or any(len(terms) < 3 for terms in matched.values()):
+        return None, []
+    if len(matched) > 1:
+        roots = lib.con.execute(
+            f"SELECT DISTINCT coalesce(nullif(parent,''),code) FROM docs WHERE code IN ({','.join('?' for _ in matched)})",
+            list(matched),
+        ).fetchall()
+        if len(roots) != 1 or roots[0][0] not in matched:
+            return None, []
+    scores = {}
+    for code, wanted in matched.items():
+        pages = _detail_pages(lib, code, query, word_ids, len(matched) == 1)
+        if not pages:
+            return None, []
+        for p, text in pages.items():
+            if text:
+                scores[code, p] = len(wanted & _terms(text))
+    best = max(scores.values(), default=0)
+    leaders = [key for key, score in scores.items() if score == best]
+    if best < 3 or len(leaders) != 1:
+        return None, []
+    code, page = leaders[0]
+    return _select(lib, rows, code, [page], "source_detail")
 
 
 def _positions(lines, words, wanted, *, must_reach_end=False):
