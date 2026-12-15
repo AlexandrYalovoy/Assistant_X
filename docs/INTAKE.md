@@ -699,6 +699,8 @@ For negative powers with separated glyphs, the original must show a short raised
 
 Large lowered marks read as a comma also require inspection. A short punctuation mark alone is insufficient. Suspect unit tokens such as `mg/dm°` and `m°/day` appear with their word regions in `ocr.uncertain_units` or `ocr.comparison_uncertain_units` at the second scale, even outside the detected table. These are warnings only. Keep `mg/dm³` and `mg/dm3` equivalent for comparison and preserve the source spelling.
 
+For comparison, a square or cube in a recognized ratio can use a plain digit. Examples include `kg/m³`, `m²/g` and `m³/(m²·h)`. Keep the case, operators and grouping intact. Standalone symbols, signs and powers of ten retain their spelling. The comparison does not convert units or update the index.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console

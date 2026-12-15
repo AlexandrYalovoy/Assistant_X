@@ -115,12 +115,20 @@ EXPRESSION = re.compile(
     re.I,
 )
 LETTER_EQUATION = re.compile(r"\([^\W\d_]\.\d{1,3}(?:\.\d{1,3})?\)(?:<br>)?[ \t]*$", re.M)
-_CUBIC_DECIMETER = re.compile(r"(?<![\w/])(?:mg/dm|\u043c\u0433/\u0434\u043c)\u00b3(?!\w)")
+_LENGTH = r"(?:N?m|[cdm]m|[\u0434\u0441\u043c]?\u043c)[23\u00b2\u00b3]?"
+_MASS = r"(?:[km\u00b5\u03bc]?g|(?:\u043c\u043a|[\u043a\u043c])?\u0433)"
+_TIME = r"(?:s|h|min|day|\u0441|\u0447|\u043c\u0438\u043d|\u0441\u0443\u0442)"
+_FACTOR = rf"(?:{_LENGTH}|{_MASS}|{_TIME}|K|W|\u041a|\u0412\u0442)"
+_PRODUCT = rf"{_FACTOR}(?:[ \t]*[\u00b7\u22c5*][ \t]*{_FACTOR}){{1,2}}"
+_RATIO = re.compile(rf"(?<![\w/]){_FACTOR}[ \t]*/[ \t]*(?:{_FACTOR}|\({_PRODUCT}\))(?![\w/])")
+_PLAIN_POWER = str.maketrans("\u00b2\u00b3", "23")
 
 
 def value_key(text):
     """Plain text spelling for value comparison only. Never rewrite quotes, variables or stored text."""
-    return _CUBIC_DECIMETER.sub(lambda m: m[0][:-1] + "3", text)
+    if "/" not in text or ("\u00b2" not in text and "\u00b3" not in text):
+        return text
+    return _RATIO.sub(lambda m: m[0].translate(_PLAIN_POWER), text)
 
 
 UNCERTAIN_UNIT = re.compile(

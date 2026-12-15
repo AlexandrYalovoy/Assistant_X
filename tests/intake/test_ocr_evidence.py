@@ -17,6 +17,34 @@ def test_technical_spelling_is_conservative():
     assert ev.normalized("A3,2 / 3,2 mm") == "A3,2 / 3.2 mm"
 
 
+def test_compound_units_only_equate_explicit_square_and_cube_spellings():
+    for text in (
+        "kg/m3",
+        "m2/g",
+        "Nm3/h",
+        "mg/dm3",
+        "m3/(m2\u00b7h)",
+        "W/(m2 * K)",
+        "\u00b5g/m3",
+        "\u043c2/\u0433",
+        "\u043a\u0433/(\u043c3\u00b7\u0447)",
+        "\u043c3/\u0441\u0443\u0442",
+    ):
+        raised = text.replace("2", "\u00b2").replace("3", "\u00b3")
+        assert ev.compare("5 " + raised, "5 " + text) == "format"
+    for a, b in (
+        ("m\u00b3/h", "m2/h"),
+        ("Mg/m\u00b3", "mg/m3"),
+        ("kG/m\u00b3", "kG/m3"),
+        ("X/m\u00b3", "X/m3"),
+        ("m\u00b3/s1", "m3/s1"),
+        ("m\u00b3/(m\u00b2*h)", "m3/(m2/h)"),
+        ("10\u207b\u00b3 kg/m\u00b3", "103 kg/m3"),
+        ("kg/m\u00b3", "kg/m"),
+    ):
+        assert ev.compare(a, b) == "conflict"
+
+
 def test_counter_reports_duplicate_scale_loss_without_rewriting_readings():
     delta = ev.difference("2,3 2,3 23 4.0 X", "2.3 23 23 4,0 x")
     assert delta == dict(lost={"2.3": 1}, added={"23": 1}, scale=[["2.3", "23"]])
