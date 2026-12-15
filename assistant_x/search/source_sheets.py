@@ -21,6 +21,8 @@ PROPOSAL = re.compile(r"(?=[\w-]*\d)[^\W_]+(?:-[^\W_]+){2,}")
 LOCATE = re.compile(rf"\b(?:{lang.alt('location_words')}|{lang.alt('page_words')}|{lang.alt('page_query_words')})\b", re.I)
 NUMBER = re.compile(r"(?:\u2116|#|\bno\.)\s*(\d\w*(?:[./-]\w+)*)", re.I)
 SPLIT_LETTER = re.compile(r"(?<=[^\W\d_])[ \t]*~~([^\W\d_])~~[ \t]*(?=[^\W\d_])")
+# Compact product identifiers only. Leave hyphenated equipment tags to the site lookup.
+MODEL_ID = re.compile(r"\b[^\W\d_]{2,}(?:\d{2,}|-\d+[^\W\d_]{2,})[\w./-]*")
 
 
 def _titles(lib, word_ids):
@@ -62,14 +64,15 @@ def _source_terms(query, titles):
     for code, title in titles:
         if numbers and NUMBER.findall(title.lower()) != numbers:
             continue
-        if not (numeric | acronyms).issubset(common.EXACT_RX.findall(title.lower())):
+        identity = set(common.EXACT_RX.findall(title.lower()))
+        if not numeric <= identity or (not numbers and not acronyms <= identity):
             continue
         terms = _terms(title)
         if not (numbers or models or acronyms):
             if numeric or len(terms) < 5 or not terms <= words or any(c.isdigit() for c in title):
                 continue
-        if len(words & terms) >= (1 if models else 3):
-            matched[code] = words - terms
+        if len(words & terms) >= (1 if models and not numbers else 3):
+            matched[code] = (words - terms, acronyms - identity)
     return matched
 
 
@@ -128,11 +131,19 @@ def _matching_rows(text, wanted):
 
 def locate(lib, query, rows, word_ids):
     """Find a unique detail or a repeated table within one filtered source and its linked parts."""
-    if not LOCATE.search(query):
+    implicit_model = not LOCATE.search(query)
+    if implicit_model and (len(MODEL_ID.findall(query)) != 1 or NUMBER.search(query)):
         return None, []
     matched = _source_terms(query, _titles(lib, word_ids))
-    if not 1 <= len(matched) <= 4 or any(len(terms) < 3 for terms in matched.values()):
+    if not 1 <= len(matched) <= 4 or any(len(terms) < 3 for terms, _ in matched.values()):
         return None, []
+    # A manual and a type description can share a model. Require two more
+    # matching title words before preferring one over an unrelated record.
+    if implicit_model and len(matched) > 1:
+        by_missing = sorted((len(terms), c) for c, (terms, _) in matched.items())
+        if by_missing[0][0] + 2 <= by_missing[1][0]:
+            code = by_missing[0][1]
+            matched = {code: matched[code]}
     if len(matched) > 1:
         roots = lib.con.execute(
             f"SELECT DISTINCT coalesce(nullif(parent,''),code) FROM docs WHERE code IN ({','.join('?' for _ in matched)})",
@@ -142,25 +153,36 @@ def locate(lib, query, rows, word_ids):
             return None, []
     scores, bodies = {}, {}
     runs = _runs(common.tokens(query, drop_stop=True))
-    for code, wanted in matched.items():
+    for code, (wanted, body_tags) in matched.items():
         pages = _detail_pages(lib, code, query, word_ids, len(matched) == 1, wanted)
         if not pages:
             return None, []
         phrases = {run for run in runs if len(set(run)) == 3 and set(run) <= wanted}
         for p, text in pages.items():
-            if text:
+            if text and (not body_tags or body_tags.issubset(common.EXACT_RX.findall(text.lower()))):
                 scores[code, p] = _detail_score(text, wanted, phrases)
                 bodies[code, p] = text
     best = max(scores.values(), default=(0, 0))
     leaders = [key for key, score in scores.items() if score == best]
     if len(leaders) == 2 and best[0] >= 6 and leaders[0][0] == leaders[1][0]:
         code = leaders[0][0]
-        left, right = (_matching_rows(bodies[key], matched[code]) for key in leaders)
+        left, right = (_matching_rows(bodies[key], matched[code][0]) for key in leaders)
         if left and left == right:
             return _select(lib, rows, code, sorted(p for _, p in leaders), "repeated_rows")
-    if best[0] < 3 or len(leaders) != 1:
+    if best[0] < (4 if implicit_model else 3) or len(leaders) != 1:
         return None, []
     code, page = leaders[0]
+    if implicit_model and (code, page + 1) in bodies:
+        end = bodies[code, page].rstrip()
+        start = re.sub(r"^\s*(?:\d{1,5}\s+)?", "", bodies[code, page + 1])[:500]
+        wanted = matched[code][0]
+        if (
+            end[-1:].isalpha()
+            and start[:1].islower()
+            and len(wanted & _terms(end[-280:])) >= 2
+            and len((wanted & _terms(start)) - _terms(end)) >= 2
+        ):
+            return _select(lib, rows, code, [page, page + 1], "source_detail_pair")
     return _select(lib, rows, code, [page], "source_detail")
 
 

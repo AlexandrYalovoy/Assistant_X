@@ -269,6 +269,45 @@ def test_repeated_table_requires_two_identical_rows_in_the_same_source(sheets):
     assert not choose(sheets, q)[1]
 
 
+def test_numbered_document_can_name_the_acronym_only_on_the_target_page(sheets):
+    title = "Valley process equipment proposal No. 77-A"
+    q = "Where in Valley process equipment proposal No. 77-A is the RXT liquid density measurement range?"
+    body = "RXT liquid density measurement range"
+    replace_source(sheets, "A", title, "Other model", body)
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert not choose(sheets, q.replace("77-A", "77-B"))[1]
+    for other in ("RXT2", "RXT-3", "RXQ"):
+        replace_source(sheets, "A", title, "RXT", body.replace("RXT", other))
+        assert not choose(sheets, q)[1]
+
+
+def test_model_description_needs_clear_title_and_an_unfinished_passage(sheets):
+    name = "Valley meter AB-2ZX.05"
+    q = f"In the {name} product type description, give tariff periods daily interval duration and holiday schedule."
+    front = "Tariff periods and daily interval duration for"
+    body = "2 holiday schedule details"
+    replace_source(sheets, "A", name + " product type description", front, body)
+    replace_source(sheets, "B", name + " handbook", front, body)
+    assert choose(sheets, q) == ("source_detail_pair", [1, 2])
+    replace_source(sheets, "A", name + " product type description", front + ".", body)
+    assert choose(sheets, q) == ("source_detail", [1])
+    assert not choose(sheets, q.replace(".05", ".06"))[1]
+    sheets.con.execute("ALTER TABLE docs ADD COLUMN parent TEXT")
+    replace_source(sheets, "B", name + " product type description", front, body)
+    assert not choose(sheets, q)[1]
+
+
+def test_model_without_page_prompt_can_select_a_linked_form(sheets):
+    sheets.con.execute("ALTER TABLE docs ADD COLUMN parent TEXT")
+    sheets.con.execute("UPDATE docs SET parent='A' WHERE code='B'")
+    name = "Meter XY802"
+    replace_source(sheets, "A", name, "Introduction", "Other equipment")
+    replace_source(sheets, "B", name + " form", "Index", "Measured voltage accuracy and service life")
+    q = f"What measured voltage accuracy and service life does the {name} form specify?"
+    assert choose(sheets, q) == ("source_detail", [4])
+    assert not choose(sheets, q.replace("XY802", "XY803"))[1]
+
+
 def test_named_card_keeps_priority_and_rejects_another_document(lib, monkeypatch):
     from assistant_x.search import ocr_index
 
