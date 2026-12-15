@@ -258,6 +258,9 @@ def test_scan_grid_preserves_uncertainty_and_position(drawing, monkeypatch):
     def fake(png, dpi, psm):
         assert psm == 6 and dpi >= 250
         assert not server._pdf_lock.locked()
+        if fitz.Pixmap(png).width < 500:
+            # The isolated batch has its own coordinates. Never return full-grid boxes for that image.
+            return [], "eng"
         return [
             (0.1, 0.20, 0.13, 0.24, "Tag"),
             (0.41, 0.22, 0.46, 0.26, "Value"),

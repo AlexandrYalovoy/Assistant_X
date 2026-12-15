@@ -68,15 +68,69 @@ def test_two_identical_wrong_readings_do_not_outvote_a_damaged_image(monkeypatch
     assert item["retry"] == dict(dropout=True, text="80", status="candidate")
 
 
-def test_no_retry_on_clean_agreement_headers_open_borders_or_mismatched_geometry(monkeypatch):
+def test_no_retry_on_headers_open_borders_or_mismatched_geometry(monkeypatch):
     monkeypatch.setattr(scan, "tesseract", lambda *_: pytest.fail("unexpected retry"))
-    assert check(result("86"), result("86"), field(False))["status"] == "ocr_candidates"
     for state, headers in (("open_border", 0), ("candidate", 1)):
         item = check(result("-2", state), result("2"), field(), headers)["ocr"]["grid"][0][0]
         assert item["text"] is None and "retry" not in item
     other = result("86")
     other["ocr"]["grid"][0][0]["region"][0] = 0.25
     assert check(result("80"), other, field())["ocr"]["comparison"] == "grid_mismatch"
+
+
+def test_recheck_matching_digits_for_a_lost_decimal(monkeypatch):
+    monkeypatch.setattr(scan, "tesseract", lambda *_: ([(0.1, 0.2, 0.9, 0.8, "8,6")], "eng"))
+    value = check(result("86"), result("86"), field(False))
+    assert value["status"] == "review_required" and "words" not in value["ocr"]
+    cell = value["ocr"]["grid"][0][0]
+    assert cell["text"] is None and cell["readings"] == ["86", "86"]
+    assert cell["retry"]["text"] == "8,6" and not cell["retry"]["dropout"]
+    clean = check(result("8,6"), result("8,6"), field(False))
+    assert clean["status"] == "ocr_candidates" and clean["ocr"]["grid"][0][0]["text"] == "8,6"
+
+
+@pytest.mark.parametrize("state", ["open_border", "uncertain"])
+def test_duplicate_digits_are_withheld_even_without_a_usable_retry(state):
+    out = check(result("12", state), result("12", state), np.full_like(field(), 255))
+    cell = out["ocr"]["grid"][0][0]
+    assert out["status"] == "review_required" and cell["text"] is None
+    assert cell["readings"] == ["12", "12"] and cell["state"] == state
+
+
+def test_remote_speckles_do_not_hide_digits_or_discard_a_sign():
+    pixels = np.full((60, 510), 255, np.uint8)
+    pixels[:, 300:390] = field(False)
+    pixels[15, 5] = pixels[0, 501] = 0
+    assert cells.interior(pixels) is not None
+    pixels[24:26, 147:160] = 0
+    assert cells.interior(pixels) is None
+
+
+@pytest.mark.parametrize("ink,background", [(0, 255), (250, 220)])
+def test_tight_single_column_dark_or_light_rules(ink, background):
+    image = np.full((180, 120), background, np.uint8)
+    image[:, [10, 108]] = ink
+    image[[12, 72, 142], :] = ink
+    mask, columns, rows = scan._geometry(image)
+    grid = scan._grid(mask, columns, rows, [], [0, 0, 1, 1])
+    assert len(grid) == 2 and all(len(row) == 1 and row[0]["state"] == "unread" for row in grid)
+    image[:, 108] = background
+    image[:, 40] = ink
+    assert not scan._geometry(image)[1]
+
+
+def test_sloping_rules_stay_inside_their_local_column_and_text_is_not_a_rule():
+    image = np.full((225, 1200), 255, np.uint8)
+    image[:, [10, 600, 1180]] = 0
+    for y in (30, 100, 170):
+        for x in range(image.shape[1]):
+            image[y + x // 75 : y + x // 75 + 2, x] = 0
+    image[75:81, 60:210] = 0
+    mask, columns, rows = scan._geometry(image)
+    assert len(columns) == len(rows) == 3
+    grid = scan._grid(mask, columns, rows, [], [0, 0, 1, 1])
+    assert all(cell["state"] == "unread" for row in grid for cell in row)
+    assert grid[0][0]["region"][1] < grid[0][1]["region"][1]
 
 
 @pytest.mark.parametrize("error", [RuntimeError(), scan.proc.TimeoutExpired("ocr", 30)])

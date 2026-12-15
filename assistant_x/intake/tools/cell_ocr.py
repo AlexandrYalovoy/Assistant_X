@@ -58,6 +58,29 @@ def tile(pixels):
     return np.where(image, 0, 255).astype(np.uint8), repaired
 
 
+def interior(pixels):
+    """Try the whole field first. Remove sparse edge noise only on the extra review image."""
+    import numpy as np
+
+    clean = tile(pixels)
+    if clean is not None:
+        return clean
+    h, w = pixels.shape
+    if not (16 <= h <= 400 and 16 <= w <= 1200):
+        return None
+    # Rule fragments in the first two rows/columns and remote speckles can span the entire field.
+    ink = pixels[2:-2] < 155
+    strong = np.flatnonzero(ink.sum(axis=0) >= max(3, h // 10))
+    if not len(strong):
+        return None
+    start, stop = max(0, int(strong[0]) - h), min(w, int(strong[-1]) + h + 1)
+    for outside in (ink[:, :start], ink[:, stop:]):
+        if outside.size and (outside.sum(axis=1).max() >= 4 or outside.sum(axis=0).max() >= 4):
+            return None
+    field = pixels[:, start:stop]
+    return tile(field) or tile(field[2:-2, 2:-2])
+
+
 def _split(words, count):
     """TSV boxes must stay in one strip. A crossing invalidates every strip it touches."""
     if len(words) > 240 or sum(len(word[-1]) for word in words) > 6000:

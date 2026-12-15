@@ -57,16 +57,79 @@ def _rules(mask, axis):
     """Axes of long strokes in a tightly selected, axis-aligned grid. Keep the full stroke widths."""
     import numpy as np
 
-    indices = np.flatnonzero(mask.mean(axis=axis) > 0.47)
+    density = mask.mean(axis=axis)
+    indices = np.flatnonzero(density > 0.47)
     if not len(indices):
         return []
     runs = np.split(indices, np.where(np.diff(indices) > 2)[0] + 1)
-    return [(int(b[0]), int(b[-1]) + 1) for b in runs if 1 <= len(b) <= max(3, len(mask) // 36)]
+    rules = []
+    for run in runs:
+        if len(run) > max(3, len(mask) // 36):
+            continue
+        lo, hi = int(run[0]), int(run[-1]) + 1
+        # Include the faint sides of a rule. A partial stroke can look like a digit in the neighboring cell.
+        for _ in range(2):
+            if lo and density[lo - 1] > 0.10:
+                lo -= 1
+            if hi < len(density) and density[hi] > 0.10:
+                hi += 1
+        rules.append((lo, hi))
+    return rules
+
+
+def _sloped_rows(mask):
+    """Bound shallow slopes by their entire ink band. Do not warp pixels or move page coordinates."""
+    import numpy as np
+
+    indices = np.flatnonzero(mask.mean(axis=1) > 0.10)
+    if not len(indices):
+        return []
+    bands = []
+    for run in np.split(indices, np.flatnonzero(np.diff(indices) > 2) + 1):
+        a, b = int(run[0]), int(run[-1]) + 1
+        if b - a > min(36, mask.shape[1] * 0.02):
+            continue
+        block = mask[a:b]
+        if block.any(axis=0).mean() < 0.85:
+            continue
+        # Real rules have narrow continuous support across the page, unlike a row of text.
+        parts = np.array_split(block, 8, axis=1)
+        if all(part.mean(axis=1).max() > 0.45 for part in parts):
+            bands.append((a, b))
+    return bands
+
+
+def _geometry(pixels):
+    mask = pixels < 155
+    columns, lines = _rules(mask, 0), _rules(mask, 1)
+    if len(columns) >= 2 and len(lines) < 3:
+        lines = _sloped_rows(mask)
+    if len(columns) < 2 or len(lines) < 3:
+        light = pixels > 238
+        if 0.01 < light.mean() < 0.25:
+            mask = light
+            columns, lines = _rules(mask, 0), _rules(mask, 1)
+    # A single column must occupy most of the crop and have two explicit side rules.
+    if len(columns) == 2 and columns[1][0] - columns[0][1] < pixels.shape[1] * 0.55:
+        columns = []
+    return mask, columns, lines
 
 
 def _rect(region, coords):
     x, y, u, v = region
     return [round(a + b * d, 6) for a, b, d in zip((x, y, x, y), coords, (u - x, v - y) * 2)]
+
+
+def _local_edge(mask, span, x, u):
+    """A sloping rule only covers part of the full band in this particular column."""
+    import numpy as np
+
+    a, b = span
+    if b - a >= 6:
+        ink = np.flatnonzero(mask[a:b, x:u].mean(axis=1) > 0.10)
+        if len(ink):
+            return a + int(ink[0]), a + int(ink[-1]) + 1
+    return span
 
 
 def _grid(mask, columns, lines, words, region):
@@ -75,12 +138,16 @@ def _grid(mask, columns, lines, words, region):
     for top, bottom in zip(lines, lines[1:]):
         row = []
         for left, right in zip(columns, columns[1:]):
-            x, y, u, v = left[1], top[1], right[0], bottom[0]
-            if u - x < 4 or v - y < 4:
+            x, u = left[1], right[0]
+            if u - x < 4:
+                return []
+            upper, lower = (_local_edge(mask, span, x, u) for span in (top, bottom))
+            y, v = upper[1], lower[0]
+            if v - y < 4:
                 return []
             rect = [x / width, y / height, u / width, v / height]
             sides = (mask[y:v, s:e].any(axis=1).mean() for s, e in (left, right))
-            edges = (mask[s:e, x:u].any(axis=0).mean() for s, e in (top, bottom))
+            edges = (mask[s:e, x:u].any(axis=0).mean() for s, e in (upper, lower))
             complete = all(q > 0.75 for q in (*sides, *edges))
             candidates = [w for w in words if x <= (w[0] + w[2]) * width / 2 < u and y <= (w[1] + w[3]) * height / 2 < v]
             text = " ".join(w[4] for w in candidates)
@@ -104,9 +171,8 @@ def read(pixels, dpi, region, image_lock=None):
     t0 = time.monotonic()
     if pixels.ndim != 2 or pixels.size > MAX_PIXELS or min(pixels.shape) < 8:
         return {"status": "limit"}
-    mask = pixels < 155
-    cols, lines = _rules(mask, 0), _rules(mask, 1)
-    grid_ok = 3 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(lines) - 1) * (len(cols) - 1) <= 100
+    mask, cols, lines = _geometry(pixels)
+    grid_ok = 2 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(lines) - 1) * (len(cols) - 1) <= 100
     image = pixels.copy()
     if grid_ok:
         for a, b in lines:
@@ -149,11 +215,30 @@ def _cell_tile(pixels, region, cell, other):
     x, y, u, v = cell["region"]
     x, u = (round((n - left) * w / (right - left)) for n in (x, u))
     y, v = (round((n - top) * h / (bottom - top)) for n in (y, v))
-    # Skip residual rule pixels. Reject ink touching the inset instead of clipping signs or units.
-    pad = min(5, (u - x) // 12, (v - y) // 12)
-    if pad < 1 or not (0 <= x < u <= w and 0 <= y < v <= h):
+    if not (0 <= x < u <= w and 0 <= y < v <= h):
         return None
-    return cell_ocr.tile(pixels[y + pad : v - pad, x + pad : u - pad])
+    return cell_ocr.interior(pixels[y:v, x:u])
+
+
+def _recheck(pending, image_lock):
+    """Give damaged entries priority over disagreements, then check apparent agreements for lost punctuation."""
+    from assistant_x.intake.tools import cell_ocr
+
+    ordered = sorted(pending, key=lambda x: x[0])
+    chosen = ordered[: cell_ocr.MAX_CELLS]
+    status, strings = cell_ocr.batch([image for _, _, image in chosen], image_lock)
+    conflict = False
+    for (priority, cell, _), text in zip(chosen, strings, strict=True):
+        if text and cell["text"] is not None and text != cell["text"]:
+            cell.update(state="conflict", readings=[cell["text"], cell["text"]], text=None)
+            conflict = True
+        if cell["text"] is None:
+            state = ("candidate" if text else "unread") if status == "checked" else status
+            cell["retry"] = dict(status=state, text=text, dropout=priority == 0)
+    for priority, cell, _ in ordered[len(chosen) :]:
+        if cell["text"] is None:
+            cell["retry"] = dict(status="limit", text=None, dropout=priority == 0)
+    return conflict
 
 
 def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None):
@@ -180,7 +265,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
             note="No aligned second reading. Check the selected region on the original.",
         )
         return first
-    from assistant_x.intake.tools import cell_gpu, cell_ocr
+    from assistant_x.intake.tools import cell_gpu
 
     started = time.monotonic()
     gpu = cell_gpu.inspect(pixels, region, primary) if pixels is not None else {}
@@ -198,23 +283,23 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
                 conflict = conflict or cell["text"] != match["text"]
             if conflict:
                 cell.update(state="conflict", readings=[cell["text"], c["text"]], text=None)
-            if retry and (retry[1] or cell["state"] in ("conflict", "uncertain")):
+            elif cell["state"] in ("uncertain", "open_border") and any(ch.isdecimal() for ch in cell["text"]):
+                cell.update(readings=[cell["text"], c["text"]], text=None)
+                review = True
+            if retry:
                 image, repaired = retry
-                if cell["text"] is not None:
+                if cell["text"] is not None and repaired:
                     cell.update(state="unverified", readings=[cell["text"], c["text"]], text=None)
-                cell["retry"] = dict(dropout=repaired, status="limit", text=None)
-                pending.append((not repaired, cell["retry"], image))
+                priority = 0 if repaired else 1 if cell["text"] is None else 2
+                pending.append((priority, cell, image))
             disputed = cell["state"] in ("conflict", "uncertain", "unverified") or UNCERTAIN_UNIT.search(cell["text"] or "")
             if disputed:
                 review = True
             if i < header_rows and (disputed or cell["state"] in ("open_border", "unread")):
                 for dependent in rows[header_rows:]:
                     dependent[j]["header_check"] = "required"
-    if pending:
-        chosen = sorted(pending, key=lambda x: x[0])[: cell_ocr.MAX_CELLS]
-        status, strings = cell_ocr.batch([image for _, _, image in chosen], image_lock)
-        for (_, item, _), text in zip(chosen, strings, strict=True):
-            item.update(status=("candidate" if text else "unread") if status == "checked" else status, text=text)
+    if pending and _recheck(pending, image_lock):
+        review = True
     if "gpu_check" in primary:
         primary["gpu_check"]["matched_cells"] = sum("gpu" in cell for row in rows for cell in row)
     primary["seconds"] = round(primary["seconds"] + time.monotonic() - started, 3)
