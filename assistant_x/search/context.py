@@ -157,6 +157,9 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             entry["suspect_text"] |= m.addressed_to_ai(evidence["gpu"]) or any(
                 m.addressed_to_ai(x["text"]) for x in evidence["crops"]
             )
+        if r.get("publication"):
+            page_rows[-1]["publication"] = r["publication"]
+            page_rows[-1]["risks"].append("year_conflict")
     returned_pages = {(p["code"], p["pdf_page"]) for p in page_rows}
     matches = []
     for r in visible:
@@ -166,6 +169,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         )
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, res)) if x]
+    notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
     if any("ocr_review" in p for p in page_rows):
         notes.append(
             "OCR alternatives are unverified leads. Never quote them as originals. Check numbers, layout and conflicts against the PDF."

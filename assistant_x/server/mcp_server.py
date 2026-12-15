@@ -15,6 +15,7 @@ answers for small local models."""
 import collections, functools, json, os, re, sys, threading
 
 from assistant_x.core import common, debuglog, lock
+from assistant_x.search import publication
 from assistant_x.server import base_tools, confirm as K, intake_tools, quotes as quotes_mod, texts, toolsets
 from assistant_x.core.debuglog import logged
 from assistant_x.core.txn import lp
@@ -236,7 +237,7 @@ def needs_base(fn):
 
 
 def _head(r, query="", lang="en"):
-    flags = [r.get("doc_type") or "", r["section"], str(r["year"] or "")]
+    flags = [r.get("doc_type") or "", r["section"], publication.notice(r) or str(r["year"] or "")]
     if r.get("applicability_source"):
         flags.append(f"applicability source: {r['applicability_source']}")
     if r.get("edition"):
@@ -467,7 +468,15 @@ def structured_hit(r, query, lang):
         "suspect_text": addressed_to_ai(r.get("text") or ""),
         "references": [list(x) for x in r.get("refs") or []],
     }
-    for key in ("doc_type", "jurisdiction", "jurisdiction_basis", "edition", "applicability_source", "supplement"):
+    for key in (
+        "doc_type",
+        "jurisdiction",
+        "jurisdiction_basis",
+        "edition",
+        "applicability_source",
+        "supplement",
+        "publication",
+    ):
         if r.get(key):
             out[key] = r[key]
     for key in ("personal", "named"):
@@ -844,6 +853,7 @@ def find_fragments(query, k, stats, light=False, sections=None, codes=None, norm
             hit["jurisdiction_basis"] = (
                 "card" if recorded else "designation or title" if hit["jurisdiction"] != "unknown" else "undetermined"
             )
+    publication.annotate(lib(), res)
     return res
 
 
@@ -1161,6 +1171,11 @@ def read_pages(code: str, start_page: int, end_page: int) -> str:
     pages = sorted(info) or range(start_page, end_page + 1)
     lang = answer_lang()
     refs = ", ".join(quotes_mod.cite(code, p, info[p][0] if p in info else None, lang=lang) for p in pages)
+    doc = lib().doc(code)
+    if doc:
+        publication.annotate(lib(), [doc])
+        if note := publication.notice(doc):
+            refs += f" — {note}"
     txt = f"Cite: {refs} (one per page, after every fact taken from it)\n\n" + txt
     return (f"{SUSPECT_NOTE}\n\n" if addressed_to_ai(txt) else "") + txt
 
@@ -1478,19 +1493,22 @@ def document_info(code: str, fields: list[str] | None = None) -> str:
     d = lib().doc(code)
     if not d:
         return f"No document {code} in the catalog."
+    publication.annotate(lib(), [d])
+    warning = publication.notice(d)
+    prefix = warning + "\n" if warning else ""
     try:
         card = json.loads(d["card"] or "")
     except ValueError:
         card = None
     if not card:
-        return f"{d['code']} · {d['title']} ({d['section']}, {d['year']}); pages: {d['pages']}" + _warn(d)
+        return prefix + f"{d['code']} · {d['title']} ({d['section']}, {d['year']}); pages: {d['pages']}" + _warn(d)
     head = ""
     if d.get("parent"):
         head = (
             f"{d['code']} is part {d['code'].rsplit('-', 1)[1]} of the document {d['parent']} ({d['pages']} PDF pages "
             "of its own); the card of the document:\n"
         )
-    return head + C.brief(card, fields) + printed_pages(d["code"], d["pages"]) + _warn(d)
+    return prefix + head + C.brief(card, fields) + printed_pages(d["code"], d["pages"]) + _warn(d)
 
 
 def printed_pages(code, pages):
@@ -1534,9 +1552,10 @@ def list_documents(
     )
     if not rows:
         return "No matching documents."
+    publication.annotate(lib(), rows[:300])
     return "\n".join(
         f"{r['code']}{' (personal)' if r.get('personal') else ''} | {r['title']} | {r.get('doc_type') or ''} | "
-        f"{r['section']} | {r['year'] or ''} | {r['topics']}"
+        f"{r['section']} | {publication.notice(r) or r['year'] or ''} | {r['topics']}"
         for r in rows[:300]
     )
 

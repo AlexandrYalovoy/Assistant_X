@@ -384,3 +384,7 @@ When the optional index returns candidates and a question names a numbered refer
 Run `python tests/golden/paired_search.py DIRECTORY` offline on a private trial directory. It checks the questions and slots in `plan.json`, final fingerprints in `after.json`, ephemeral client records in `runs/*.json` and server operations in `calls.jsonl`. Only the calibration slots `testA` and `testB` are excluded from the server log. Keep the directory outside the repository.
 
 Each question needs one ordinary session (A) and one session with the OCR index enabled (B), using the same snapshot, model, reasoning effort and search settings. Each session must have one recorded answer context. Zero OCR matches in B is valid. The check compares recorded fingerprints and operations. Review the answers and original pages separately to assess correctness.
+
+### Conflicting publication years
+
+For books, textbooks and handbooks, a candidate imprint year on PDF 1 needs a matching title and a repeated year and imprint word near the start of PDF 2. A disagreement with the catalog adds a `publication` warning to search results and answer pages. Read both images and report the discrepancy. The check cannot establish a revision or an effective date. Missing warnings do not confirm the year. The catalog, year filters, edition and original text remain unchanged.
