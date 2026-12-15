@@ -213,6 +213,8 @@ def signed_power():
         ("10\u207b\u00b3", "103", "10^-3", "candidate"),
         ("107", "104", "10^-4", "conflict"),
         ("1073", "103", "10^-3", "conflict"),
+        ("10", "104", "10^-4", "conflict"),
+        ("10-", "104", "10^-4", "conflict"),
         ("10\u00b04", "104", "10^-4", "conflict"),
         ("2.107", "106", "10^-6", "conflict"),
         ("10\u00b0", "100", None, "conflict"),
@@ -270,6 +272,20 @@ def test_second_exponent_digit_must_be_visible_and_reread(monkeypatch, raw, seco
     assert mark["retry"]["status"] == status and mark["retry"].get("candidate") == candidate
     image[22:38, 64:73] = 0
     assert not (script_ocr.locate(image, box(raw)) or {}).get("sign_hint")
+
+
+def test_full_size_exponent_requires_a_bar_and_both_edges_raised():
+    image = signed_power()
+    image[4:28, 51:60] = 0
+    for raw in ("1/MPa-1074", "1/MPa10-"):
+        assert script_ocr.locate(image, box(raw))["sign_hint"] == "minus"
+    image[4:28, 51:60] = 255
+    image[8:32, 51:60] = 0
+    assert not script_ocr.locate(image, box("10-"))
+    image[4:28, 51:60] = 0
+    image[28:32, 51:60] = 255
+    image[14:16, 39:47] = 255
+    assert not script_ocr.locate(image, box("10"))
 
 
 def test_bar_must_not_be_a_crossed_sign_rule_or_baseline_digit():

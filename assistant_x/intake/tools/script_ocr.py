@@ -7,7 +7,7 @@ import re
 import unicodedata
 
 NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
-POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?([0-9?]{1,2})|\u00b0[0-9?]?)[.,;+]?$")
+POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?([0-9?]{1,2})|\u00b0[0-9?]?|[\u2212-]?)[.,;+]?$")
 
 
 def _glyphs(mask):
@@ -51,7 +51,10 @@ def _single(mask, boxes):
     a, b, c, d = digit
     main = bottom - top
     run = d - b
-    if main < 12 or not 0.4 * main <= run <= 0.78 * main or c - a < 3 or right - left < 5:
+    if main < 12 or not 0.4 * main <= run <= main or c - a < 3 or right - left < 5:
+        return None
+    # Some tables raise a full-size numeral. Both edges must be distinctly above the base.
+    if run > 0.78 * main and (top - b < 0.33 * main or bottom - d < 0.33 * main):
         return None
     if max(abs(top - one[1]), abs(bottom - one[3])) > 0.14 * main or d >= bottom - 0.25 * main or b > top + 0.08 * main:
         return None
