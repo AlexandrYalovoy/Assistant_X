@@ -40,6 +40,30 @@ def inspect(monkeypatch, pixels, raw, result):
 
 
 @pytest.mark.parametrize(
+    "raw",
+    [
+        "\u043c\u00b0/(\u043c*:\u0447)",
+        "\u0412\u0442/(\u043c?:\u041a)",
+        "\u043a\u0433/(\u043c\u00ae:\u0447)",
+        "m?/(m2*h).",
+        "W/(m?-K)",
+        "kg/(h\u00b7m\u00ae)",
+    ],
+)
+def test_compound_unit_holds_damaged_powers_for_review_without_guessing(monkeypatch, raw):
+    entry = inspect(monkeypatch, sample(), raw, [])
+    assert entry == dict(text=raw, region=REGION, compound_check="required")
+
+
+@pytest.mark.parametrize(
+    "raw",
+    ["m3/(m2*h)", "W/(m*K)", "kg/(m\u00b3\u00b7h)", "m/(s*h)", "x/(m?:y)", "m?/(m2:", "W/(M?:K)", "m?/(m:h)/s"],
+)
+def test_compound_check_requires_a_complete_known_unit_and_damaged_power(raw):
+    assert unit_ocr.locate(sample(), (0, 0, 1, 1, raw)) is None
+
+
+@pytest.mark.parametrize(
     "raw,digit,side,expected",
     [
         ("kg/m;", "3", "denominator", "kg/m3"),

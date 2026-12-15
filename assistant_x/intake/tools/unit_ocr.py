@@ -15,6 +15,7 @@ MISSING = re.compile(r"(?<=[m\u043c])(?:[\u00b0?]\\(?=/)|[\u00b0?\x60%\u2018\u20
 UNUSUAL = re.compile(r"(?<=[m\u043c])[014-9]$|(?<=\u043c)[\u0417\u0437](?=/)")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
 OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
+DAMAGED_POWER = re.compile(r"(?<=[m\u043c])[\u00b0\u00ae?*](?=[/:\u00b7\u22c5*-]|\))")
 
 
 def joined(left, right, shape):
@@ -67,6 +68,18 @@ def _adjacent(pixels, y, u, v, neighbors):
     if any(x < rect[2] and r > rect[0] and t < rect[3] and bottom > rect[1] for x, t, r, bottom, _ in neighbors):
         return None
     return dict(side="denominator", symbol=rect, reread_letters=False, outside_word=True)
+
+
+def _compound(pixels, word, raw):
+    """Recognize a damaged unit skeleton for review without inferring either power."""
+    if review := _operator(pixels, word, raw):
+        return review
+    if UNIT_RATIO.fullmatch(raw):
+        return None
+    skeleton, count = DAMAGED_POWER.subn("", raw)
+    if count and UNIT_RATIO.fullmatch(re.sub(r"[:-]", "*", skeleton)):
+        return dict(compound_check="required")
+    return None
 
 
 def _operator(pixels, word, raw):
@@ -130,7 +143,7 @@ def locate(pixels, word, neighbors=()):
     if "/" not in raw:
         return None
     if "/(" in raw:
-        return _operator(pixels, word, raw)
+        return _compound(pixels, word, raw)
     if suspect := UNUSUAL.search(raw):
         return _unusual(pixels, word, raw, suspect)
     stripped = MISSING.sub("", raw)
