@@ -617,7 +617,8 @@ class Library:
         elif dense is not False and self._gap[0]:
             stats["unvectored"] = self._gap
         dense = self.has_vectors() if dense is None else dense and self.has_vectors()
-        selective = selective and rerank is None
+        # The secondary server disables the model but can still verify primary page cues.
+        selective = selective and rerank is not True
         rerank = self.want_rerank(query, k) if rerank is None else rerank
         stats["rerank"] = bool(rerank)
         lists = [self.word_search(query, **flt)]

@@ -36,6 +36,9 @@ def test_named_figure_and_publication_keep_caption_and_title_page_together(prima
     query = 'In "Fluid Dynamics Handbook" find Figure 7 and the publication year'
     rows = {10: dict(code="A", title="Fluid Dynamics Handbook")}
     assert review_rank.requested_pages(primary, query, rows, [10]) == ("caption_and_year", [11, 10])
+    for phrase in ("year released", "\u0433\u043e\u0434\u0443 \u0432\u044b\u0448\u043b\u043e"):
+        changed = query.replace("publication year", phrase)
+        assert review_rank.requested_pages(primary, changed, rows, [10]) == ("caption_and_year", [11, 10])
     assert not review_rank.requested_pages(primary, query.replace("7", "8"), rows, [10])[1]
     assert not review_rank.requested_pages(primary, query, dict(rows, b=dict(rows[10], code="B")), [10])[1]
     primary.con.execute("UPDATE pages SET text=text || ' 2001' WHERE page=1")

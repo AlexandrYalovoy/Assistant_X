@@ -54,7 +54,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         }
     stats = {}
     policy = {}
-    if not light and pages == 2 and k == 4 and env.get("OCR_RERANK") == "selective" and env.get("OCR_SEARCH"):
+    if pages == 2 and k == 4 and env.get("OCR_RERANK") == "selective" and env.get("OCR_SEARCH"):
         policy["selective"] = True
     res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, **policy)
     lang = m.answer_lang()

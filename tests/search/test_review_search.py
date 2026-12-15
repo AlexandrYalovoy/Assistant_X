@@ -74,6 +74,33 @@ def test_selective_context_is_opt_in_and_does_not_override_explicit_reranking(li
     assert len(calls) == 5
 
 
+def test_light_context_checks_primary_pages_without_loading_models(lib, monkeypatch):
+    from assistant_x.search import review_rank
+    from assistant_x.server import mcp_server as server
+
+    monkeypatch.setattr(server, "_lib", lib)
+    monkeypatch.setenv("AX_OCR_SEARCH", "review.sqlite")
+    monkeypatch.setenv("AX_OCR_RERANK", "selective")
+    monkeypatch.setattr(lib, "has_vectors", lambda: False)
+    monkeypatch.setattr(lib, "want_rerank", lambda *_: True)
+    calls = []
+    monkeypatch.setattr(lib, "rerank", lambda *args: calls.append("model"))
+    monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review=0))
+
+    def select(*args):
+        calls.append("pages")
+        return None, []
+
+    monkeypatch.setattr(review_rank, "requested_pages", select)
+    assert not context.build("pump", light=True)["search"]["rerank"]
+    assert calls == ["pages"]
+    for k, pages, _ in (context.MODES["fast"], context.MODES["deep"]):
+        context.build("pump", light=True, k=k, pages=pages)
+    monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review="unavailable"))
+    context.build("pump", light=True)
+    assert calls == ["pages"]
+
+
 def test_project_evidence_notes_are_specific_to_the_page_selection(lib, monkeypatch):
     from assistant_x.server import mcp_server as server
 
