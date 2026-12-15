@@ -381,6 +381,10 @@ The bounded context may include `ocr_review` with a GPU excerpt, up to two crop 
 
 When the optional index returns candidates and a question names a numbered reference, a page, a quoted multiword title or a structured drawing identifier, up to two distinct ranked source pages precede the generic topic norms. Normal jurisdiction and scope restrictions still apply. This ordering does not verify that the page contains the requested reference.
 
+### Finding a named source
+
+The evidence guide asks clients to preserve the wording of a short document question on the first local search. Keep the source name, identifiers and units. Remove secrets and unrelated details. Verify the named document and its identity before expanding the search to fill a gap, resolve a conflict or compare sources. This advice does not force the client to copy the query or restrict which references it can check.
+
 ### Checking a paired search experiment
 
 Run `python tests/golden/paired_search.py DIRECTORY` offline on a private trial directory. It checks the questions and slots in `plan.json`, final fingerprints in `after.json`, ephemeral client records in `runs/*.json` and server operations in `calls.jsonl`. Only the calibration slots `testA` and `testB` are excluded from the server log. Keep the directory outside the repository.

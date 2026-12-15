@@ -29,6 +29,9 @@ def test_client_guide_through_router_keeps_the_calling_role(monkeypatch):
         monkeypatch.setattr(mcp_server, "ACTIVE_TOOLSET", toolset)
         guide = mcp_server.library("library_guide", {"detail": "evidence"})
         assert texts.EVIDENCE_GUIDE in guide
+        assert "user's exact question" in guide and "Omit secrets and unrelated details" in guide
+        assert "Rephrase only on follow-up" in guide and "Verify the named document first" in guide
+        assert "missing fact, conflict or requested comparison" in guide
         assert "intake_run" not in guide
 
 
