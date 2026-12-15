@@ -289,7 +289,11 @@ def test_explicit_sheet_check_binds_review_strips_and_rejects_a_new_revision(dra
     calls.clear()
     assert inspect(drawing, 4, check_sheet=True, expected_sha256="b" * 64, **args)["status"] == "source_mismatch"
     assert inspect(drawing, 4, expected_sha256="bad", **args)["status"] == "invalid_expected_sha256"
-    assert inspect(drawing, 4, check_sheet=True)["status"] == "invalid_sheet_check"
+    for options in ({}, {"region": args["region"]}):
+        invalid = inspect(drawing, 4, check_sheet=True, **options)
+        assert invalid["status"] == "invalid_sheet_check"
+        assert all(k in invalid["hint"] for k in ("region", "read_scan=true", "check_sheet=true"))
+    assert "region" in inspect(drawing, 4, read_scan=True, check_sheet=True)["hint"]
     assert not calls
     monkeypatch.setattr(page_layout, "SNAPSHOT_LIMIT", 1)
     assert inspect(drawing, 4, check_sheet=True, expected_sha256=digest, **args)["status"] == "source_mismatch"

@@ -1218,8 +1218,8 @@ def inspect_page(
 ) -> dict:
     """Read layout candidates from one original PDF page. Set header_rows (0 to 6) for ruled tables.
     Optional region is [left, top, right, bottom] in 0..1 fractions of the displayed sheet from the top left.
-    For a scan select one small region and set read_scan=true for local CPU OCR. Use check_sheet=true to
-    cross-check a disputed table against the full sheet. Pass a previous pdf_sha256 as expected_sha256
+    For a scan use read_scan=true with a small region. Only if a number remains disputed, request that
+    region with both read_scan=true and check_sheet=true. Pass a previous pdf_sha256 as expected_sha256
     to require the same revision. Verify headers, powers, arrows and junctions visually with page_image."""
     from assistant_x.server import page_layout
 
@@ -1228,9 +1228,12 @@ def inspect_page(
     if type(header_rows) is not int or not 0 <= header_rows <= 6:
         return {"status": "invalid_header_rows"}
     if type(read_scan) is not bool or (read_scan and region is None):
-        return {"status": "region_required"}
+        return {"status": "region_required", "hint": "Use read_scan=true with a small region [left, top, right, bottom]."}
     if type(check_sheet) is not bool or (check_sheet and not read_scan):
-        return {"status": "invalid_sheet_check"}
+        return {
+            "status": "invalid_sheet_check",
+            "hint": "For disputed numbers use a small region with read_scan=true and check_sheet=true together.",
+        }
     if not isinstance(expected_sha256, str) or (expected_sha256 and not re.fullmatch("[0-9a-f]{64}", expected_sha256)):
         return {"status": "invalid_expected_sha256"}
     busy = common.maintenance(lib().cfg["index_dir"])

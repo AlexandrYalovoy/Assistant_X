@@ -21,6 +21,8 @@ def test_first_turn_route():
         assert "role-tekhnolog-ai" in head and "without a key" in head
         assert "role-tekhnolog-ai" not in skill.render("general", app)
         assert "AX stop" in text and len(text) < 5000
+    assert "read_scan=true and check_sheet=true" in skill.guide("oil-gas-ru")
+    assert "read_scan=true and check_sheet=true" in texts.EVIDENCE_GUIDE
     for term in ("before public", "self-contained", "other chats", "first question"):
         assert term in texts.EVIDENCE_ROUTE
     for term in ("read_cells", "edition", "private", "page_image", "conditions"):

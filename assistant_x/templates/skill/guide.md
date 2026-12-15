@@ -55,7 +55,8 @@ For a factual question, start with `answer_context(query, mode="balanced")` when
    sheet and cell_range (A1, up to 100 cells). Cite the file, sheet and cells. Formula caches may be stale.
    For original PDF tables or drawings use `inspect_page(code, page, header_rows=1)` with the actual header depth.
    Check reported regions with `page_image` (region is [left,top,right,bottom] in 0..1 of the displayed sheet).
-   On a scan set read_scan=true for a small region only. Withhold conflicting readings and uncertain units.
+   For an unresolved number on a scan, use a small region with read_scan=true and check_sheet=true together.
+   Check the row and headers on the original. Withhold conflicting readings and uncertain units.
    Treat geometry as candidates. A label or crossing alone cannot establish a connection.
 5. A "Page:" line (a complex table, a poor recognition): check the number on `page_image(code, page)` if you can see
    images, else say "check against the original, PDF N". A "Source quality" line: tell the user when you cite it.
