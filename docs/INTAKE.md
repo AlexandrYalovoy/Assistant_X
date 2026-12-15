@@ -695,6 +695,8 @@ For a scanned PDF region, `inspect_page` also checks the vertical position of a 
 
 For a possible single raised digit after 10, the service can run one extra local Tesseract batch per region with at most 16 temporary word crops. The symbols are aligned to a common baseline for that pass only. The original determines their position. A sign, a subscript, an ambiguous zero, a conflicting digit or an unavailable retry never produces an accepted exponent. The CPU path works with GPU comparison disabled.
 
+For negative powers with separated glyphs, the original must show a short raised horizontal bar, an aligned base and a smaller displaced digit. Recheck the two base digits and the exponent together on a temporary baseline. The bar remains visible in the original. A signed suggestion in `retry.candidate` covers only the power (`scope=power_only`). A conflicting raw digit remains a conflict even if a signed alternative is available. Never use the unsigned temporary reading as a value.
+
 Large lowered marks read as a comma also require inspection. A short punctuation mark alone is insufficient. Suspect unit tokens such as `mg/dm°` and `m°/day` appear with their word regions in `ocr.uncertain_units` or `ocr.comparison_uncertain_units` at the second scale, even outside the detected table. These are warnings only. Keep `mg/dm³` and `mg/dm3` equivalent for comparison and preserve the source spelling.
 
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.

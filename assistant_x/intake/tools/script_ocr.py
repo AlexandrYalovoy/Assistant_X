@@ -8,6 +8,7 @@ import time
 import unicodedata
 
 NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
+POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?[0-9]|\u00b0)[.,;+]?$")
 
 
 def _glyphs(mask):
@@ -25,17 +26,58 @@ def _glyphs(mask):
     return boxes
 
 
+def _negative(mask, boxes):
+    """Find a raised horizontal bar between a two-digit base and a smaller raised digit."""
+    if len(boxes) < 4:
+        return None
+    # A trailing comma may share the OCR word but is not part of the power.
+    if len(boxes) >= 5 and boxes[-1][1] >= boxes[-2][3] and boxes[-1][3] > boxes[-3][3]:
+        boxes = boxes[:-1]
+    one, zero, sign, digit = boxes[-4:]
+    left, top, right, bottom = zero
+    x, y, u, v = sign
+    a, b, c, d = digit
+    main = bottom - top
+    run = d - b
+    if main < 12 or not 0.4 * main <= run <= 0.78 * main or c - a < 3 or right - left < 5:
+        return None
+    if max(abs(top - one[1]), abs(bottom - one[3])) > 0.14 * main or d >= bottom - 0.25 * main or b > top + 0.08 * main:
+        return None
+    if max(left - one[2], x - right, a - u) > 0.45 * main or not 0.22 * run <= u - x <= 0.8 * run:
+        return None
+    if not (u - x >= 2 * (v - y) and v - y <= 0.2 * run and b + 0.28 * run <= (y + v) / 2 <= b + 0.8 * run):
+        return None
+    # Reject crossed strokes, broken rules and a solid box in place of the zero.
+    if mask[y:v, x:u].mean() < 0.7 or mask[(top + bottom) // 2, (left + right) // 2]:
+        return None
+    return one, zero, sign, digit
+
+
 def locate(pixels, word):
     """Return a review cue, never the value. Input and output use crop-relative word coordinates."""
     text = word[4]
     punctuation = text.endswith(",") and re.fullmatch(r"\d{2,12},", text)
-    if not punctuation and not NUMBER.fullmatch(text):
+    power = "10" in text and POWER.search(unicodedata.normalize("NFKC", text))
+    plain = punctuation or NUMBER.fullmatch(text)
+    if not plain and not power:
         return None
     height, width = pixels.shape
     x, y, u, v = (round(p * s) for p, s in zip(word[:4], (width, height, width, height)))
     if not (0 <= x < u <= width and 0 <= y < v <= height and 10 <= v - y <= 240 and u - x <= 1000):
         return None
-    boxes = _glyphs(pixels[y:v, x:u] < 155)
+    mask = pixels[y:v, x:u] < 155
+    boxes = _glyphs(mask)
+    if power and (parts := _negative(mask, boxes)):
+        _, _, bar, exponent = parts
+        return dict(
+            kind="raised",
+            base_digits=2,
+            possible_sign=True,
+            sign_hint="minus",
+            symbol=[(x + bar[0]) / width, (y + exponent[1]) / height, (x + exponent[2]) / width, (y + exponent[3]) / height],
+        )
+    if not plain:
+        return None
     if not boxes:
         return None
     # A thin bar at the height of the suffix may be a minus. Never drop it to infer a positive power.
@@ -74,11 +116,16 @@ def locate(pixels, word):
     )
 
 
-def _level(crop):
+def _level(crop, *, signed=False):
     """Make a temporary baseline for three separated symbols, preserving each aspect ratio."""
     import numpy as np
 
     groups = _glyphs(crop < 155)
+    if signed:
+        parts = _negative(crop < 155, groups)
+        if not parts:
+            return None
+        groups = [parts[0], parts[1], parts[3]]
     if len(groups) != 3:
         return None
     pieces = []
@@ -95,10 +142,11 @@ def _level(crop):
 
 
 def _tile(pixels, region, entry):
-    if entry["kind"] != "raised" or entry["possible_sign"] or entry["base_digits"] != 2:
+    signed = entry.get("sign_hint") == "minus"
+    if entry["kind"] != "raised" or (entry["possible_sign"] and not signed) or entry["base_digits"] != 2:
         return None
     raw = unicodedata.normalize("NFKC", entry["text"])
-    if not re.fullmatch(r"10(?:\^?[1-9]|\u00b0)", raw):
+    if not signed and not re.fullmatch(r"10(?:\^?[1-9]|\u00b0)", raw):
         return None
     a, b, c, d = region
     h, w = pixels.shape
@@ -107,7 +155,8 @@ def _tile(pixels, region, entry):
         pixels[
             round((y - b) * h / (d - b)) : round((v - b) * h / (d - b)),
             round((x - a) * w / (c - a)) : round((u - a) * w / (c - a)),
-        ]
+        ],
+        signed=signed,
     )
 
 
@@ -131,6 +180,14 @@ def recheck(pixels, region, ocr, image_lock=None):
                 entry["retry"] = {"status": status if status != "checked" else "unread"}
                 continue
             retry = entry["retry"] = dict(status="conflict", text=value)
+            if entry.get("sign_hint") == "minus":
+                raw = unicodedata.normalize("NFKC", entry["text"]).rstrip(".,;")
+                if re.fullmatch(r"10[1-9]", value):
+                    # The leveled reading omits the bar. Attach it only to the power, never the full word.
+                    retry.update(scope="power_only", candidate="10^-" + value[-1])
+                    if raw[-1] in ("\u00b0", value[-1]):
+                        retry["status"] = "candidate"
+                continue
             # A circular mark could be a degree sign. Never infer a zero power.
             suffix = unicodedata.normalize("NFKC", entry["text"])[-1]
             if re.fullmatch(r"10[1-9]", value) and suffix in ("\u00b0", value[-1]):

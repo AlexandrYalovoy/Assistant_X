@@ -196,3 +196,61 @@ def test_disputed_unit_on_other_scale_survives_grid_comparison():
     out = region_ocr.compare(first, second, 0)
     assert out["status"] == "review_required"
     assert out["ocr"]["comparison_uncertain_units"] == second["ocr"]["uncertain_units"]
+
+
+def signed_power():
+    im = sample(sign=True)
+    im[18:34, 25:32] = 255
+    return im
+
+
+@pytest.mark.parametrize(
+    ("raw", "second", "candidate", "status"),
+    [
+        ("10\u00b0", "103", "10^-3", "candidate"),
+        ("10\u207b\u00b3", "103", "10^-3", "candidate"),
+        ("107", "104", "10^-4", "conflict"),
+        ("2.107", "106", "10^-6", "conflict"),
+        ("10\u00b0", "100", None, "conflict"),
+        ("103", "113", None, "conflict"),
+        ("107", None, None, "unread"),
+    ],
+)
+def test_signed_power_requires_a_visible_bar_and_a_separate_digit(monkeypatch, raw, second, candidate, status):
+    pixels = signed_power()
+    saved = pixels.copy()
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
+
+    def batch(images, lock):
+        assert len(images) == 1 and len(script_ocr._glyphs(images[0] < 155)) == 3
+        return "checked", [second]
+
+    monkeypatch.setattr(cell_ocr, "batch", batch)
+    out = page_layout._read_region("test", 1, [0.1, 0.1, 0.55, 0.6], lambda: ((pixels, 360), None, 0), 0, None, None)
+    entry = out["ocr"]["scripts"][0]
+    assert out["status"] == "review_required" and entry["sign_hint"] == "minus"
+    assert entry["symbol"] == pytest.approx([0.295, 0.17, 0.4, 0.32])
+    assert entry["text"] == raw and out["ocr"]["words"][0]["text"] == raw
+    assert entry["retry"]["status"] == status and entry["retry"].get("candidate") == candidate
+    if candidate:
+        assert entry["retry"]["scope"] == "power_only"
+    assert np.array_equal(saved, pixels)
+
+
+def test_bar_must_not_be_a_crossed_sign_rule_or_baseline_digit():
+    for variant in ("plus", "rule", "gap", "level", "box"):
+        image = signed_power()
+        if variant == "plus":
+            image[10:20, 42:44] = 0
+        elif variant == "rule":
+            image[14:16, :] = 0
+        elif variant == "gap":
+            image[14:16, 41:45] = 255
+        elif variant == "level":
+            image[7:22, 51:60] = 255
+            image[14:38, 51:60] = 0
+        else:
+            image = sample(sign=True)
+        assert "sign_hint" not in (script_ocr.locate(image, box("107")) or {})
+    for raw in ("10+3", "1103", "10^-34", "10\u207a\u00b3"):
+        assert "sign_hint" not in (script_ocr.locate(signed_power(), box(raw)) or {})
