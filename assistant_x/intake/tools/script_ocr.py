@@ -8,7 +8,7 @@ import time
 import unicodedata
 
 NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
-POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?[0-9]|\u00b0)[.,;+]?$")
+POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?([0-9?]{1,2})|\u00b0[0-9?]?)[.,;+]?$")
 
 
 def _glyphs(mask):
@@ -27,12 +27,25 @@ def _glyphs(mask):
 
 
 def _negative(mask, boxes):
-    """Find a raised horizontal bar between a two-digit base and a smaller raised digit."""
+    """Require a raised horizontal bar and one or two individually separated digits."""
     if len(boxes) < 4:
         return None
     # A trailing comma may share the OCR word but is not part of the power.
     if len(boxes) >= 5 and boxes[-1][1] >= boxes[-2][3] and boxes[-1][3] > boxes[-3][3]:
         boxes = boxes[:-1]
+    if parts := _single(mask, boxes):
+        return parts
+    if len(boxes) < 5 or not (parts := _single(mask, boxes[:-1])):
+        return None
+    _, top, right, bottom = parts[-1]
+    x, y, u, v = boxes[-1]
+    height = bottom - top
+    if max(abs(y - top), abs(v - bottom)) > 0.15 * height or x - right > 0.5 * height or not 0.2 * height <= u - x <= height:
+        return None
+    return (*parts, boxes[-1])
+
+
+def _single(mask, boxes):
     one, zero, sign, digit = boxes[-4:]
     left, top, right, bottom = zero
     x, y, u, v = sign
@@ -68,13 +81,22 @@ def locate(pixels, word):
     mask = pixels[y:v, x:u] < 155
     boxes = _glyphs(mask)
     if power and (parts := _negative(mask, boxes)):
-        _, _, bar, exponent = parts
+        bar, exponent = parts[2:4]
+        # A short bar can itself be transcribed as a 7. Reject explicit two-digit powers on one glyph.
+        if power[1] and len(power[1]) == 2 and len(parts) == 4 and not power[0].startswith("107"):
+            return None
         return dict(
             kind="raised",
             base_digits=2,
             possible_sign=True,
             sign_hint="minus",
-            symbol=[(x + bar[0]) / width, (y + exponent[1]) / height, (x + exponent[2]) / width, (y + exponent[3]) / height],
+            exponent_digits=len(parts) - 3,
+            symbol=[
+                (x + bar[0]) / width,
+                (y + min(exponent[1], parts[-1][1])) / height,
+                (x + parts[-1][2]) / width,
+                (y + max(exponent[3], parts[-1][3])) / height,
+            ],
         )
     if not plain:
         return None
@@ -125,8 +147,8 @@ def _level(crop, *, signed=False):
         parts = _negative(crop < 155, groups)
         if not parts:
             return None
-        groups = [parts[0], parts[1], parts[3]]
-    if len(groups) != 3:
+        groups = [*parts[:2], *parts[3:]]
+    elif len(groups) != 3:
         return None
     pieces = []
     for x, y, u, v in groups:
@@ -182,10 +204,12 @@ def recheck(pixels, region, ocr, image_lock=None):
             retry = entry["retry"] = dict(status="conflict", text=value)
             if entry.get("sign_hint") == "minus":
                 raw = unicodedata.normalize("NFKC", entry["text"]).rstrip(".,;")
-                if re.fullmatch(r"10[1-9]", value):
+                digits = entry["exponent_digits"]
+                if len(value) == 2 + digits and re.fullmatch(r"10[1-9][0-9]?", value):
                     # The leveled reading omits the bar. Attach it only to the power, never the full word.
-                    retry.update(scope="power_only", candidate="10^-" + value[-1])
-                    if raw[-1] in ("\u00b0", value[-1]):
+                    retry.update(scope="power_only", candidate="10^-" + value[2:])
+                    observed = POWER.search(raw)
+                    if (raw.endswith("10\u00b0") and digits == 1) or (observed and observed[1] == value[2:]):
                         retry["status"] = "candidate"
                 continue
             # A circular mark could be a degree sign. Never infer a zero power.

@@ -697,6 +697,8 @@ For a possible single raised digit after 10, the service can run one extra local
 
 For negative powers with separated glyphs, the original must show a short raised horizontal bar, an aligned base and a smaller displaced digit. Recheck the two base digits and the exponent together on a temporary baseline. The bar remains visible in the original. A signed suggestion in `retry.candidate` covers only the power (`scope=power_only`). A conflicting raw digit remains a conflict even if a signed alternative is available. Never use the unsigned temporary reading as a value.
 
+A signed exponent can contain two digits when both marks are present, aligned and read back together. An extra character where the bar should be, such as `1073` for a possible `10^-3`, stays in conflict. A partial retry cannot supply a two-digit exponent.
+
 Large lowered marks read as a comma also require inspection. A short punctuation mark alone is insufficient. Suspect unit tokens such as `mg/dm°` and `m°/day` appear with their word regions in `ocr.uncertain_units` or `ocr.comparison_uncertain_units` at the second scale, even outside the detected table. These are warnings only. Keep `mg/dm³` and `mg/dm3` equivalent for comparison and preserve the source spelling.
 
 For comparison, a square or cube in a recognized ratio can use a plain digit. Examples include `kg/m³`, `m²/g` and `m³/(m²·h)`. Keep the case, operators and grouping intact. Standalone symbols, signs and powers of ten retain their spelling. The comparison does not convert units or update the index.

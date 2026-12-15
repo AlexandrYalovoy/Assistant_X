@@ -210,6 +210,8 @@ def signed_power():
         ("10\u00b0", "103", "10^-3", "candidate"),
         ("10\u207b\u00b3", "103", "10^-3", "candidate"),
         ("107", "104", "10^-4", "conflict"),
+        ("1073", "103", "10^-3", "conflict"),
+        ("10\u00b04", "104", "10^-4", "conflict"),
         ("2.107", "106", "10^-6", "conflict"),
         ("10\u00b0", "100", None, "conflict"),
         ("103", "113", None, "conflict"),
@@ -235,6 +237,35 @@ def test_signed_power_requires_a_visible_bar_and_a_separate_digit(monkeypatch, r
     if candidate:
         assert entry["retry"]["scope"] == "power_only"
     assert np.array_equal(saved, pixels)
+
+
+@pytest.mark.parametrize(
+    "raw,second,status,candidate",
+    [
+        ("10^-12", "1012", "candidate", "10^-12"),
+        ("10\u207b\u00b9\u00b2", "1012", "candidate", "10^-12"),
+        ("10-1?", "1012", "conflict", "10^-12"),
+        ("10\u00b0?", "1012", "conflict", "10^-12"),
+        ("10-12", "101", "conflict", None),
+        ("10-12", "1002", "conflict", None),
+    ],
+)
+def test_second_exponent_digit_must_be_visible_and_reread(monkeypatch, raw, second, status, candidate):
+    image = signed_power()
+    image[7:22, 64:73] = 0
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
+
+    def batch(images, lock):
+        assert len(script_ocr._glyphs(images[0] < 155)) == 4
+        return "checked", [second]
+
+    monkeypatch.setattr(cell_ocr, "batch", batch)
+    result = page_layout._read_region("test", 1, [0, 0, 1, 1], lambda: ((image, 360), None, 0), 0, None, None)
+    mark = result["ocr"]["scripts"][0]
+    assert result["status"] == "review_required" and mark["exponent_digits"] == 2
+    assert mark["retry"]["status"] == status and mark["retry"].get("candidate") == candidate
+    image[22:38, 64:73] = 0
+    assert not (script_ocr.locate(image, box(raw)) or {}).get("sign_hint")
 
 
 def test_bar_must_not_be_a_crossed_sign_rule_or_baseline_digit():
