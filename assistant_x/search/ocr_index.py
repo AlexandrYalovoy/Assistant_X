@@ -92,6 +92,10 @@ def build(db_path, output, pages):
 def query_terms(query):
     words = list(dict.fromkeys(common.tokens(query, drop_stop=True)))[:48]
     exact = list(dict.fromkeys(t for t in common.exact_tokens(query) if any(c.isdigit() for c in t)))[:16]
+    for phrase in common.unit_phrases(query):
+        token = " ".join(phrase)
+        if len(exact) < 16 and token not in exact:
+            exact.append(token)
     terms = [f'stem:"{word}"' for word in words if len(word) > 1]
     terms.extend(f'exact:"{token}"' for token in exact)
     return " OR ".join(terms)

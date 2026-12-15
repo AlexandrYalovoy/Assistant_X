@@ -25,6 +25,7 @@ from assistant_x.core.common import (
     vector_gap,
     tokens,
     exact_tokens,
+    unit_phrases,
     skeleton,
     model_text,
     BASE_SCHEMA,
@@ -294,6 +295,7 @@ class Library:
         out = [tuple(exact_tokens(d)) for _, d in self._named(query)]
         out += [tuple(exact_tokens(m.group(1))) for m in QUOTED_RX.finditer(query)]
         out += [(t,) for t in exact_tokens(query) if DIGIT_RX.search(t) and (LETTER_RX.search(t) or INNER_RX.search(t))]
+        out += unit_phrases(query)
         return list(dict.fromkeys(t for t in out if t))
 
     def fts_query(self, query):

@@ -7,7 +7,7 @@ import collections, datetime, functools, glob, json, os, pathlib, re, sqlite3, u
 
 from assistant_x.core import config, lang
 from assistant_x.core.formats import PAGE_RX, column_keys, unescape_text
-from assistant_x.core.textmap import SectionTracker, heading_text
+from assistant_x.core.textmap import SectionTracker, UNIT_RATIO, heading_text, value_key
 
 TOKEN_RX = re.compile(rf"[0-9{lang.chars('lower')}]+(?:[.,][0-9]+)?", re.I)
 HF_NAME_RX = re.compile(r"[A-Za-z0-9][\w.-]*/[\w.-]+", re.A)  # BAAI/bge-m3: a model name on HuggingFace, not a folder
@@ -206,6 +206,29 @@ def exact_tokens(text):
 
 def exact_text(text):
     return " ".join(exact_tokens(text))
+
+
+def unit_phrases(query):
+    """Search existing exact columns in both unit spellings. Keep quotes and index tokens intact."""
+    if "/" not in query:
+        return []
+    phrases = {}
+    for match in UNIT_RATIO.finditer(query):
+        # Avoid matching inside hyphenated or dotted equipment identifiers.
+        start, end = match.span()
+        if start and query[start - 1] in ".-":
+            continue
+        if end + 1 < len(query) and query[end] in ".-" and query[end + 1].isalnum():
+            continue
+        plain = value_key(match[0])
+        raised = plain.replace("2", "\u00b2").replace("3", "\u00b3")
+        if plain == raised:
+            continue
+        for variant in (plain, raised):
+            phrases[tuple(exact_tokens(variant))] = None
+        if len(phrases) >= 8:
+            break
+    return list(phrases)
 
 
 SOFT_HYPHEN = chr(0xAD)
