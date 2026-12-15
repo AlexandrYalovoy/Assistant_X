@@ -6,8 +6,6 @@
 import argparse
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
-import json
 import math
 import os
 from pathlib import Path
@@ -17,21 +15,13 @@ import time
 
 from assistant_x.core import lock
 from assistant_x.core.common import split_pages
+from assistant_x.core.ocr_checkpoints import SCHEMA, checkpoint_prefix, digest, encoded, load_page
 from assistant_x.core.workspace import Workspace
 from assistant_x.intake.ocr_redo import library_pdf
 from assistant_x.intake.tools import cuda_ocr, cuda_route, ocr_strips
 
-SCHEMA = "ax-ocr-review-1"
 MAX_PAGES = 2000
 MAX_SIDE = 2400
-
-
-def digest(data):
-    return sha256(data).hexdigest()
-
-
-def encoded(data):
-    return json.dumps(data, ensure_ascii=False, sort_keys=True, allow_nan=False).encode("utf-8")
 
 
 def publish(path, data):
@@ -43,19 +33,6 @@ def publish(path, data):
         os.replace(name, path)
     finally:
         Path(name).unlink(missing_ok=True)
-
-
-def load_page(path, identity):
-    try:
-        if path.is_symlink() or path.stat().st_size > 32_000_000:
-            return None
-        record = json.loads(path.read_bytes())
-        data = record["page"]
-        if record["sha256"] == digest(encoded(data)) and data["source"] == identity:
-            return data
-    except (OSError, ValueError, KeyError, TypeError):
-        pass
-    return None
 
 
 def prepare(page, base, models):
@@ -104,7 +81,7 @@ def document(workspace, code, folder, models, pool):
     identity = dict(
         schema=SCHEMA, code=code, pdf=digest(content), index=digest(md), model=cuda_ocr.MODEL_ID, decimal_retry=1
     )
-    prefix = code + "-" + digest(encoded(identity))[:16]
+    prefix = checkpoint_prefix(identity)
     pending = deque()
     files = []
     reused = unavailable = 0

@@ -11,7 +11,7 @@ from pathlib import Path
 import re
 import sqlite3
 
-from assistant_x.core import common, lock
+from assistant_x.core import common, lock, ocr_checkpoints
 
 VERSION = 1
 
@@ -286,15 +286,14 @@ def reserve_pages(query, hits, stats):
 
 
 def main(argv=None):
-    from assistant_x.intake.tools.ocr_review_find import pages
-
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("folders", nargs="+", type=Path)
     args = p.parse_args(argv)
     db = common.load_config()["db"]
     with lock.heavy_task("Build isolated OCR search index"):
-        print(build(db, args.output, (page for folder in args.folders for page in pages(folder))), "review pages")
+        pages = (page for folder in args.folders for page in ocr_checkpoints.pages(folder))
+        print(build(db, args.output, pages), "review pages")
 
 
 if __name__ == "__main__":

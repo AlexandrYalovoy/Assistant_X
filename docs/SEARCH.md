@@ -371,6 +371,8 @@ Point `AX_WORKSPACE` at a test copy of the search database. Build a separate FTS
 python -m assistant_x.search.ocr_index --output D:/Checks/review.sqlite D:/Checks/run1
 ```
 
+The index builder and review inspector share the checkpoint reader in `core.ocr_checkpoints`. Both check the catalog version, file names, page identities and checksums. Existing `ax-ocr-review-1` folders can be read without starting the OCR workers.
+
 The builder compares every previous page body to the current SQLite page and rejects mismatched, duplicate or incomplete readings. Empty readings add nothing. The file is tied to the absolute database path and its update marker. It contains private OCR text. Keep it outside the original library. Rebuild it after a source or database change. No model is required to index completed readings.
 
 Set the process variable `AX_OCR_SEARCH` to the absolute path of that file to include this optional channel. With the variable unset the normal search is unchanged. Up to 12 matching OCR pages join the candidate pool before reranking. Source restrictions apply to these pages. A missing, invalid or outdated file leaves normal search available.

@@ -10,29 +10,10 @@ import json
 from pathlib import Path
 import re
 
-from assistant_x.intake.tools import ocr_evidence as ev, ocr_review as review
+from assistant_x.core import ocr_checkpoints as review
+from assistant_x.intake.tools import ocr_evidence as ev
 
-
-def pages(folder):
-    catalog = folder / "review.json"
-    if catalog.is_symlink() or catalog.stat().st_size > 32_000_000:
-        raise ValueError("Invalid review catalog")
-    summary = json.loads(catalog.read_bytes())
-    if summary["schema"] != review.SCHEMA:
-        raise ValueError("Review format changed")
-    for doc in summary["documents"]:
-        identity = doc["source"]
-        code = identity["code"]
-        if not re.fullmatch(r"[A-Z]-[0-9]{5}(?:-[0-9]{2,3})?", code):
-            raise ValueError("Invalid code")
-        prefix = code + "-" + review.digest(review.encoded(identity))[:16]
-        for n, name in enumerate(doc["files"], 1):
-            if name != f"{prefix}-{n:04d}.json":
-                raise ValueError("Invalid checkpoint name")
-            page = review.load_page(folder / name, dict(identity, page=n))
-            if not page:
-                raise ValueError(f"Changed review for {code} page {n}. Resume the run.")
-            yield page
+pages = review.pages
 
 
 def priorities(page):
