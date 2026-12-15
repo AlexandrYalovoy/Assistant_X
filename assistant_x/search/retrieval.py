@@ -592,7 +592,9 @@ class Library:
         return max(0.0, (10 - self.level(r)) / 9)
 
     # ---------- all together ----------
-    def search(self, query, k=10, dense=None, rerank=None, max_per_doc=None, stats=None, max_cards=None, **flt):
+    def search(
+        self, query, k=10, dense=None, rerank=None, max_per_doc=None, stats=None, max_cards=None, selective=False, **flt
+    ):
         """stats: a dict to receive how strong the match was (for the call journal and query_log.py). max_cards: the
         cards of documents in the answer at most ([search] max_cards, 2); the card of a document named in the question
         by its designation always comes."""
@@ -604,6 +606,7 @@ class Library:
         elif dense is not False and self._gap[0]:
             stats["unvectored"] = self._gap
         dense = self.has_vectors() if dense is None else dense and self.has_vectors()
+        selective = selective and rerank is None
         rerank = self.want_rerank(query, k) if rerank is None else rerank
         stats["rerank"] = bool(rerank)
         lists = [self.word_search(query, **flt)]
@@ -657,8 +660,16 @@ class Library:
             if rows[i]["kind"] == "text" and toc_like(rows[i]["text"]):
                 fused[i] *= TOC_WEIGHT
         order.sort(key=lambda i: -fused[i])
+        sources = []
+        if rerank and order and review_path:
+            if stats.get("source_anchors"):
+                sources = ocr_index.leading_sources(order, rows)
+            if selective and isinstance(stats.get("ocr_review"), int):
+                reason = ocr_index.skip_reason(query, order, rows, lists, sources, named)
+                if reason:
+                    stats.update(rerank=False, rerank_skipped=reason)
+                    rerank = False
         if rerank and order:
-            sources = ocr_index.leading_sources(order, rows) if review_path and stats.get("source_anchors") else []
             try:
                 order = self.rerank(query, order, rows, fused, stats)
                 if sources:

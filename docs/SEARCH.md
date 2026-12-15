@@ -432,3 +432,9 @@ When the catalog title and a separate title-page line identify the same numbered
 When reading indexed text, the server waits up to 50 ms for the preliminary PDF lookup after starting the worker. Scheduling and reading the text can take additional time. A slow lookup continues in the background. Other text readers skip the hint while the library is busy. An unknown result never produces a missing-PDF notice.
 
 An explicit image request still verifies the actual file and its location inside the library. It can wait for the same directory scan. The name cache holds PDF paths only, is specific to the library root and index version, and rechecks a candidate before use. A missed name can trigger a new scan after 60 seconds.
+
+### Optional selective reranking
+
+For a controlled comparison on a test copy with `AX_OCR_SEARCH`, set `AX_OCR_RERANK=selective` in the server process. Only the primary balanced context (four hits, two pages) can skip a rerank. The default is unchanged. Direct search, supplementary searches, fast and deep contexts keep their existing behavior. The option neither enables a disabled model nor overrides explicit search arguments.
+
+With both word and vector hits, skip when the first two text pages already carry linked source cues on consecutive pages of one document, or when both methods and the fused ranking lead with the same text page and its primary reading shares at least three substantial query terms. Conflicting named documents, flagged leading pages and an unavailable review index keep the normal path. Check `search.rerank_skipped` in the CLI output for `linked_pages` or `page_agreement`. A skip has no model confidence. Verify references, original images and multi-page coverage independently before drawing conclusions from timings.

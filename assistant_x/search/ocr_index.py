@@ -248,6 +248,32 @@ def leading_sources(order, rows):
     return [i for i in pages.values() if rows[i].get("anchor")]
 
 
+def skip_reason(query, order, rows, channels, sources, named):
+    """Opt-in two-page context only. Require independent support for the leading text page."""
+    if len(channels) != 2 or not all(channels) or not order or len(named) > 1:
+        return None
+    lead = rows[order[0]]
+    if lead["kind"] != "text" or not lead.get("page") or (named and lead["code"] not in named):
+        return None
+    if any({"garbled", "doubled"} & set((rows[i].get("page_flags") or "").split(",")) for i in sources or order[:1]):
+        return None
+    if len(sources) == 2 and sources[0] == order[0]:
+        other = rows[sources[1]]
+        if lead["code"] == other["code"] and abs(lead["page"] - other["page"]) == 1:
+            return "linked_pages"
+    if sources and sources != [order[0]]:
+        return None
+    # A single title or a coincidentally matching reference number is not sufficient.
+    for ids in channels:
+        top = rows.get(ids[0])
+        if not top or top["kind"] != "text" or (top["code"], top["page"]) != (lead["code"], lead["page"]):
+            return None
+    terms = {word for word in common.tokens(query, drop_stop=True) if len(word) >= 4 and word.isalpha()}
+    if len(terms.intersection(common.tokens(lead["text"]))) >= 3:
+        return "page_agreement"
+    return None
+
+
 def bounded(evidence, limit):
     """Count every character sent to the answer model, including crop readings."""
     gpu = evidence["gpu"][:limit]

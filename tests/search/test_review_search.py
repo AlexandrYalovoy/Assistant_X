@@ -7,6 +7,73 @@ from pathlib import Path
 from assistant_x.search import context, ocr_index
 
 
+def test_selective_context_requires_agreement_or_two_linked_pages():
+    query = "flange gasket pressure"
+    first = dict(kind="text", code="E-00001", page=8, text=query)
+    second = dict(first, page=9)
+    rows = {1: first, 2: second, 3: first.copy()}
+
+    def skip(channels, anchors=(), named=(), q=query):
+        return ocr_index.skip_reason(q, [1, 2, 3], rows, channels, list(anchors), named)
+
+    assert skip([[1], [3]]) == "page_agreement"
+    assert skip([[1], [2]]) is None
+    assert skip([[1], [3]], q="gasket 14") is None
+    assert skip([[1], [3]], named=["N-00002"]) is None
+    assert skip([[1], [3]], named=[first["code"], "N-00002"]) is None
+    assert skip([[1], [3]], [2]) is None
+    assert skip([[1], [2]], [1, 2]) == "linked_pages"
+    assert skip([[1], []], [1, 2]) is None
+    assert skip([[1]], [1, 2]) is None
+    second["page"] = 10
+    assert skip([[1], [2]], [1, 2]) is None
+    second.update(page=9, code="E-00002")
+    assert skip([[1], [2]], [1, 2]) is None
+    second.update(code=first["code"], page_flags="doubled")
+    assert skip([[1], [2]], [1, 2]) is None
+    first["page_flags"] = "garbled"
+    assert skip([[1], [3]]) is None
+    first.update(page_flags="", kind="card")
+    assert skip([[1], [3]]) is None
+
+
+def test_selective_context_is_opt_in_and_does_not_override_explicit_reranking(lib, monkeypatch):
+    from assistant_x.server import mcp_server as server
+
+    monkeypatch.setattr(server, "_lib", lib)
+    monkeypatch.setattr(lib, "want_rerank", lambda *_: True)
+    monkeypatch.setattr(lib, "has_vectors", lambda: True)
+    monkeypatch.setattr(lib, "dense_search", lambda *args, **kw: [])
+    calls = []
+
+    def rank(query, order, rows, fused, stats):
+        calls.append(query)
+        return order
+
+    monkeypatch.setattr(lib, "rerank", rank)
+    monkeypatch.setattr(ocr_index, "skip_reason", lambda *_: "linked_pages")
+    monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review=2))
+    monkeypatch.setenv("AX_OCR_SEARCH", "review.sqlite")
+    monkeypatch.delenv("AX_OCR_RERANK", raising=False)
+    assert context.build("pump")["search"]["rerank"]
+    assert calls
+    calls.clear()
+    monkeypatch.setenv("AX_OCR_RERANK", "selective")
+    stats = context.build("pump")["search"]
+    assert not calls and not stats["rerank"] and stats["rerank_skipped"] == "linked_pages"
+    for k, pages, _ in (context.MODES["fast"], context.MODES["deep"]):
+        assert context.build("pump", k=k, pages=pages)["search"]["rerank"]
+    assert len(calls) == 2
+    lib.search("pump", selective=True, rerank=True)
+    assert len(calls) == 3
+    assert not context.build("pump", light=True)["search"]["rerank"]
+    monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review="unavailable"))
+    assert context.build("pump")["search"]["rerank"]
+    monkeypatch.delenv("AX_OCR_SEARCH")
+    assert context.build("pump")["search"]["rerank"]
+    assert len(calls) == 5
+
+
 def test_review_is_explicit_and_preserves_primary_evidence(lib, monkeypatch, tmp_path):
     from assistant_x.server import mcp_server as server
 

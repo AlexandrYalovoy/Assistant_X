@@ -11,6 +11,7 @@ page bodies with ready citations, source quality and search notes. balanced is t
 
 import argparse, json
 
+from assistant_x.core import env
 from assistant_x.core.formats import escape_marker, page_marker
 from assistant_x.search.evidence import risks
 
@@ -52,7 +53,10 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             "notes": [missing],
         }
     stats = {}
-    res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes)
+    policy = {}
+    if not light and pages == 2 and k == 4 and env.get("OCR_RERANK") == "selective" and env.get("OCR_SEARCH"):
+        policy["selective"] = True
+    res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, **policy)
     lang = m.answer_lang()
     visible = res[:k]  # key norms and foreign supplements may enlarge the internal pool, never the promised budget
     candidates = []

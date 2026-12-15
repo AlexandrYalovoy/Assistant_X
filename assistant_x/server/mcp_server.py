@@ -813,11 +813,13 @@ def find_fragments(query, k, stats, light=False, sections=None, codes=None, norm
     without repeats when the question names no shelf and no document; tests/golden measures them."""
     from assistant_x.search import jurisdiction
 
+    selective = flt.pop("selective", False)
     kw = dict(flt, scope=None if scope == "all" else scope, **({"rerank": False} if light else {}))
     jur = jurisdiction.load(lib().cfg.get("profile"))  # the home documents answer, the supplements come after them
     project_country = str(lib().cfg.get("project_country") or "").strip().upper()
     room = jur.room() if jur and not codes else 0
-    res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes, stats=stats, **kw)
+    primary = dict(kw, selective=True) if selective else kw
+    res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes, stats=stats, **primary)
     if jur and not codes:
         res = jur.arrange(res, query, k, project_country)
     if norms and not sections and not codes:  # the norms of the object as well (a small model seldom asks for them)
