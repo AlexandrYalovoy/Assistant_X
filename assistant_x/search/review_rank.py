@@ -11,6 +11,9 @@ from assistant_x.search.retrieval import QUOTED_RX
 
 PAGE = re.compile(rf"\b(?:{lang.alt('page_words')})\s*(\d{{1,5}})\b", re.I)
 ADJACENT = re.compile(rf"\b(?:{lang.alt('adjacent_words')})\b", re.I)
+DOUBLE_NOTE = re.compile(rf"\b(?:{lang.alt('double_footnote_words')})\b", re.I)
+NOTE_LINE = re.compile(r"(?m)^[ \t]*\*\*[ \t]+([^\r\n]{1,500})")
+LARGE_NUMBER = re.compile(r"(?<![\w.,/-])(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d{4,})(?!\w|[.,/-]\d)")
 RATIO = re.compile(r"(?<![\w/])\d{1,4}/\d{1,4}(?![\w/])")
 DN = re.compile(r"\bDN\s*(\d{1,4})\b", re.I)
 PN = re.compile(r"\bPN\s*(\d+(?:[.,]\d+)?)(?![\w/]|[.,]\d)", re.I)
@@ -69,6 +72,48 @@ def adjacent_pair(neighbors, explicit):
     return {(code, number): "adjacent", (code, number + 1): "adjacent"}
 
 
+def printed_match(number, row, source, gpu):
+    """On a two-page scan, the primary OCR may attach a folio to the preceding paragraph."""
+    if str(row["label"]) == number or re.search(rf"(?m)^[ \t]*{number}[ \t]*\r?$", source):
+        return True
+    if row["doc_type"] not in publication.BOOKS or not re.search(rf"(?m)[ \t]{number}[ \t]*\r?$", source):
+        return False
+    lines = [line.strip() for line in gpu.splitlines() if line.strip()]
+    for left, right in zip(lines, lines[1:]):
+        if number in (left, right) and all(re.fullmatch(r"[0-9]{1,5}", v) for v in (left, right)):
+            if abs(int(left) - int(right)) == 1:
+                return True
+    return False
+
+
+def numbers(text):
+    return {"".join(m[0].split()) for m in LARGE_NUMBER.finditer(text)}
+
+
+def table_part(source, wanted):
+    """Compare numbers in table rows only. OCR may merge header columns on the first sheet."""
+    rows = [line for line in source.splitlines() if line.lstrip().startswith("|") and line.count("|") >= 3]
+    if len(rows) < 3:
+        return None
+    values = wanted.intersection(numbers("\n".join(rows[1:])))
+    if not values:
+        return None
+    header = re.sub(r"<[^>]*>", " ", rows[0])
+    return values, {w for w in common.tokens(header) if w.isalpha() and len(w) > 2}
+
+
+def continuation(first, parts):
+    code, page = first
+    following = (code, page + 1)
+    if first not in parts or following not in parts:
+        return None
+    left, head = parts[first]
+    right, other = parts[following]
+    if left - right and right - left and len(head & other) >= 2 and len(head & other) >= len(head | other) / 2:
+        return following
+    return None
+
+
 def choose(query, pool):
     """Return at most two (code, page) hints. Rank ties in the original FTS order."""
     refs, quoted = set(references(query)), titles(query)
@@ -77,8 +122,11 @@ def choose(query, pool):
     dn, pn = DN.search(query), PN.search(query)
     years = set(publication.YEAR.findall(query))
     exact = " " + " ".join(common.exact_tokens(query)) + " "
-    if not (refs or quoted or page or adjacent or ratios or (dn and pn) or years):
+    note = DOUBLE_NOTE.search(query)
+    if not (refs or quoted or page or adjacent or ratios or (dn and pn) or years or note):
         return {}
+    wanted = numbers(query) if any(kind == "t" for kind, _ in refs) else set()
+    parts = {}
     formulas = {number for kind, number in refs if kind == "f"}
     words = {w for w in common.tokens(QUOTED_RX.sub(" ", query), drop_stop=True) if len(w) >= 3 and w.isalpha()}
     scores, neighbors = {}, {}
@@ -92,12 +140,17 @@ def choose(query, pool):
                 continue
         dated_book = row["doc_type"] in publication.BOOKS and str(row["year"]) in years
         captions = set(references(body, captions=True)) if refs or adjacent else set()
+        if len(wanted) >= 2 and not any(kind == "t" and (kind, num) not in refs for kind, num in captions):
+            if part := table_part(source, wanted):
+                parts[key] = part
         reason = None
         if refs & captions:
             reason = (4, "caption")
         elif any(f"({num})" in body for num in formulas):
             reason = (4, "equation")
-        elif page and (str(row["label"]) == page[1] or re.search(rf"(?m)^[ \t]*{page[1]}[ \t]*\r?$", source)):
+        elif note and any(len(words.intersection(common.tokens(line))) >= 2 for line in NOTE_LINE.findall(body)):
+            reason = (4, "double_footnote")
+        elif page and printed_match(page[1], row, source, gpu):
             reason = (3, "printed_page")
         elif catalog_match(body, dn, pn):
             reason = (3, "catalog_table")
@@ -113,8 +166,12 @@ def choose(query, pool):
         if adjacent or dated_book:
             neighbors[key] = matches, captions
         if reason and (reason[0] in (2, 4) or len(matches) >= 2):
-            scores[key] = (reason[0], len(matches), reason[1])
+            title_matches = words.intersection(common.tokens(row["title"] or "")) if reason[1] == "printed_page" else set()
+            scores[key] = (reason[0], len(matches | title_matches), reason[1])
     if not scores:
         return adjacent_pair(neighbors, adjacent)
     best = max(scores, key=scores.get)
-    return {best: scores[best][-1]}
+    result = {best: scores[best][-1]}
+    if result[best] == "caption" and (following := continuation(best, parts)):
+        result[following] = "table_continuation"
+    return result

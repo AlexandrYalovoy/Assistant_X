@@ -254,7 +254,8 @@ def reserve_pages(query, hits, stats):
     from assistant_x.search.retrieval import QUOTED_RX
 
     if not (
-        any(m.start() == 0 or not query[m.start() - 1].isalnum() for m in REF_RX.finditer(query))
+        "double_footnote" in stats.get("source_anchors", ())
+        or any(m.start() == 0 or not query[m.start() - 1].isalnum() for m in REF_RX.finditer(query))
         or re.search(rf"\b(?:{lang.alt('page_words')})\s*\d+", query, re.I)
         or any(len(common.tokens(m[1])) >= 2 for m in QUOTED_RX.finditer(query))
         or any(re.fullmatch(r"[^\W\d_]+-\d+(?:[.-]\d+)+", word) for word in common.exact_tokens(query))

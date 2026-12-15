@@ -8,6 +8,7 @@
   "ref_num_suffix": "a-z",
   "page_words": ["Page", "PAGE", "page", "Sheet", "SHEET"],
   "adjacent_words": ["adjacent", "neighboring", "neighbouring", "next page", "facing page"],
+  "double_footnote_words": ["double[- ](?:asterisk |starred )?footnote", "double[- ]asterisk note"],
   "page_of": ["of", "OF"],
   "caption_table": [
     "Table",
