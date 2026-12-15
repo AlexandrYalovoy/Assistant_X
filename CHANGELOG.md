@@ -4,6 +4,13 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
+## 0.9.0 — unreleased
+
+- Optional local CUDA recognition uses PP-OCRv5 models. Tesseract remains available on the CPU. Review runs can compare readings on pages and crops without replacing indexed text.
+- The optional OCR index helps locate captions, folios on scanned spreads, footnotes and linked pages. Leading references can survive model reranking within the existing page budget. Check the original before relying on an alternative reading.
+- Search warns about possible differences between a book's catalog year and its imprint. Page readers flag missing PDFs before a batch of image requests.
+- Evaluation tools check paired search runs and separate uncached input on the first model request from later calls.
+
 ## 0.8.1 — 2026-12-10
 
 - Quantitative quotes preserve signs, decimal boundaries and unit case. Answer checks flag numerical interpretations for review. Search falls back to another ranked page and reports when it found no readable evidence.
