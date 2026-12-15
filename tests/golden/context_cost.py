@@ -58,6 +58,34 @@ def score(item, out):
     )
 
 
+def step_usage(steps):
+    """Reconcile single-turn client events and split first-request cache misses from later input."""
+    if not steps:
+        raise ValueError("No usage events")
+    totals = dict(inputTokens=0, cachedInputTokens=0, outputTokens=0)
+    for step in steps:
+        for key in totals:
+            count = step["last"][key]
+            if type(count) is not int or count < 0:
+                raise ValueError("Invalid token count")
+            totals[key] += count
+            if totals[key] != step["total"][key]:
+                raise ValueError("Missing, duplicated or inconsistent usage event")
+        if step["last"]["cachedInputTokens"] > step["last"]["inputTokens"]:
+            raise ValueError("Cached input exceeds total input")
+    first = steps[0]["last"]
+    initial = first["inputTokens"] - first["cachedInputTokens"]
+    fresh = totals["inputTokens"] - totals["cachedInputTokens"]
+    return dict(
+        requests=len(steps),
+        first_uncached_input=initial,
+        later_uncached_input=fresh - initial,
+        uncached_input=fresh,
+        cached_input=totals["cachedInputTokens"],
+        output=totals["outputTokens"],
+    )
+
+
 def summarize_trials(rows):
     """Each line is one complete, independently graded attempt, including its retries."""
     groups = {}
@@ -65,6 +93,11 @@ def summarize_trials(rows):
         key = (row["client"], row["model"], row["library_version"], row["route"], row["mode"])
         if not isinstance(row["correct"], bool):
             raise ValueError("correct must be an independently reviewed boolean")
+        if "steps" in row:
+            usage = step_usage(row["steps"])
+            if any(row.get(k) is not None and row[k] != v for k, v in usage.items()):
+                raise ValueError("Reported usage differs from the step counters")
+            row = {**row, **usage}
         groups.setdefault(key, []).append(row)
     reports = []
     for key, group in sorted(groups.items()):
@@ -77,7 +110,10 @@ def summarize_trials(rows):
             calls=sum(r["calls"] for r in group),
             median_seconds=statistics.median(r["seconds"] for r in group),
         )
-        for metric in ("uncached_input", "cached_input", "output", "cost_usd"):
+        metrics = ["uncached_input", "cached_input", "output", "cost_usd"]
+        if any("steps" in r for r in group):
+            metrics.extend(["requests", "first_uncached_input", "later_uncached_input"])
+        for metric in metrics:
             measured = all(r.get(metric) is not None for r in group)
             report[metric] = sum(r[metric] for r in group) if measured else None
             report[metric + "_per_correct"] = report[metric] / correct if measured and correct else None
