@@ -220,6 +220,12 @@ def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False
             cue, preferred = source_sheets.locate(lib, query, rows, word_ids)
             if preferred:
                 return cue, preferred
+            if source_sheets.LOCATE.search(query):
+                from assistant_x.search import part_pages
+
+                cue, preferred = part_pages.select(lib, query, rows, word_ids)
+                if preferred:
+                    return cue, preferred
     labels = set(PAREN_REF.findall(query))
     year = re.search(rf"\b(?:{lang.alt('publication_year_words')})\b", query, re.I)
     genre = re.search(rf"\b(?:{lang.alt('source_genres')})\b", query, re.I)

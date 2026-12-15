@@ -182,6 +182,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         )
     if stats.get("primary_cue") == "model_conditions":
         notes.append("Verify the model on PDF 1 before quoting the operating conditions.")
+    if stats.get("primary_cue") == "part_choices":
+        notes.insert(
+            0,
+            "Multiple attachments match. Compare their titles and original pages. "
+            "Keep variants separate and ask which applies if the distinction affects the answer.",
+        )
+    if stats.get("primary_cue") == "part_detail":
+        notes.append("Verify the attachment and units. Catalog limits may refer to different models.")
     if stats.get("primary_cue") == "serial_table":
         notes.append("Check and cite both the equipment serial number and the table of operating data.")
     if stats.get("primary_cue") == "model_continuation":
