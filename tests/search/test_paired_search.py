@@ -99,3 +99,35 @@ def test_incomplete_pair(trial):
     plan, runs, calls = trial
     with pytest.raises(ValueError):
         paired_search.verify(plan, runs[:1], calls[:1])
+
+
+def test_rerank_pair_requires_review_and_dense_search_on_both_sides(trial):
+    plan, runs, calls = trial
+    plan["comparison"] = "rerank"
+    calls[0]["review"] = plan["ocr"]
+    calls[0]["searches"][0]["ocr"] = 2
+    calls[1]["searches"][0]["rerank"] = True
+    assert paired_search.verify(plan, runs, calls) == 1
+    for field, value in (("dense", False), ("rerank", False), ("rerank", 1), ("ocr", None)):
+        invalid = dict(calls[1]["searches"][0], **{field: value})
+        calls[1]["searches"].append(invalid)
+        with pytest.raises(ValueError):
+            paired_search.verify(plan, runs, calls)
+        calls[1]["searches"].pop()
+    calls[0]["review"] = None
+    with pytest.raises(ValueError):
+        paired_search.verify(plan, runs, calls)
+
+
+@pytest.mark.parametrize("op", ["webSearch", "read_thread"])
+def test_paired_sessions_reject_external_evidence(trial, op):
+    plan, runs, calls = trial
+    runs[0]["events"].append({"op": op})
+    with pytest.raises(ValueError, match="Outside evidence"):
+        paired_search.verify(plan, runs, calls)
+
+
+def test_unknown_experiment_is_not_silently_an_ocr_trial(trial):
+    plan, runs, calls = trial
+    with pytest.raises(ValueError, match="Unknown comparison"):
+        paired_search.verify(dict(plan, comparison="other"), runs, calls)

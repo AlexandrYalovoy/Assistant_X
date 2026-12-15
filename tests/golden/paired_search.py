@@ -11,11 +11,14 @@ from pathlib import Path
 
 
 def _check_calls(run, calls, plan):
-    hybrid = run["arm"] == "B"
+    compare_rerank = plan.get("comparison") == "rerank"
+    hybrid = compare_rerank or run["arm"] == "B"
     review = plan["ocr"] if hybrid else None
     events = [e for e in run["events"] if e.get("server")]
     if any(e["server"] != "assistant-x" or not e["ok"] for e in events):
         raise ValueError("Unexpected server or failed client operation")
+    if any(e.get("op") in ("webSearch", "read_thread") for e in run["events"]):
+        raise ValueError("Outside evidence in an isolated trial")
     if len(calls) != run["actions"] or Counter(e["op"] for e in events) != Counter(c["action"] for c in calls):
         raise ValueError("Client and server operations differ")
     contexts = [c for c in calls if c["action"] == "answer_context"]
@@ -27,6 +30,8 @@ def _check_calls(run, calls, plan):
         if not call["ok"] or call["arm"] != run["arm"] or call["db"] != plan["sha"] or call["review"] != review:
             raise ValueError("Failed operation or inconsistent snapshot or arm")
         for search in call["searches"]:
+            if compare_rerank and (search["dense"] is not True or search["rerank"] is not (run["arm"] == "B")):
+                raise ValueError("Expected dense search and the planned reranking setting")
             if (search["dense"], search["rerank"]) != backend:
                 raise ValueError("Search backend changed within a session")
             count = search["ocr"]
@@ -37,11 +42,13 @@ def _check_calls(run, calls, plan):
                 raise ValueError("OCR evidence in ordinary search")
         if not hybrid and any(page[2] for page in call["pages"]):
             raise ValueError("OCR evidence in ordinary context")
-    return contexts[0]["mode"], backend
+    return contexts[0]["mode"], backend[0] if compare_rerank else backend
 
 
 def verify(plan, runs, calls):
     """Validate one fresh session per arm and question against a preselected plan."""
+    if plan.get("comparison", "ocr") not in ("ocr", "rerank"):
+        raise ValueError("Unknown comparison")
     items = plan["items"]
     slots = {item["slot"]: item for item in items}
     if not slots or len(slots) != len(items) or not plan["sha"] or not plan["ocr"]:
