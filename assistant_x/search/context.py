@@ -189,6 +189,11 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.append(
             "Inspect the original drawing. Distinguish object dimensions from axes and verify the legend and units."
         )
+    if stats.get("primary_cue") == "schedule_continuation":
+        notes.append(
+            "Verify the revision and the named section across both sheets. Match item names, positions and units. "
+            "Stop at the next section. A matching size alone does not identify an item."
+        )
     if stats.get("primary_cue") == "schedule_sizes":
         notes.append(
             "Check all sections for repeated sizes. Separate quantities by unit and avoid counting subtotals twice."

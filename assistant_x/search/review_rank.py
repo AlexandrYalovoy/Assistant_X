@@ -180,9 +180,18 @@ def reviewed_table(lib, query, rows, words, genre):
     return ("tagged_table", matches) if len(matches) == 1 else (None, [])
 
 
-def requested_pages(lib, query, rows, word_ids, *, adjacent=False):
+def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
-    from assistant_x.search import datasheet_pages, model_pages, project_pages, project_sheets
+    from assistant_x.search import datasheet_pages, model_pages, project_pages, project_sheets, source_sheets
+
+    if not adjacent and not (
+        PAGE_REQUEST.search(query) or ADJACENT.search(query) or QUOTED_RX.search(query) or any(references(query))
+    ):
+        cue, preferred = source_sheets.schedule(lib, query, rows, word_ids)
+        if preferred:
+            return cue, preferred
+    if catalog:
+        return None, []
 
     if word_ids and not (PAGE_REQUEST.search(query) or ADJACENT.search(query) or titles(query) or any(references(query))):
         cue, preferred = datasheet_pages.select(lib, query, rows)
