@@ -4,8 +4,10 @@
 """Locate displaced numeric suffixes on the original grayscale word image."""
 
 import re
+import time
+import unicodedata
 
-NUMBER = re.compile(r"\d{2,12}(?:[\u2212\-^]?\d|\u00b0|\u00b2|\u00b3|\u00b9|[\u2070-\u2079])")
+NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
 
 
 def _glyphs(mask):
@@ -66,3 +68,67 @@ def locate(pixels, word):
         base_digits=len(base),
         symbol=[(x + (p if bar else a)) / width, (y + b) / height, (x + c) / width, (y + d) / height],
     )
+
+
+def _level(crop):
+    """Make a temporary baseline for three separated symbols, preserving each aspect ratio."""
+    import numpy as np
+
+    groups = _glyphs(crop < 155)
+    if len(groups) != 3:
+        return None
+    pieces = []
+    for x, y, u, v in groups:
+        width = round(42 * (u - x) / (v - y))
+        if not 4 <= width <= 60:
+            return None
+        if pieces:
+            pieces.append(np.full((42, 5), 255, dtype=np.uint8))
+        rows = (np.arange(42) + 0.5) * (v - y) / 42
+        cols = (np.arange(width) + 0.5) * (u - x) / width
+        pieces.append(crop[y + rows.astype(int)[:, None], x + cols.astype(int)])
+    return np.hstack(pieces)
+
+
+def _tile(pixels, region, entry):
+    if entry["kind"] != "raised" or entry["possible_sign"] or entry["base_digits"] != 2:
+        return None
+    raw = unicodedata.normalize("NFKC", entry["text"])
+    if not re.fullmatch(r"10(?:\^?[1-9]|\u00b0)", raw):
+        return None
+    a, b, c, d = region
+    h, w = pixels.shape
+    x, y, u, v = entry["region"]
+    return _level(
+        pixels[
+            round((y - b) * h / (d - b)) : round((v - b) * h / (d - b)),
+            round((x - a) * w / (c - a)) : round((u - a) * w / (c - a)),
+        ]
+    )
+
+
+def recheck(pixels, region, ocr, image_lock=None):
+    """Revisit raised marks in a single bounded CPU batch. Never overwrite a word or choose a cell value."""
+    from assistant_x.intake.tools import cell_ocr
+
+    start = time.monotonic()
+    pending = []
+    for entry in ocr["scripts"]:
+        if len(pending) >= cell_ocr.MAX_CELLS:
+            entry["retry"] = {"status": "limit"}
+            continue
+        tile = _tile(pixels, region, entry)
+        if tile is not None:
+            pending.append((entry, tile))
+    if pending:
+        status, strings = cell_ocr.batch([im for _, im in pending], image_lock)
+        for (entry, _), value in zip(pending, strings, strict=True):
+            if status != "checked" or not value:
+                entry["retry"] = {"status": status if status != "checked" else "unread"}
+                continue
+            retry = entry["retry"] = dict(status="conflict", text=value)
+            # A circular mark could be a degree sign. Never infer a zero power.
+            suffix = unicodedata.normalize("NFKC", entry["text"])[-1]
+            if re.fullmatch(r"10[1-9]", value) and suffix in ("\u00b0", value[-1]):
+                retry.update(status="candidate", candidate="10^" + value[-1])
+    ocr["seconds"] = round(ocr["seconds"] + time.monotonic() - start, 3)

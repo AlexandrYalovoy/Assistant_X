@@ -301,6 +301,8 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     """Only compare the same grid coordinates. Equal readings are still candidates, never ground truth."""
     primary = first["ocr"]
     alternate = second.get("ocr", {})
+    if alternate.get("scripts"):
+        primary["comparison_scripts"] = alternate["scripts"]
     rows = primary["grid"]
     other = alternate.get("grid", [])
     primary["comparison_dpi"] = alternate.get("dpi")
@@ -328,7 +330,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     sheet = sheet_reader(primary) if sheet_reader is not None else {}
     primary["comparison"] = "aligned"
     pending = []
-    review = bool(primary.get("scripts"))
+    review = bool(primary.get("scripts") or alternate.get("scripts"))
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
             c = other[i][j]

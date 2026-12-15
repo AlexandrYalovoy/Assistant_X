@@ -455,7 +455,7 @@ def _review_regions(grid, header_rows):
 
 def _read_region(code, page, region, load_page, header_rows, image_lock, sheets):
     from functools import partial
-    from assistant_x.intake.tools import region_ocr, sheet_ocr
+    from assistant_x.intake.tools import region_ocr, script_ocr, sheet_ocr
 
     data = load_page()
     if isinstance(data, dict):
@@ -470,6 +470,8 @@ def _read_region(code, page, region, load_page, header_rows, image_lock, sheets)
         data = data.pair
     primary, secondary, rotation = data
     out = region_ocr.read(*primary, region, image_lock)
+    if out.get("ocr", {}).get("scripts"):
+        script_ocr.recheck(primary[0], region, out["ocr"], image_lock)
     if out.get("ocr", {}).get("grid"):
         out = region_ocr.compare(
             out,

@@ -6,7 +6,8 @@ from copy import deepcopy
 import numpy as np
 import pytest
 
-from assistant_x.intake.tools import region_ocr, script_ocr
+from assistant_x.intake.tools import cell_ocr, region_ocr, script_ocr
+from assistant_x.server import page_layout
 
 
 def sample(*, position="raised", sign=False):
@@ -38,7 +39,7 @@ def test_displaced_suffix_is_a_cue_not_a_digit(text):
 
 def test_lowered_index_and_horizontal_sign_are_distinct():
     assert script_ocr.locate(sample(position="lowered"), box("103"))["kind"] == "lowered"
-    for text in ("10-3", "10\u22123", "103"):
+    for text in ("10-3", "10\u22123", "103", "10\u207b\u00b3", "10^-3"):
         mark = script_ocr.locate(sample(sign=True), box(text))
         assert mark["kind"] == "raised" and mark["possible_sign"]
         assert mark["symbol"][0] == pytest.approx(39 / 90)
@@ -80,3 +81,82 @@ def test_agreement_cannot_clear_a_displaced_number_in_a_table(monkeypatch):
     assert out["status"] == "review_required" and cell["script_check"] == "raised"
     assert cell["text"] is None and cell["readings"] == ["103", "103"]
     assert out["ocr"]["scripts"][0]["text"] == "103"
+
+
+@pytest.mark.parametrize("raw", ["103", "10\u00b0", "10\u00b3", "10^3"])
+def test_review_uses_one_leveled_batch_and_keeps_raw(monkeypatch, raw):
+    image = sample()
+    saved = image.copy()
+    spans = [0.62, 0.53, 0.81, 0.6]
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
+    seen = []
+
+    def check(images, lock):
+        seen.append(len(images))
+        glyphs = script_ocr._glyphs(images[0] < 155)
+        assert len(glyphs) == 3 and all(b == 0 and d == 42 for _, b, _, d in glyphs)
+        return "checked", ["103"]
+
+    monkeypatch.setattr(cell_ocr, "batch", check)
+    out = page_layout._read_region("test", 1, spans, lambda: ((image, 360), None, 0), 0, None, None)
+    entry = out["ocr"]["scripts"][0]
+    assert out["status"] == "review_required" and entry["text"] == raw
+    assert out["ocr"]["words"][0]["text"] == raw
+    assert entry["retry"] == dict(status="candidate", text="103", candidate="10^3")
+    assert seen == [1] and np.array_equal(saved, image)
+
+
+@pytest.mark.parametrize(
+    ("status", "text", "expected"),
+    [
+        ("checked", "100", "conflict"),
+        ("checked", "108", "conflict"),
+        ("checked", "103.0", "conflict"),
+        ("checked", None, "unread"),
+        ("ocr_timeout", None, "ocr_timeout"),
+        ("ocr_unavailable", None, "ocr_unavailable"),
+    ],
+)
+def test_retry_cannot_confirm_a_conflict_or_guess_zero(monkeypatch, status, text, expected):
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box("103")], "eng"))
+    monkeypatch.setattr(cell_ocr, "batch", lambda *_: (status, [text]))
+    result = page_layout._read_region("test", 1, [0, 0, 1, 1], lambda: ((sample(), 360), None, 0), 0, None, None)
+    retry = result["ocr"]["scripts"][0]["retry"]
+    assert retry["status"] == expected and "candidate" not in retry and result["status"] == "review_required"
+
+
+def test_limit_and_unsupported_shapes_do_not_start_more_processes(monkeypatch):
+    spans = [0, 0, 1, 1]
+    calls = []
+
+    def check(images, lock):
+        calls.append(len(images))
+        return "checked", ["103"] * len(images)
+
+    monkeypatch.setattr(cell_ocr, "batch", check)
+    for raw, pixels in [
+        ("10\u207b\u00b3", sample()),
+        ("103", sample(sign=True)),
+        ("103", sample(position="lowered")),
+        ("123", sample()),
+        ("10\u2083", sample(position="lowered")),
+    ]:
+        marked = dict(script_ocr.locate(pixels, box(raw)), region=spans, text=raw)
+        script_ocr.recheck(pixels, spans, dict(scripts=[marked], seconds=0))
+        assert "retry" not in marked
+    assert not calls
+    marks = [dict(script_ocr.locate(sample(), box("103")), region=spans, text="103") for _ in range(cell_ocr.MAX_CELLS + 2)]
+    script_ocr.recheck(sample(), spans, dict(scripts=marks, seconds=0))
+    assert calls == [cell_ocr.MAX_CELLS] and marks[-1]["retry"] == {"status": "limit"}
+
+
+def test_secondary_geometry_survives_comparison():
+    area = [0, 0, 1, 1]
+    data = dict(seconds=0, grid=[[dict(region=area, state="candidate", text="103")]])
+    first = dict(status="ocr_candidates", ocr=data)
+    second = deepcopy(first)
+    second["ocr"].update(scripts=[dict(text="103", kind="raised")])
+    second["ocr"]["grid"][0][0]["state"] = "uncertain"
+    out = region_ocr.compare(first, second, 0)
+    assert out["status"] == "review_required" and out["ocr"]["grid"][0][0]["text"] is None
+    assert out["ocr"]["comparison_scripts"] == second["ocr"]["scripts"]

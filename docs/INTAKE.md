@@ -693,6 +693,8 @@ Selected regions are read together in one Tesseract call. Contrast and edge rule
 
 For a scanned PDF region, `inspect_page` also checks the vertical position of a trailing numeric symbol in the original word image. `ocr.scripts` retains the verbatim text, word region and displaced symbol region in displayed-page coordinates. A raised or lowered mark, including a possible sign, requires visual review. Two equal OCR strings do not resolve the position. A displaced number in a ruled table stays uncertain. Ordinary digits alone never trigger an exponent conversion. Separated words, touching glyphs and long expressions may require direct inspection.
 
+For a possible single raised digit after 10, the service can run one extra local Tesseract batch per region with at most 16 temporary word crops. The symbols are aligned to a common baseline for that pass only. The original determines their position. A sign, a subscript, an ambiguous zero, a conflicting digit or an unavailable retry never produces an accepted exponent. The CPU path works with GPU comparison disabled.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console
