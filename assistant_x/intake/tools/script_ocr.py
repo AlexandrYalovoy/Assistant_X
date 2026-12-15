@@ -8,6 +8,7 @@ import unicodedata
 
 NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
 POWER = re.compile(r"(?<!\d)10(?:\^?[\u2212-]?([0-9?]{1,2})|\u00b0[0-9?]?|[\u2212-]?)[.,;+]?$")
+POSITIVE = re.compile(r"10(?:\^?\+|\*)([1-9][0-9]?)[.,;]?")
 
 
 def _glyphs(mask):
@@ -25,16 +26,16 @@ def _glyphs(mask):
     return boxes
 
 
-def _negative(mask, boxes):
-    """Require a raised horizontal bar and one or two individually separated digits."""
+def _signed(mask, boxes, positive):
+    """Require a raised sign and one or two individually separated digits."""
     if len(boxes) < 4:
         return None
     # A trailing comma may share the OCR word but is not part of the power.
     if len(boxes) >= 5 and boxes[-1][1] >= boxes[-2][3] and boxes[-1][3] > boxes[-3][3]:
         boxes = boxes[:-1]
-    if parts := _single(mask, boxes):
+    if parts := _single(mask, boxes, positive):
         return parts
-    if len(boxes) < 5 or not (parts := _single(mask, boxes[:-1])):
+    if len(boxes) < 5 or not (parts := _single(mask, boxes[:-1], positive)):
         return None
     _, top, right, bottom = parts[-1]
     x, y, u, v = boxes[-1]
@@ -44,7 +45,23 @@ def _negative(mask, boxes):
     return (*parts, boxes[-1])
 
 
-def _single(mask, boxes):
+def _cross(ink):
+    """Require two centered, uninterrupted strokes with four clear corners."""
+    height, width = ink.shape
+    if min(height, width) < 7 or not 0.75 * height <= width <= 1.3 * height:
+        return False
+    for grid in (ink, ink.T):
+        n = len(grid)
+        axes = grid.all(axis=1).nonzero()[0]
+        if not len(axes) or axes[-1] - axes[0] + 1 != len(axes) or len(axes) > 0.32 * n:
+            return False
+        if abs((axes[0] + axes[-1] + 1) / 2 - n / 2) > 0.12 * n:
+            return False
+    h, w = round(height * 0.3), round(width * 0.3)
+    return not any(corner.any() for strips in (ink[:h], ink[-h:]) for corner in (strips[:, :w], strips[:, -w:]))
+
+
+def _single(mask, boxes, positive):
     one, zero, sign, digit = boxes[-4:]
     left, top, right, bottom = zero
     x, y, u, v = sign
@@ -60,10 +77,14 @@ def _single(mask, boxes):
         return None
     if max(left - one[2], x - right, a - u) > 0.45 * main or not 0.22 * run <= u - x <= 0.8 * run:
         return None
-    if not (u - x >= 2 * (v - y) and v - y <= 0.2 * run and b + 0.28 * run <= (y + v) / 2 <= b + 0.8 * run):
+    if not b + 0.28 * run <= (y + v) / 2 <= b + 0.8 * run:
         return None
-    # Reject crossed strokes, broken rules and a solid box in place of the zero.
-    if mask[y:v, x:u].mean() < 0.7 or mask[(top + bottom) // 2, (left + right) // 2]:
+    if positive:
+        if y < b or v > d or not _cross(mask[y:v, x:u]):
+            return None
+    elif not (u - x >= 2 * (v - y) and v - y <= 0.2 * run and mask[y:v, x:u].mean() >= 0.7):
+        return None
+    if mask[(top + bottom) // 2, (left + right) // 2]:
         return None
     return one, zero, sign, digit
 
@@ -72,7 +93,9 @@ def locate(pixels, word):
     """Return a review cue, never the value. Input and output use crop-relative word coordinates."""
     text = word[4]
     punctuation = text.endswith(",") and re.fullmatch(r"\d{2,12},", text)
-    power = "10" in text and POWER.search(unicodedata.normalize("NFKC", text))
+    raw = unicodedata.normalize("NFKC", text) if "10" in text else ""
+    positive = POSITIVE.fullmatch(raw)
+    power = positive or POWER.search(raw)
     plain = punctuation or NUMBER.fullmatch(text)
     if not plain and not power:
         return None
@@ -82,8 +105,10 @@ def locate(pixels, word):
         return None
     mask = pixels[y:v, x:u] < 155
     boxes = _glyphs(mask)
-    if power and (parts := _negative(mask, boxes)):
+    if power and (parts := _signed(mask, boxes, bool(positive))):
         bar, exponent = parts[2:4]
+        if positive and len(positive[1]) != len(parts) - 3:
+            return None
         # A short bar can itself be transcribed as a 7. Reject explicit two-digit powers on one glyph.
         if power[1] and len(power[1]) == 2 and len(parts) == 4 and not power[0].startswith("107"):
             return None
@@ -91,7 +116,7 @@ def locate(pixels, word):
             kind="raised",
             base_digits=2,
             possible_sign=True,
-            sign_hint="minus",
+            sign_hint="plus" if positive else "minus",
             exponent_digits=len(parts) - 3,
             symbol=[
                 (x + bar[0]) / width,
@@ -140,13 +165,13 @@ def locate(pixels, word):
     )
 
 
-def _level(crop, *, signed=False):
+def _level(crop, *, sign=None):
     """Make a temporary baseline for three separated symbols, preserving each aspect ratio."""
     import numpy as np
 
     groups = _glyphs(crop < 155)
-    if signed:
-        parts = _negative(crop < 155, groups)
+    if sign:
+        parts = _signed(crop < 155, groups, sign == "plus")
         if not parts:
             return None
         groups = [*parts[:2], *parts[3:]]
@@ -166,11 +191,13 @@ def _level(crop, *, signed=False):
 
 
 def _tile(pixels, region, entry):
-    signed = entry.get("sign_hint") == "minus"
-    if entry["kind"] != "raised" or (entry["possible_sign"] and not signed) or entry["base_digits"] != 2:
+    sign = entry.get("sign_hint")
+    if sign not in (None, "minus", "plus"):
+        return None
+    if entry["kind"] != "raised" or (entry["possible_sign"] and not sign) or entry["base_digits"] != 2:
         return None
     raw = unicodedata.normalize("NFKC", entry["text"])
-    if not signed and not re.fullmatch(r"10(?:\^?[1-9]|\u00b0)", raw):
+    if not sign and not re.fullmatch(r"10(?:\^?[1-9]|\u00b0)", raw):
         return None
     a, b, c, d = region
     h, w = pixels.shape
@@ -180,7 +207,7 @@ def _tile(pixels, region, entry):
             round((y - b) * h / (d - b)) : round((v - b) * h / (d - b)),
             round((x - a) * w / (c - a)) : round((u - a) * w / (c - a)),
         ],
-        signed=signed,
+        sign=sign,
     )
 
 
@@ -206,6 +233,14 @@ def apply_retry(pending, status, strings):
             entry["retry"] = {"status": status if status != "checked" else "unread"}
             continue
         retry = entry["retry"] = dict(status="conflict", text=value)
+        if entry.get("sign_hint") == "plus":
+            raw = unicodedata.normalize("NFKC", entry["text"])
+            observed = POSITIVE.fullmatch(raw)
+            if observed and value == "10" + observed[1] and len(observed[1]) == entry["exponent_digits"]:
+                retry.update(scope="power_only", candidate="10^+" + observed[1])
+                if "+" in raw:
+                    retry["status"] = "candidate"
+            continue
         if entry.get("sign_hint") == "minus":
             raw = unicodedata.normalize("NFKC", entry["text"]).rstrip(".,;")
             digits = entry["exponent_digits"]

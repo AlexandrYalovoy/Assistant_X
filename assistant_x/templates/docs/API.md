@@ -272,6 +272,8 @@ A displaced numeric suffix triggers `review_required`. Look for the original `te
 
 For `sign_hint=minus`, the sign comes from the original pixels. Treat `retry.candidate` as a proposed power only. Preserve any multiplier and check the sign, digit and units on the image, including when the retry reports `conflict`.
 
+`sign_hint=plus` requires a raised cross with clear corners and a raised exponent. A suggestion such as `10^+3` also requires an exact match on the second digit reading. If the original OCR says `10*3`, the status stays `conflict`. Check the image before using the value.
+
 For short ratios, `ocr.uncertain_units` can include a `symbol` box, `side` (numerator or denominator) and `retry.digit`. A proposed `retry.candidate` requires image review. If letters had to be reread, check `retry.text` and resolve any conflict on the original. The second scale supplies warnings in `ocr.comparison_uncertain_units`.
 
 A suspicious separator in a unit such as `W/(m2-K)` sets `operator_check=required` in `ocr.uncertain_units`. A small isolated dot between aligned factors can add `operator_candidate` and the `symbol` box. This is a visual hint, never a replacement or a conversion. Check the image before using the dimension.

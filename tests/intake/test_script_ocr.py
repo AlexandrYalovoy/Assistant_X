@@ -206,6 +206,78 @@ def signed_power():
     return im
 
 
+def positive_power():
+    image = signed_power()
+    image[10:20, 42:44] = 0
+    return image
+
+
+@pytest.mark.parametrize(
+    "raw,repeat,status,candidate",
+    [
+        ("10*3", "103", "conflict", "10^+3"),
+        ("10+3", "103", "candidate", "10^+3"),
+        ("10^+3", "103", "candidate", "10^+3"),
+        ("10\u207a\u00b3", "103", "candidate", "10^+3"),
+        ("10*3", "104", "conflict", None),
+        ("10+3", "100", "conflict", None),
+        ("10+3", None, "unread", None),
+    ],
+)
+def test_raised_plus_requires_geometry_and_confirmed_digits(monkeypatch, raw, repeat, status, candidate):
+    pixels = positive_power()
+    saved = pixels.copy()
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
+    monkeypatch.setattr(cell_ocr, "batch", lambda images, lock, numeric: ("checked", [repeat]))
+    result = page_layout._read_region("test", 1, [0, 0, 1, 1], lambda: ((pixels, 360), None, 0), 0, None, None)
+    assert result["status"] == "review_required"
+    entry = result["ocr"]["scripts"][0]
+    assert entry["sign_hint"] == "plus" and entry["possible_sign"]
+    assert entry["retry"]["status"] == status and entry["retry"].get("candidate") == candidate
+    if candidate:
+        assert entry["retry"]["scope"] == "power_only"
+    assert entry["text"] == result["ocr"]["words"][0]["text"] == raw
+    assert np.array_equal(saved, pixels)
+
+
+def test_raised_plus_excludes_multiplication_stars_rules_and_baseline_math():
+    for case in ("star", "multiply", "gap", "rule", "baseline", "minus"):
+        image = positive_power()
+        if case == "star":
+            image[10:13, 39:41] = 0
+        if case == "multiply":
+            image[10:20, 39:47] = 255
+            np.fill_diagonal(image[11:19, 39:47], 0)
+            np.fill_diagonal(image[11:19, 39:47][:, ::-1], 0)
+        if case == "gap":
+            image[14:16, 42:44] = 255
+        if case == "rule":
+            image[14:16, :] = 0
+        if case == "baseline":
+            image[7:22, 51:60] = 255
+            image[14:38, 51:60] = 0
+        if case == "minus":
+            image = signed_power()
+        for raw in ("10*3", "10+3"):
+            assert "sign_hint" not in (script_ocr.locate(image, box(raw)) or {})
+    for raw in ("10-3", "10+0", "10+34", "103", "110+3", "10\u00d73"):
+        assert "sign_hint" not in (script_ocr.locate(positive_power(), box(raw)) or {})
+
+
+def test_explicit_two_digit_positive_power_rejects_an_incomplete_retry():
+    im = positive_power()
+    im[7:22, 64:72] = 0
+    mark = script_ocr.locate(im, box("10+12"))
+    assert mark["sign_hint"] == "plus" and mark["exponent_digits"] == 2
+    entry = dict(mark, text="10+12", region=[0, 0, 1, 1])
+    tiles, pending = script_ocr.prepare(im, [0, 0, 1, 1], [entry])
+    assert len(tiles) == 1
+    script_ocr.apply_retry(pending, "checked", ["101"])
+    assert entry["retry"] == {"status": "conflict", "text": "101"}
+    script_ocr.apply_retry(pending, "checked", ["1012"])
+    assert entry["retry"]["candidate"] == "10^+12"
+
+
 @pytest.mark.parametrize(
     ("raw", "second", "candidate", "status"),
     [
