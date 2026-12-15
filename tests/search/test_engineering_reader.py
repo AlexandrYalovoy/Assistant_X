@@ -149,3 +149,18 @@ def test_blank_before_change_zero_after_change_and_header_sources(folder):
     assert result["unit"]["address"] == "U8" and result["unit"]["value"] == "kg/h"
     assert call(sheet="Plant", cell_range="T15", unit_cell="BM1")["unit"] == dict(address="BM1", status="hidden")
     assert "error" in call(sheet="Plant", cell_range="A1:J10", unit_cell="U8")
+
+
+def test_headers_as_json_list_match_csv_and_preserve_cell_limits(folder):
+    args = dict(sheet="Plant", cell_range="T15", unit_cell="U8")
+    result = call(**args, header_cells=[" bi3 ", "bm1", "BI3"])
+    assert result == call(**args, header_cells="BI3,BM1")
+    assert result["headers"][1] == {"address": "BM1", "status": "hidden"}
+    assert "error" in call(sheet="Plant", cell_range="A1:J10", header_cells=["U8"])
+    assert len(call(sheet="Plant", cell_range="A1:J10", header_cells=["A1"])["cells"]) == 100
+
+
+@pytest.mark.parametrize("bad", [["A1,B1"], [1], [None], [" "], [["B2"]], ["A1"] * 9, ["XFE1"], "A1:B1", {}])
+def test_header_error_describes_the_expected_argument(folder, bad):
+    result = call(sheet="Plant", cell_range="T15", header_cells=bad)
+    assert "header_cells" in result["error"]

@@ -82,7 +82,7 @@ LM Studio ──────stdio─ bridge ──┘          one per workspace
 | `answer_context` | **query**: str<br>mode: str = "balanced"<br>sections: list[str] \| null = null<br>codes: list[str] \| null = null | Получить фрагменты, страницы, ссылки и предупреждения одним вызовом в выбранном режиме. | нет |
 | `verify_answer` | **answer**: str<br>calculation: str = "" | Проверить готовый ответ: существуют ли документы и страницы из ссылок и подтверждены ли дословные цитаты на указанных страницах. | нет |
 | `search_library` | **query**: str<br>k: int = 8<br>sections: list[str] \| null = null<br>codes: list[str] \| null = null<br>doc_types: list[str] \| null = null<br>langs: list[str] \| null = null<br>year_from: int \| null = null<br>year_to: int \| null = null<br>scope: str = "all"<br>norms: int = 0<br>jurisdictions: list[str] \| null = null<br>quotes: bool \| null = null<br>context: str \| null = null | Найти фрагменты библиотеки по вопросу (по словам и по смыслу). | нет |
-| `read_cells` | **code**: str<br>sheet: str = ""<br>cell_range: str = ""<br>workbook: str = ""<br>header_cells: str = ""<br>unit_cell: str = "" | Перечисляет доступные книги или листы Excel и читает до 100 ячеек исходного файла XLSX или XLSM без пересчёта формул. | нет |
+| `read_cells` | **code**: str<br>sheet: str = ""<br>cell_range: str = ""<br>workbook: str = ""<br>header_cells: str \| list[str] = ""<br>unit_cell: str = "" | Перечисляет доступные книги или листы Excel и читает до 100 ячеек исходного файла XLSX или XLSM без пересчёта формул. | нет |
 | `read_pages` | **code**: str<br>**start_page**: int<br>**end_page**: int | Текст страниц документа или его части (шифр E-00006-02; номера страниц PDF), не больше 15 страниц за раз: ровно так, как он лежит в библиотеке. | нет |
 | `book_map` | **code**: str<br>page: int \| null = null | Карта документа: оглавление с диапазонами страниц PDF; с номером страницы — часть оглавления вокруг неё и какие таблицы, рисунки, формулы и приложения лежат в её разделе. | нет |
 | `inspect_page` | **code**: str<br>**page**: int<br>region: list[float] \| null = null<br>header_rows: int = 1<br>read_scan: bool = false | Показывает найденные в оригинале PDF строки таблицы, геометрию дробей, стрелки и пересечения с координатами для визуальной проверки. | нет |
@@ -273,7 +273,7 @@ asyncio.run(main())
 
 Вызовите `library(action="read_cells", args={"code":"N-00001"})`, чтобы получить список книг или листов. Если книг несколько, передайте точное имя в `workbook`. Затем укажите `sheet` и `cell_range`, например `B2:E8`. Сервер читает файл XLSX или XLSM из карточки либо приложение в той же папке с префиксом из точного кода документа и подчёркивания. Файл должен находиться в каталоге оригиналов. Редакция из карточки документа сама по себе не подтверждает версию приложения.
 
-Передайте до восьми адресов A1 через запятую в `header_cells` и один адрес в `unit_cell`, чтобы прочитать подписи с того же листа. Они входят в общий лимит. Применимость выбранных заголовков проверяет читатель.
+Передайте до восьми адресов A1 в `header_cells` списком JSON (`["A1","B2"]`) или строкой (`"A1,B2"`) и один адрес в `unit_cell`, чтобы прочитать подписи с того же листа. Они входят в общий лимит. Применимость выбранных заголовков проверяет читатель.
 
 Например, если адреса известны, за один вызов прочитайте плановую сумму и её составляющие в `F14:F17`, подписи строк `B15,B16,B17`, заголовки столбца `F9,F10` и единицу измерения `F12`. Проверьте объединённые заголовки и самостоятельно сравните сумму с сохранённым результатом.
 

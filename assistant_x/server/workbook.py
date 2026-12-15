@@ -205,10 +205,31 @@ def _cells(z, part, ref, extra):
     return [cells[r] for r in selected], cells
 
 
+def _headers(value):
+    if isinstance(value, str) and len(value) <= 255:
+        entries = [part for part in value.split(",") if part.strip()]
+    elif isinstance(value, list) and len(value) <= 8:
+        entries = value
+    else:
+        raise ValueError
+    if not all(isinstance(part, str) and len(part) <= 255 for part in entries):
+        raise ValueError
+    addresses = list(dict.fromkeys(part.strip().upper() for part in entries))
+    if len(addresses) > 8:
+        raise ValueError
+    for address in addresses:
+        _point(address)
+    return addresses
+
+
 def read(lib, code, sheet="", cell_range="", workbook="", header_cells="", unit_cell=""):
     """Return a file selection, a sheet selection, or a bounded snapshot including the original file digest."""
-    if not all(isinstance(v, str) and len(v) <= 255 for v in (code, sheet, cell_range, workbook, header_cells, unit_cell)):
+    if not all(isinstance(v, str) and len(v) <= 255 for v in (code, sheet, cell_range, workbook, unit_cell)):
         return {"error": "Expected a code, file name, visible sheet and A1 range."}
+    try:
+        headers = _headers(header_cells)
+    except ValueError:
+        return {"error": 'Use up to eight A1 addresses in header_cells, e.g. ["A1","B2"] or "A1,B2".'}
     code = code.strip().upper()
     if not CODE_RX.fullmatch(code):
         return {"error": "Invalid document code."}
@@ -248,10 +269,7 @@ def read(lib, code, sheet="", cell_range="", workbook="", header_cells="", unit_
                 return dict(result, sheets=list(sheets))
             if not sheet:
                 return {"error": "Select an exact sheet name."}
-            headers = list(dict.fromkeys(s.strip().upper() for s in header_cells.split(",") if s.strip()))
             unit = unit_cell.strip().upper()
-            if len(headers) > 8:
-                raise ValueError
             cells, values = _cells(z, sheets[sheet], cell_range.upper(), headers + ([unit] if unit else []))
             result.update(headers=[values[r] for r in headers], unit=values.get(unit))
             if sum(len(str(c)) for c in cells + result["headers"] + [result["unit"]]) > 32000:

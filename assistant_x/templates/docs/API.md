@@ -240,7 +240,7 @@ read-only (`file:…?mode=ro`); its tables may change between versions, the API 
 
 Call `library(action="read_cells", args={"code":"N-00001"})` for a workbook or sheet selection. Pass the exact `workbook` name when there are several. Then pass `sheet` and `cell_range`, for example `B2:E8`. The server reads a registered XLSX or XLSM or a sibling named with the exact document code followed by an underscore. The file must be in the originals folder. The document edition in the card does not establish the revision of an attachment.
 
-Pass up to eight comma-separated A1 addresses in `header_cells` and an address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
+Pass up to eight A1 addresses in `header_cells` as a JSON list (`["A1","B2"]`) or a string (`"A1,B2"`) and one address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
 
 For example, read a planned amount and its components in `F14:F17` together with row labels `B15,B16,B17`, column labels `F9,F10` and unit `F12` in one call when those addresses are known. Check merged headings and independently compare the sum with the stored result.
 

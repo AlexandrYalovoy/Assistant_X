@@ -80,7 +80,7 @@ token describe their plan and confirmation steps in the command help. Check the 
 | `answer_context` | **query**: str<br>mode: str = "balanced"<br>sections: list[str] \| null = null<br>codes: list[str] \| null = null | Get ranked evidence, cited page bodies and quality warnings in one call. | no |
 | `verify_answer` | **answer**: str<br>calculation: str = "" | Check citations and verbatim quotes in a finished answer. | no |
 | `search_library` | **query**: str<br>k: int = 8<br>sections: list[str] \| null = null<br>codes: list[str] \| null = null<br>doc_types: list[str] \| null = null<br>langs: list[str] \| null = null<br>year_from: int \| null = null<br>year_to: int \| null = null<br>scope: str = "all"<br>norms: int = 0<br>jurisdictions: list[str] \| null = null<br>quotes: bool \| null = null<br>context: str \| null = null | Find fragments of the library for a question (words + meaning); every fact taken from them is cited as its "Cite:" line shows. | no |
-| `read_cells` | **code**: str<br>sheet: str = ""<br>cell_range: str = ""<br>workbook: str = ""<br>header_cells: str = ""<br>unit_cell: str = "" | List Excel files or visible sheets for a document code, or read up to 100 original XLSX/XLSM cells. | no |
+| `read_cells` | **code**: str<br>sheet: str = ""<br>cell_range: str = ""<br>workbook: str = ""<br>header_cells: str \| list[str] = ""<br>unit_cell: str = "" | List Excel files or visible sheets for a document code, or read up to 100 original XLSX/XLSM cells. | no |
 | `read_pages` | **code**: str<br>**start_page**: int<br>**end_page**: int | Text of pages of a document or of its part (code E-00006-02; PDF page numbers), at most 15 pages at a time: exactly as the text of the library has it, its "Cite:" references on top. | no |
 | `book_map` | **code**: str<br>page: int \| null = null | Map of a document: the table of contents with PDF page ranges; with page — the part of the contents around that page and which tables, figures, formulas and appendices lie in its section. | no |
 | `inspect_page` | **code**: str<br>**page**: int<br>region: list[float] \| null = null<br>header_rows: int = 1<br>read_scan: bool = false | Read layout candidates from one original PDF page. | no |
@@ -272,7 +272,7 @@ read-only (`file:…?mode=ro`); its tables may change between versions, the API 
 
 Call `library(action="read_cells", args={"code":"N-00001"})` for a workbook or sheet selection. Pass the exact `workbook` name when there are several. Then pass `sheet` and `cell_range`, for example `B2:E8`. The server reads a registered XLSX or XLSM or a sibling named with the exact document code followed by an underscore. The file must be in the originals folder. The document edition in the card does not establish the revision of an attachment.
 
-Pass up to eight comma-separated A1 addresses in `header_cells` and an address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
+Pass up to eight A1 addresses in `header_cells` as a JSON list (`["A1","B2"]`) or a string (`"A1,B2"`) and one address in `unit_cell` to read the printed labels on the same sheet. These count toward the range budget. The caller must establish which headers apply.
 
 For example, read a planned amount and its components in `F14:F17` together with row labels `B15,B16,B17`, column labels `F9,F10` and unit `F12` in one call when those addresses are known. Check merged headings and independently compare the sum with the stored result.
 
