@@ -392,3 +392,9 @@ For books, textbooks and handbooks, a candidate imprint year on PDF 1 needs a ma
 ### Ranking pages with explicit references
 
 With the optional review index, an extra bounded lookup can recover a quoted title or a printed page number. Within the allowed, checksum-matched pages, a matching caption, equation label, catalog size and pressure, or a dimension in the specified document can add weight before reranking. Adjacent pages must supply complementary terms. The catalog year can help locate a book but does not establish its publication date. Inspect `search.source_anchors` in the diagnostic context for the contributing cues. The pool still contributes at most 12 pages. A ranking cue never verifies a citation or table cell.
+
+### Separating client skill access from library access
+
+A successful library handshake and a search do not show whether the client read an engineering skill. In an isolated session, try a harmless output command and a read of the skill file independently. If both fail with `app runtime provisioning service is unavailable`, record a command startup failure. Check the skill file from the parent session before changing any configuration.
+
+In the tested Codex CLI build, `codex features list` showed the experimental `host_skills_read` option. A one-session test using `codex exec --ephemeral -s read-only --enable host_skills_read` allowed the client to read a skill through `skills.read` while shell commands were unavailable. Check a short, previously undisclosed passage against the local file. Keep this prompted diagnostic separate from unprompted questions. A generic `exec` event, a visible skill name or a model's own assertion is insufficient evidence of an automatic read.
