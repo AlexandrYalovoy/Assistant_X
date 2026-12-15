@@ -138,3 +138,47 @@ def test_cover_needs_complete_proposal_date_and_one_revision(sheets):
     for other in (cover + " Rev2", cover.replace("001", "01"), "Missing"):
         replace_source(sheets, "A", title, other, "Text")
         assert not choose(sheets, q)[1]
+
+
+def test_ordered_passage_outside_title_on_one_page_only(sheets):
+    title = "Cooling water pump data summary"
+    phrase = "an independent motor drives each impeller"
+    q = f'In "{title}" locate this passage: {phrase}'
+    replace_source(sheets, "A", title, "Scanned title", phrase)
+    assert choose(sheets, q) == ("title_passage", [2])
+    assert not choose(sheets, q, ids=[3])[1]
+    assert not choose(sheets, q + " PDF 1")[1]
+    assert not choose(sheets, q.replace("pump", "filter"))[1]
+    replace_source(sheets, "A", title, "Scanned title", "each impeller drives an independent motor")
+    assert not choose(sheets, q)[1]
+    replace_source(sheets, "A", title, phrase, phrase)
+    assert not choose(sheets, q)[1]
+    replace_source(sheets, "A", title, "Scanned title", title)
+    assert not choose(sheets, q)[1]
+
+
+def test_named_card_keeps_priority_and_rejects_another_document(lib, monkeypatch):
+    from assistant_x.search import ocr_index
+
+    lib.refresh()
+    named = lib.con.execute("SELECT code FROM chunks WHERE kind='card' LIMIT 1").fetchone()[0]
+    same = lib.con.execute("SELECT id FROM chunks WHERE code=? AND kind='text' LIMIT 1", (named,)).fetchone()[0]
+    other = lib.con.execute("SELECT id FROM chunks WHERE code!=? AND kind='text' LIMIT 1", (named,)).fetchone()[0]
+    monkeypatch.setattr(lib, "designations_in", lambda *_: [named])
+    monkeypatch.setattr(lib, "word_search", lambda *_args, **_kwargs: [other, same])
+    monkeypatch.setenv("AX_OCR_SEARCH", "review.sqlite")
+    monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review=0))
+    for target, cue, expected in [
+        (same, "title_passage", True),
+        (other, "title_passage", False),
+        (same, "quoted_source", False),
+    ]:
+        monkeypatch.setattr(review_rank, "requested_pages", lambda *_args, **_kwargs: (cue, [target]))
+        stats = {}
+        results = lib.search(
+            'In "test name" find the exact source passage', stats=stats, dense=False, rerank=False, selective=True
+        )
+        assert results[0]["kind"] == "card" and results[0]["code"] == named
+        assert ("primary_cue" in stats) == expected
+        if expected:
+            assert results[1]["code"] == named

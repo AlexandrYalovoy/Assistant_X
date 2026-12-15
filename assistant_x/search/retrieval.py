@@ -689,7 +689,7 @@ class Library:
         if (
             selective
             and review_path
-            and not named
+            and (not named or (len(named) == 1 and first and QUOTED_RX.search(query)))
             and set(stats.get("source_anchors", ())) <= {"adjacent", "catalog_table"}
             and type(stats.get("ocr_review")) is int
         ):
@@ -704,11 +704,11 @@ class Library:
                 adjacent="adjacent" in stats.get("source_anchors", ()),
                 catalog="catalog_table" in stats.get("source_anchors", ()),
             )
-            if preferred:
+            if preferred and (not named or cue == "title_passage"):
                 missing = [i for i in preferred if i not in rows]
                 if missing:
                     rows.update(self._search_rows(missing))
-                if all(i in rows for i in preferred):
+                if all(i in rows and (not named or rows[i]["code"] in named) for i in preferred):
                     order = preferred + [i for i in order if i not in preferred]
                     stats["primary_cue"] = cue
         order = [i for i in first if i in rows] + [i for i in order if i not in first]

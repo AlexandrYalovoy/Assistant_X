@@ -7,6 +7,7 @@ import re
 
 from assistant_x.core import common, lang
 from assistant_x.search import datasheet_pages
+from assistant_x.search.retrieval import QUOTED_RX
 
 REVISION = re.compile(r"\brev[. \t-]*(\d{1,5})\b", re.I)
 PAIR = re.compile(r"\bDN\s*(\d{1,4})\s+PN\s*(\d{1,4}(?:[.,]\d+)?)\b", re.I)
@@ -168,6 +169,25 @@ def _model(lib, query, rows, word_ids, model):
     return _cover_pair(lib, rows, code, query, title, pages, cue, 3)
 
 
+def _passages(query, pages):
+    """Require an ordered run outside the title. Common terms spread across a page do not qualify."""
+
+    def runs(text):
+        words = common.exact_tokens(text)
+        for i in range(len(words) - 4):
+            yield tuple(words[i : i + 5])
+
+    requested = {
+        group
+        for part in QUOTED_RX.split(query)[::2]
+        for group in runs(part)
+        if len({w for w in group if w.isalpha() and len(w) >= 3}) >= 3
+    }
+    if not requested:
+        return []
+    return [n for n, text in pages.items() if any(group in requested for group in runs(text))]
+
+
 def identity(lib, query, rows, word_ids, quoted):
     """Check the exact title, equipment model or dated proposal before proposing evidence pages."""
     if not word_ids:
@@ -181,6 +201,11 @@ def identity(lib, query, rows, word_ids, quoted):
             return None, []
         code, title = candidates[0]
         pages = _pages(lib, code)
+        passages = _passages(query, pages)
+        if len(passages) > 1:
+            return None, []
+        if passages:
+            return _select(lib, rows, code, passages, "title_passage")
         if common.exact_tokens(pages.get(1, ""))[: len(tokens)] != tokens:
             return None, []
         return _cover_pair(lib, rows, code, query, title, pages, "quoted_source", 4)
