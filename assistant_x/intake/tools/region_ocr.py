@@ -1,7 +1,7 @@
 # Assistant X — Copyright (C) 2026 Alexandr Yalovoy
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Bounded, on-demand Tesseract inspection. No index writes and no GPU dependency."""
+"""Bounded, on-demand Tesseract inspection. No index writes or mandatory GPU dependency."""
 
 from contextlib import nullcontext
 import struct
@@ -180,9 +180,10 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
             note="No aligned second reading. Check the selected region on the original.",
         )
         return first
-    from assistant_x.intake.tools import cell_ocr
+    from assistant_x.intake.tools import cell_gpu, cell_ocr
 
     started = time.monotonic()
+    gpu = cell_gpu.inspect(pixels, region, primary) if pixels is not None else {}
     primary["comparison"] = "aligned"
     pending = []
     review = False
@@ -190,7 +191,12 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
         for j, cell in enumerate(row):
             c = other[i][j]
             retry = _cell_tile(pixels, region, cell, c) if pixels is not None and i >= header_rows else None
-            if cell["text"] != c["text"] or cell["state"] != c["state"]:
+            conflict = cell["text"] != c["text"] or cell["state"] != c["state"]
+            match = gpu.get((i, j)) if c["state"] != "open_border" else None
+            if match and any(ch.isdecimal() for ch in cell["text"] + c["text"] + match["text"]):
+                cell["gpu"] = match
+                conflict = conflict or cell["text"] != match["text"]
+            if conflict:
                 cell.update(state="conflict", readings=[cell["text"], c["text"]], text=None)
             if retry and (retry[1] or cell["state"] in ("conflict", "uncertain")):
                 image, repaired = retry
@@ -209,6 +215,8 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
         status, strings = cell_ocr.batch([image for _, _, image in chosen], image_lock)
         for (_, item, _), text in zip(chosen, strings, strict=True):
             item.update(status=("candidate" if text else "unread") if status == "checked" else status, text=text)
+    if "gpu_check" in primary:
+        primary["gpu_check"]["matched_cells"] = sum("gpu" in cell for row in rows for cell in row)
     primary["seconds"] = round(primary["seconds"] + time.monotonic() - started, 3)
     if review:
         first["status"] = "review_required"

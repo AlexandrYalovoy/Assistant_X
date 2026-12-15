@@ -1,0 +1,65 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Optional GPU checks for the exact raster already inspected by the CPU."""
+
+from contextlib import closing
+import hashlib
+from pathlib import Path
+
+from assistant_x.core import env, lock, proc
+
+
+def project(data, pixels, region, rows):
+    """Only attribute a single fully enclosed line to a cell. Ignore a neighboring line's center."""
+    from assistant_x.intake.tools import cuda_route
+    from assistant_x.intake.tools.region_ocr import _rect
+
+    if data.get("error") or data.get("rotation", 0) != 0 or data["sha256"] != hashlib.sha256(pixels.tobytes()).hexdigest():
+        raise ValueError("Unaligned GPU reading")
+    cuda_route.reading(data, pixels.shape)
+    h, w = pixels.shape
+    boxes = []
+    for item in data["lines"]:
+        x, y, u, v = item["box"]
+        boxes.append((_rect(region, [x / w, y / h, u / w, v / h]), item["text"].strip()))
+
+    matches = {}
+    for i, row in enumerate(rows):
+        for j, cell in enumerate(row):
+            if cell["state"] == "open_border":
+                continue
+            left, top, right, bottom = cell["region"]
+            hits = [(b, t) for b, t in boxes if b[0] < right and b[2] > left and b[1] < bottom and b[3] > top]
+            if len(hits) != 1:
+                continue
+            box, text = hits[0]
+            x, y, u, v = box
+            if text and len(text) <= 48 and left <= x < u <= right and top <= y < v <= bottom:
+                matches[i, j] = dict(text=text, region=box)
+    return matches
+
+
+def inspect(pixels, region, primary):
+    """Called inside the non-inheritable inspect_page machine lock. Release the separate GPU lease on return."""
+    if env.get("OCR_ENGINE", "cpu").lower() != "compare":
+        return {}
+    from assistant_x.intake.tools import cuda_route
+
+    folder = env.get("OCR_MODELS")
+    meta = primary["gpu_check"] = dict(status="not_configured")
+    if not folder or not Path(folder).is_absolute():
+        return {}
+    try:
+        with closing(cuda_route.Worker(Path(folder))) as worker:
+            data = worker.send(pixels, timeout=30)
+        readings = project(data, pixels, region, primary["grid"])
+        meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
+        return readings
+    except (lock.Busy, BlockingIOError):
+        meta["status"] = "busy"
+    except (TimeoutError, proc.TimeoutExpired):
+        meta["status"] = "timeout"
+    except (OSError, ValueError, RuntimeError, MemoryError, TypeError, KeyError, AttributeError):
+        meta["status"] = "unavailable_or_invalid"
+    return {}
