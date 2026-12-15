@@ -1,7 +1,7 @@
 # Assistant X — Copyright (C) 2026 Alexandr Yalovoy
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
-"""Flag a possible book imprint conflict without editing or re-dating a catalog record."""
+"""Flag possible conflicts on title pages without editing or re-dating a catalog record."""
 
 import re
 
@@ -10,6 +10,8 @@ from assistant_x.core.common import tokens
 
 YEAR = re.compile(r"(?<!\w)(?:18|19|20)\d{2}(?!\w)")
 BOOKS = {"book", "handbook", "textbook"}
+EQUIPMENT = {"manual", "datasheet"}
+STANDARD = re.compile(r"\bISO[ \t]+\d{3,6}(?:-\d+)?[ \t]*:[ \t]*((?:18|19|20)\d{2})\b", re.I)
 VOLUME = re.compile(rf"\b(?:{lang.alt('volume_words')})[ \t]+([1-9]\d{{0,2}})\b", re.I)
 
 
@@ -84,11 +86,41 @@ def compare(title, year, front, reverse):
     return None
 
 
+def equipment_cover(title, year, front):
+    """Require a standalone year after the title. A standard's year cannot establish an edition."""
+    if not YEAR.fullmatch(str(year)):
+        return None
+    body = STANDARD.sub("", front)
+    years = YEAR.findall(body)
+    if len(years) != 1 or years[0] == str(year):
+        return None
+    candidate = years[0]
+    if not re.search(rf"(?m)^[ \t]*{candidate}[ \t]*\r?$", body):
+        return None
+    words = {w for w in tokens(title or "", drop_stop=True) if len(w) >= 3 and w.isalpha()}
+    preceding = body.partition(candidate)[0]
+    if len(words.intersection(tokens(preceding))) < max(4, 0.6 * len(words)):
+        return None
+    note = f"Year conflict: catalog {year}, standalone year {candidate} on PDF 1. "
+    standard = str(year) in STANDARD.findall(front)
+    if standard:
+        note += "The catalog year also appears in an ISO reference. "
+    return {
+        "status": "year_conflict",
+        "catalog_year": int(year),
+        "imprint_year_candidate": int(candidate),
+        "pdf_pages": [1],
+        "standard_year_match": standard,
+        "note": note + "Report both and check the cover image before attributing values to an edition.",
+    }
+
+
 def annotate(library, rows):
-    """Check only returned books, with one bounded lookup per distinct book."""
+    """Check returned titles only, with one bounded lookup per distinct source."""
     checked = {}
     for row in rows:
-        if row.get("doc_type") not in BOOKS or not row.get("year"):
+        kind = row.get("doc_type")
+        if (kind not in BOOKS and kind not in EQUIPMENT) or not row.get("year"):
             continue
         code = row["code"]
         if code not in checked:
@@ -99,7 +131,11 @@ def annotate(library, rows):
                     (code,),
                 )
             )
-            checked[code] = compare(row["title"], row["year"], pages.get(1) or "", pages.get(2) or "")
+            front = pages.get(1) or ""
+            if kind in EQUIPMENT:
+                checked[code] = equipment_cover(row.get("title"), row["year"], front)
+            else:
+                checked[code] = compare(row["title"], row["year"], front, pages.get(2) or "")
         if checked[code]:
             row["publication"] = checked[code]
 

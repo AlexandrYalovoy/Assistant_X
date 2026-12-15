@@ -12,6 +12,57 @@ from assistant_x.server import mcp_server
 TITLE = "Process Plant Design"
 FRONT = TITLE + "\nChicago Atlas Press 1992\n"
 BACK = "Process Plant Design, Atlas Press, 1992, 422 pp."
+MANUAL = "Aster transfer pump assembly operating manual"
+COVER = "ISO 9001:2015\r\n" + MANUAL + "\r\n 2024 \r\n"
+
+
+@pytest.mark.parametrize("kind", ["manual", "datasheet"])
+def test_cover_conflict_keeps_standard_reference_distinct(kind, lib, tmp_path, monkeypatch):
+    db = tmp_path / "manual.sqlite"
+    code = "N-00001"
+    with sqlite3.connect(db) as con:
+        lib.con.backup(con)
+        con.execute("UPDATE docs SET title=?,year=2015,doc_type=? WHERE code=?", (MANUAL, kind, code))
+        con.execute("UPDATE pages SET text=? WHERE code=? AND page=1", (COVER, code))
+    con.close()
+    copy = Library(dict(lib.cfg, db=str(db), db_auto=False))
+    monkeypatch.setattr(mcp_server, "_lib", copy)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    result = context.build("120 300", codes=[code], light=True)
+    page = context.for_agent(result)["pages"][0]
+    info = page["publication"]
+    assert info["catalog_year"] == page["year"] == 2015 and info["imprint_year_candidate"] == 2024
+    assert info["pdf_pages"] == [1] and info["standard_year_match"] is True
+    assert "year_conflict" in page["risks"] and sum("ISO reference" in n for n in result["notes"]) == 1
+    assert "Year conflict" in mcp_server.read_pages(code, 1, 2)
+    assert copy.page_text(code, 1) == COVER and copy.doc(code)["year"] == 2015
+    copy.con.close()
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        MANUAL + "\nISO 9001:2024",
+        MANUAL + "\n2015",
+        MANUAL + "\nrev 2024",
+        MANUAL + "\n2024\n2022",
+        MANUAL + "\n2024\n2024",
+        "Aster pump\n2024",
+        "2024\n" + MANUAL,
+        MANUAL + "\n|2024|",
+        MANUAL + "\n2024-02-03",
+    ],
+)
+def test_no_equipment_conflict_from_standards_dates_or_unrelated_titles(body):
+    assert publication.equipment_cover(MANUAL, 2015, body) is None
+
+
+def test_cover_does_not_require_a_standard_or_assume_its_year():
+    info = publication.equipment_cover(MANUAL, 2016, MANUAL + "\n2024")
+    assert info["standard_year_match"] is False and "ISO" not in info["note"]
+    assert publication.equipment_cover(MANUAL, None, COVER) is None
+
+
 VOLUME_TITLE = TITLE + " Volume 3 (1992)"
 VOLUME_FRONT = TITLE + "\nVolume 3\nChicago Greenwood\nRegional office 1992"
 VOLUME_BACK = "\u00a9 Original press, 1976\n\u00a9 Greenwood, changes and additions, 1992\nISBN 1234"
