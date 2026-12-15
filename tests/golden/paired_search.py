@@ -10,26 +10,37 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 
-def _selective_backend(arm, call, search):
-    """A skips every rerank. B can skip only a balanced context for a recorded reason."""
+def _selective_backend(enabled, call, search):
+    """Selective reranking can skip only a balanced context for a recorded reason."""
     skip = search.get("skip")
     if search["dense"] is not True or search.get("err"):
         raise ValueError("Missing dense search or failed reranker")
     if skip is not None:
         if (
-            arm != "B"
+            not enabled
             or skip not in ("linked_pages", "page_agreement")
             or call["action"] != "answer_context"
             or call["mode"] != "balanced"
         ):
             raise ValueError("Unexpected selective skip")
-    if search["rerank"] is not (arm == "B" and skip is None):
+    if search["rerank"] is not (enabled and skip is None):
         raise ValueError("Unexplained reranking setting")
+
+
+def _check_guide(arm, calls):
+    """Use the recorded guide delivery, never the model's answer, to assign exposure."""
+    guides = [c for c in calls if c["action"] == "library_guide"]
+    if len(guides) != 1 or calls[0] is not guides[0]:
+        raise ValueError("Expected a single guide before other library calls")
+    guide = guides[0]
+    if guide.get("detail") != "evidence" or guide.get("covered") is not True or guide.get("guided") is not (arm == "B"):
+        raise ValueError("Missing or incorrectly assigned evidence guide")
 
 
 def _check_calls(run, calls, plan):
     compare_rerank = plan.get("comparison") == "rerank"
-    selective = plan.get("comparison") == "selective"
+    guide_trial = plan.get("comparison") == "guide"
+    selective = guide_trial or plan.get("comparison") == "selective"
     hybrid = selective or compare_rerank or run["arm"] == "B"
     review = plan["ocr"] if hybrid else None
     events = [e for e in run["events"] if e.get("server")]
@@ -39,6 +50,8 @@ def _check_calls(run, calls, plan):
         raise ValueError("Outside evidence in an isolated trial")
     if len(calls) != run["actions"] or Counter(e["op"] for e in events) != Counter(c["action"] for c in calls):
         raise ValueError("Client and server operations differ")
+    if guide_trial:
+        _check_guide(run["arm"], calls)
     contexts = [c for c in calls if c["action"] == "answer_context"]
     if len(contexts) != 1 or not contexts[0]["searches"]:
         raise ValueError("Expected one answer context with a recorded search")
@@ -51,7 +64,7 @@ def _check_calls(run, calls, plan):
             if compare_rerank and (search["dense"] is not True or search["rerank"] is not (run["arm"] == "B")):
                 raise ValueError("Expected dense search and the planned reranking setting")
             if selective:
-                _selective_backend(run["arm"], call, search)
+                _selective_backend(guide_trial or run["arm"] == "B", call, search)
             elif (search["dense"], search["rerank"]) != backend:
                 raise ValueError("Search backend changed within a session")
             count = search["ocr"]
@@ -67,7 +80,7 @@ def _check_calls(run, calls, plan):
 
 def verify(plan, runs, calls):
     """Validate one fresh session per arm and question against a preselected plan."""
-    if plan.get("comparison", "ocr") not in ("ocr", "rerank", "selective"):
+    if plan.get("comparison", "ocr") not in ("ocr", "rerank", "selective", "guide"):
         raise ValueError("Unknown comparison")
     items = plan["items"]
     slots = {item["slot"]: item for item in items}

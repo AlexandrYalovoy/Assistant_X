@@ -387,6 +387,8 @@ Run `python tests/golden/paired_search.py DIRECTORY` offline on a private trial 
 
 Each question needs one ordinary session (A) and one session with the OCR index enabled (B), using the same snapshot, model, reasoning effort and search settings. Each session must have one recorded answer context. Zero OCR matches in B is valid. The check compares recorded fingerprints and operations. Review the answers and original pages separately to assess correctness.
 
+For a guide experiment, set `comparison` to `guide`. Both arms use the OCR index and selective reranking. Keep the client, tool descriptions and questions identical. Record exactly one initial `library_guide` operation with `detail="evidence"`. Set `covered=true` only after locating the control text in the original guide. Check the actual returned text and record `guided=false` for the control (A) or `guided=true` for the replacement (B). These flags establish delivery only. Compare the first query fingerprint with the question fingerprint to check whether the client used the original wording.
+
 ### Conflicting publication years
 
 For books, textbooks and handbooks, a candidate imprint year on PDF 1 needs a matching title and a repeated year and imprint word near the start of PDF 2. A disagreement with the catalog adds a `publication` warning to search results and answer pages. Read both images and report the discrepancy. The check cannot establish a revision or an effective date. Missing warnings do not confirm the year. The catalog, year filters, edition and original text remain unchanged.

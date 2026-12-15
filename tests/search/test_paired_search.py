@@ -162,6 +162,36 @@ def test_selective_trial_requires_explained_skips_and_matching_clients(trial):
         item.update(previous)
 
 
+def test_guide_trial_holds_search_fixed_and_requires_delivery_before_search(trial):
+    plan, runs, contexts = trial
+    plan["comparison"] = "guide"
+    guides = []
+    for run, ctx in zip(runs, contexts):
+        run["events"].insert(0, dict(server="assistant-x", op="library_guide", ok=True))
+        run["actions"] = 2
+        ctx["review"] = plan["ocr"]
+        ctx["searches"][0].update(ocr=0, rerank=True)
+        guides.append(
+            dict(ctx, action="library_guide", searches=[], detail="evidence", covered=True, guided=run["arm"] == "B")
+        )
+    calls = guides + contexts
+    assert paired_search.verify(plan, runs, calls) == 1
+    with pytest.raises(ValueError, match="before"):
+        paired_search.verify(plan, runs, contexts + guides)
+    for idx in (0, 1):
+        for change in (dict(covered=False), dict(detail="reader"), dict(guided=None), dict(guided=idx == 0)):
+            invalid = calls.copy()
+            invalid[idx] = dict(guides[idx], **change)
+            with pytest.raises(ValueError, match="guide"):
+                paired_search.verify(plan, runs, invalid)
+        search = contexts[idx]["searches"][0]
+        search["rerank"] = False
+        with pytest.raises(ValueError, match="reranking"):
+            paired_search.verify(plan, runs, calls)
+        search["skip"] = "linked_pages"
+        assert paired_search.verify(plan, runs, calls) == 1
+
+
 def test_unknown_experiment_is_not_silently_an_ocr_trial(trial):
     plan, runs, calls = trial
     with pytest.raises(ValueError, match="Unknown comparison"):
