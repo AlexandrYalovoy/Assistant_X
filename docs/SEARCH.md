@@ -408,3 +408,7 @@ The optional OCR search can match a printed number at the end of a paragraph in 
 With the review index enabled, at most two distinct text pages can keep their place ahead of the model ranking. Each needs a structural cue and a place among the first two text pages in the fused results after quality adjustments. Check `search.retained_sources` when reranking runs. Named document cards, visibility filters, per-document limits and original model scores still apply. The answer budget does not grow.
 
 Other cues include both endpoints of an ordered DN list, a pair of equation labels in parentheses on consecutive pages with shared terms, and an adjacent description that names the same figure and adds terms from the question. Confirm the reading visually before using it as evidence.
+
+### Missing original
+
+If the library cannot locate a document's PDF, neither page images nor layout inspection can verify any of its pages. For that document code, switch to `read_pages` and disclose the missing visual check. Keep checking available originals for other codes. A bad page number or crop is a separate, page-specific problem. A restored PDF is accessible on the next request.

@@ -938,16 +938,15 @@ class Library:
             found = hits[min(hits)] if hits else None
         if found:
             return self._inside_library(code, found)
+        fallback = (
+            f"No images for any page of {code}. Skip page_image and inspect_page for this code until the PDF "
+            "is available. Use read_pages and disclose that the original was not checked."
+        )
         if not known:
-            return None, f"The original file of {code} is not known."
+            return None, f"The original file of {code} is not known. {fallback}"
         # only the file name: the card's "Original file" is a path in the intake folder of whoever built the library
         name = os.path.splitext(os.path.basename(known[0].replace("\\", "/")))[0] + ".pdf"
-        return None, (
-            f"The original of {code} ({name}) is not in the library folder, so there is no page image: read "
-            "the text of the page (read_pages). If the document has not been moved into the library yet, or "
-            "it is a DOC/DOCX without a PDF copy beside it, this is expected; otherwise copy the library "
-            "folder from the media in full."
-        )
+        return None, f"The original of {code} ({name}) is not in the library folder. {fallback}"
 
     def _inside_library(self, code, path):
         """(real path, None) or a refusal: a card with "..\\..\\" in its path must not open files elsewhere on the PC."""

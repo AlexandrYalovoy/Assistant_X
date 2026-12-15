@@ -212,6 +212,16 @@ def test_page_image_without_the_pdf_shows_no_paths(server, lib, monkeypatch, tmp
     out = server.page_image("N-00001", 1)
     assert "N-00001_Test-Well-Rate-Standard.pdf" in out and "is not in the library folder" in out
     assert "\\" not in out.split("(", 1)[1].split(")", 1)[0]
+    assert "any page of N-00001" in out and "page_image and inspect_page for this code" in out
+    assert "read_pages" in out and "original was not checked" in out
+    assert server.inspect_page("N-00001", 2) == {"status": "missing_original", "note": out}
+
+
+def test_unknown_pdf_path_reports_document_scope_and_preserves_text_access(server, lib, monkeypatch):
+    monkeypatch.setattr(lib, "doc", lambda code: {"file": None, "card": "{}"})
+    note = server.page_image("N-00001", 1)
+    assert "not known" in note and "any page of N-00001" in note and "read_pages" in note
+    assert lib.page_text("N-00001", 2)
 
 
 def test_models_lock_is_taken_once(tmp_path, monkeypatch):
