@@ -6,6 +6,7 @@
 from contextlib import nullcontext
 from dataclasses import dataclass
 import hashlib
+import math
 import re
 import time
 
@@ -77,6 +78,30 @@ def _cpu(scan, image_lock, meta):
     return []
 
 
+def _outside_rule(pixels, box, region):
+    """A TSV pipe may include a blank margin across a cell border. Require the actual ink to stay outside."""
+    h, w = pixels.shape
+    x, y, u, v = (round(k * n) for k, n in zip(box, (w, h, w, h)))
+    left, top, right, bottom = (k * n for k, n in zip(region, (w, h, w, h)))
+    a, b = math.ceil(top), math.floor(bottom)
+    if b - a < 12 or min(b, v) - max(a, y) < 0.8 * (b - a) or u - x > (b - a) / 2:
+        return False
+    # Check faint ink at pixel centers inside the cell. Reject dark ink even in a fractional overlap.
+    if x < left < u and u - left <= 2:
+        edge = math.floor(left)
+        outside, overlap = pixels[a:b, x:edge], pixels[a:b, edge:u]
+        inside = pixels[a:b, math.ceil(left - 0.5) : u]
+    elif x < right < u and right - x <= 2:
+        edge = math.ceil(right)
+        outside, overlap = pixels[a:b, edge:u], pixels[a:b, x:edge]
+        inside = pixels[a:b, x : math.floor(right + 0.5)]
+    else:
+        return False
+    if not outside.size or not inside.size or (overlap < 155).any() or (inside < 225).any():
+        return False
+    return bool(((outside < 155).mean(axis=0) >= 0.9).any())
+
+
 class Cache:
     """Cache successful OCR only inside the batch. Always remap boxes to the current grid."""
 
@@ -118,9 +143,17 @@ class Cache:
             meta[name] = {**details, "seconds": 0.0} if hit else details.copy()
         meta["status"] = "checked" if cpu or gpu else "unavailable"
         matches = {}
+
+        def outside_rule(box, region):
+            if not _outside_rule(pixels, box, region):
+                return False
+            meta["cpu"]["outside_rules"] = meta["cpu"].get("outside_rules", 0) + 1
+            return True
+
         for engine, boxes in (("cpu", cpu), ("gpu", gpu)):
             if boxes:
-                for pos, value in cell_gpu.enclosed(boxes, primary["grid"]).items():
+                check = outside_rule if engine == "cpu" else None
+                for pos, value in cell_gpu.enclosed(boxes, primary["grid"], outside_rule=check).items():
                     matches.setdefault(pos, {})[engine] = value
         meta["seconds"] = round(time.monotonic() - started, 3)
         return matches

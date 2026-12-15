@@ -155,6 +155,19 @@ def _local_edge(mask, span, x, u):
     return span
 
 
+def _side(mask, span, y, v, *, left):
+    """A tilted divider can leave its global band by one pixel. Never borrow ink from inside the cell."""
+    s, e = span
+    fraction = mask[y:v, s:e].any(axis=1).mean()
+    if fraction > 0.75 or fraction < 0.2 or v - y < 16:
+        return fraction
+    strip = mask[y:v, max(0, s - 1) : e] if left else mask[y:v, s : e + 1]
+    support = strip.any(axis=1)
+    if support.mean() >= 0.95 and support[:2].any() and support[-2:].any():
+        return 1.0
+    return fraction
+
+
 def _grid(mask, columns, lines, words, region):
     height, width = mask.shape
     rows = []
@@ -169,7 +182,7 @@ def _grid(mask, columns, lines, words, region):
             if v - y < 4:
                 return []
             rect = [x / width, y / height, u / width, v / height]
-            sides = (mask[y:v, s:e].any(axis=1).mean() for s, e in (left, right))
+            sides = (_side(mask, left, y, v, left=True), _side(mask, right, y, v, left=False))
             edges = (mask[s:e, x:u].any(axis=0).mean() for s, e in (upper, lower))
             complete = all(q > 0.75 for q in (*sides, *edges))
             candidates = [w for w in words if x <= (w[0] + w[2]) * width / 2 < u and y <= (w[1] + w[3]) * height / 2 < v]

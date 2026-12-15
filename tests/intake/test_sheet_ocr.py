@@ -87,6 +87,64 @@ def test_ambiguous_sheet_boxes_or_unavailable_sheet_never_replace_the_crop(sourc
         assert out["sheet_check"]["cpu"]["status"] == failure
 
 
+@pytest.mark.parametrize("left", [True, False])
+def test_vertical_support_may_drift_one_pixel_outward_but_not_into_a_digit(left):
+    mask = np.zeros((60, 40), dtype=bool)
+    mask[5:22, 20] = True
+    delta = -1 if left else 1
+    mask[22:55, 20 - delta] = True
+    assert region_ocr._side(mask, (20, 21), 5, 55, left=left) < 0.75
+    mask[22:55, 20 + delta] = True
+    assert region_ocr._side(mask, (20, 21), 5, 55, left=left) > 0.75
+    mask[30:36, 20 + delta] = False
+    assert region_ocr._side(mask, (20, 21), 5, 55, left=left) < 0.75
+
+
+@pytest.mark.parametrize("side", ["left", "right"])
+@pytest.mark.parametrize("variant", ["rule", "digit", "minus", "ink", "broken", "wide", "short"])
+def test_only_a_verified_empty_margin_of_a_rule_can_be_ignored(side, variant):
+    pixels = np.full((100, 100), 255, np.uint8)
+    region = [0.25, 0.3, 0.75, 0.7]
+    box = [0.21, 0.3, 0.26, 0.7]
+    pixels[30:70, 23] = 0
+    if variant == "ink":
+        pixels[55, 25] = 10
+    if variant == "broken":
+        pixels[40:50, 23] = 255
+    if variant == "wide":
+        box[2] = 0.29
+    if variant == "short":
+        box[3] = 0.45
+    if side == "right":
+        pixels = pixels[:, ::-1]
+        box[0], box[2] = 1 - box[2], 1 - box[0]
+    token = {"digit": "1", "minus": "-"}.get(variant, "|")
+    boxes = [(box, token), ([0.36, 0.36, 0.59, 0.59], "3,8")]
+    rows = [[dict(state="conflict", region=region)]]
+    assert not sheet_ocr.cell_gpu.enclosed(boxes, rows)
+    matches = sheet_ocr.cell_gpu.enclosed(boxes, rows, outside_rule=lambda b, r: sheet_ocr._outside_rule(pixels, b, r))
+    if variant == "rule":
+        assert matches[0, 0]["text"] == "3,8"
+    else:
+        assert not matches
+
+
+@pytest.mark.parametrize("right", [False, True])
+def test_faint_fringe_must_be_outside_the_cell_and_dark_ink_always_blocks(right):
+    pixels = np.full((100, 100), 255, np.uint8)
+    pixels[30:70, 23] = 0
+    pixels[50, 25] = 196
+
+    def check(boundary):
+        if right:
+            return sheet_ocr._outside_rule(pixels[:, ::-1], [0.73, 0.3, 0.79, 0.7], [0.25, 0.3, 1 - boundary, 0.7])
+        return sheet_ocr._outside_rule(pixels, [0.21, 0.3, 0.27, 0.7], [boundary, 0.3, 0.75, 0.7])
+
+    assert check(0.258) and not check(0.252)
+    pixels[50, 25] = 60
+    assert not check(0.258)
+
+
 def test_only_reuse_matching_snapshot_frame_page_rotation_and_pixels_inside_one_job(source):
     _, log = source
     data = scan()

@@ -31,7 +31,7 @@ def project(data, pixels, region, rows):
     return enclosed(_boxes(data, pixels, region), rows)
 
 
-def enclosed(boxes, rows):
+def enclosed(boxes, rows, *, outside_rule=None):
     """Only attribute a single fully enclosed line to a cell. Ignore a neighboring line's center."""
     matches = {}
     for i, row in enumerate(rows):
@@ -40,6 +40,8 @@ def enclosed(boxes, rows):
                 continue
             left, top, right, bottom = cell["region"]
             hits = [(b, t) for b, t in boxes if b[0] < right and b[2] > left and b[1] < bottom and b[3] > top]
+            if outside_rule and len(hits) == 2:
+                hits = [(b, t) for b, t in hits if t != "|" or not outside_rule(b, cell["region"])]
             if len(hits) != 1:
                 continue
             box, text = hits[0]

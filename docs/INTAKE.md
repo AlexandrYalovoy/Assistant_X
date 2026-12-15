@@ -623,6 +623,8 @@ In a local Python job, pass a list of 1–16 tuples `(code, page, region, load_p
 
 For a full-sheet cross-check, open the original with `page_layout.snapshot(..., bind=True)` and return `page_layout.raster(page, region, sheet_sha256=digest or "")` from the same snapshot. An unbound snapshot keeps the crop readings only. A matching grid triggers a separate full-page Tesseract pass and, in comparison mode, a CUDA pass. Reuse is limited to one matching page in the same locked batch. `ocr.sheet_check` records the PDF, page, rotation, frame, raster hashes and engine status. `cell.sheet` lists separate, fully enclosed readings from that page. A mismatch with the crop withholds the number. No reading settles an existing conflict.
 
+The reader can follow a divider that drifts outward by one pixel if the resulting line spans at least 95% of the row and reaches both ends. For full-page Tesseract only, a second box marked `|` can be excluded if it belongs to a tall outside rule and only a blank margin crosses into the cell. The check uses the raster, including faint marks at pixel centers inside the cell. Digits, signs and other overlapping text still block the match. The count is recorded in `sheet_check.cpu.outside_rules`.
+
 A separate command compares one to eight printed lines on one PDF page, without changing intake, the index or the library. Repeat `--region` for each line. Coordinates are left, top, right and bottom fractions of the displayed sheet, measured from the top left.
 
 ```console
