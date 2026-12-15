@@ -149,3 +149,34 @@ def test_clipped_unit_never_borrows_a_neighbor(monkeypatch):
     assert entry["retry"] == dict(status="conflict", digit="3", candidate="kg/m3")
     image[65, 117] = 0
     assert not unit_ocr.locate(image, main)
+
+
+@pytest.mark.parametrize("shape", ["dot", "colon", "dash", "low", "broken"])
+def test_product_needs_a_single_centered_dot_and_never_replaces_raw(monkeypatch, shape):
+    image = np.full((40, 128), 255, dtype=np.uint8)
+    raw = "W/(m2:K)" if shape == "colon" else "W/(m2-K)"
+    for i in (0, 1, 2, 3, 4, 6, 7):
+        image[4:36, 16 * i : 16 * i + 12] = 0
+    image[18:22, 81:85] = 0
+    if shape == "colon":
+        image[11:15, 81:85] = 0
+    elif shape == "dash":
+        image[18:22, 85:94] = 0
+    elif shape == "low":
+        image[18:22, 81:85] = 255
+        image[32:36, 81:85] = 0
+    elif shape == "broken":
+        image[:, 40:44] = 255
+        image[4:36, 46:47] = 0
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0, 0, 1, 1, raw)], "eng"))
+    monkeypatch.setattr(cell_ocr, "batch", lambda *a, **kw: pytest.fail("unexpected numeric pass"))
+    out = page_layout._read_region("test", 1, REGION, lambda: ((image, 360), None, 0), 0, None, None)
+    assert out["status"] == "review_required"
+    entry = out["ocr"]["uncertain_units"][0]
+    assert entry["operator_check"] == "required" and entry["text"] == raw and "retry" not in entry
+    if shape == "dot":
+        assert entry["operator_candidate"] == "W/(m2\u00b7K)" and "symbol" in entry
+    else:
+        assert "operator_candidate" not in entry
+    for valid in ("W/(m2*K)", "W/(m2\u00b7K)", "W/(m2/K)", "ID/(x2-K)"):
+        assert unit_ocr.locate(image, (0, 0, 1, 1, valid)) is None

@@ -252,7 +252,8 @@ def read(pixels, dpi, region, image_lock=None):
             mark["symbol"] = _rect(region, mark["symbol"])
             scripts.append(dict(entry, **mark))
         elif unit:
-            unit["symbol"] = _rect(region, unit["symbol"])
+            if "symbol" in unit:
+                unit["symbol"] = _rect(region, unit["symbol"])
             units.append(dict(entry, **unit))
         elif UNCERTAIN_UNIT.search(entry["text"]):
             units.append(entry.copy())

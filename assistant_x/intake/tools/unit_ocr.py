@@ -13,6 +13,7 @@ DAMAGED = re.compile(r"(?:[>\u00ae\u0417\u0437]$|^[a-z]+[A-Z][a-z]*/[A-Z]{1,3}[2
 SUFFIX = re.compile(r"[>\u00ae\u0417\u0437\u00b0?23\u00b2\u00b3]$")
 MISSING = re.compile(r"(?<=[m\u043c])[\u00b0?\x60%\u2018\u2019\u201c\u201d](?=/|$)")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
+OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
 
 
 def joined(left, right, shape):
@@ -67,11 +68,47 @@ def _adjacent(pixels, y, u, v, neighbors):
     return dict(side="denominator", symbol=rect, reread_letters=False, outside_word=True)
 
 
+def _operator(pixels, word, raw):
+    """Report a possible centered dot only when the ink fits a single dot between aligned factors."""
+    mark = OPERATOR.search(raw)
+    if not mark:
+        return None
+    candidate = OPERATOR.sub("\u00b7", raw, count=1)
+    if not UNIT_RATIO.fullmatch(candidate):
+        return None
+    review = dict(side="denominator", operator_check="required")
+    h, w = pixels.shape
+    x, y, u, v = (round(p * s) for p, s in zip(word[:4], (w, h, w, h)))
+    if not (0 <= x < u <= w and 0 <= y < v <= h and 18 <= v - y <= 180 and u - x <= 640):
+        return review
+    mask = pixels[y:v, x:u] < 155
+    boxes = script_ocr._glyphs(mask)
+    if len(boxes) == len(raw) + 1 and raw != word[4] and boxes[-1][1] > 0.6 * (v - y):
+        boxes.pop()
+    if len(boxes) != len(raw):
+        return review
+    i = mark.start()
+    _, top, left, bottom = boxes[i - 1]
+    a, b, c, d = boxes[i]
+    right, t, _, s = boxes[i + 1]
+    height = bottom - top
+    if height < 14 or max(abs(t - top), abs(s - bottom)) > 0.18 * height or max(a - left, right - c) > 0.48 * height:
+        return review
+    if not (0.32 * height <= (b + d) / 2 - top <= 0.64 * height and 0.07 * height <= d - b <= 0.23 * height):
+        return review
+    ink = mask[b:d, a:c]
+    if 0.7 * (d - b) <= c - a <= 1.35 * (d - b) and ink.all(axis=0).any() and ink.mean() >= 0.55:
+        review.update(operator_candidate=candidate, symbol=[(x + a) / w, (y + b) / h, (x + c) / w, (y + d) / h])
+    return review
+
+
 def locate(pixels, word, neighbors=()):
     """Only inspect a short, unnumbered ratio or a suspect script mix with a separate last glyph."""
     raw = word[4].rstrip(".,;")
     if "/" not in raw:
         return None
+    if "/(" in raw:
+        return _operator(pixels, word, raw)
     stripped = MISSING.sub("", raw)
     known = UNIT_RATIO.fullmatch(stripped)
     broken = not known and BROKEN.fullmatch(raw)
@@ -189,7 +226,7 @@ def prepare(pixels, region, entries):
     images = []
     pending = []
     for entry in entries:
-        if "symbol" not in entry:
+        if "symbol" not in entry or "operator_check" in entry:
             continue
         if len(images) + 1 + int(entry["reread_letters"]) > cell_ocr.MAX_CELLS:
             entry["retry"] = dict(status="limit")
