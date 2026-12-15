@@ -3,6 +3,7 @@
 """MCP server tools called directly on the mini library: page image limits, read_pages notes."""
 
 import os
+import threading
 
 import pytest
 
@@ -236,11 +237,123 @@ def test_text_warns_before_batch_images_without_changing_page_content(server, li
     assert body == available.split("\n\n", 1)[1]
     assert server.read_pages(code, 1, 2) == available
 
-    def offline(code):
+    def offline(code, doc):
         raise PermissionError("Cannot access library")
 
-    monkeypatch.setattr(lib, "original", offline)
+    monkeypatch.setattr(lib, "_locate_pdf", offline)
     assert server.read_pages(code, 1, 2) == available
+
+
+def test_slow_pdf_probe_is_bounded_and_never_reports_a_false_absence(server, lib, monkeypatch):
+    code = "N-00001"
+    expected = server.read_pages(code, 1, 1)
+    started, resume = threading.Event(), threading.Event()
+    calls = []
+
+    def blocked(code, doc):
+        calls.append(code)
+        started.set()
+        resume.wait(5)
+        return None, "missing"
+
+    monkeypatch.setattr(lib, "_locate_pdf", blocked)
+    monkeypatch.setattr(lib, "PROBE_TIMEOUT", 0.01)
+    try:
+        assert server.read_pages(code, 1, 1) == expected
+        assert started.wait(2)
+        assert server.read_pages(code, 1, 1) == expected
+        assert calls == [code]
+    finally:
+        resume.set()
+        assert lib._probe_lock.acquire(timeout=2)
+        lib._probe_lock.release()
+    monkeypatch.setattr(lib, "PROBE_TIMEOUT", 2)
+    assert "PDF unavailable" in server.read_pages(code, 1, 1)
+
+
+@pytest.mark.parametrize("error", [RuntimeError, OSError])
+def test_read_pages_survives_worker_start_failure(server, lib, monkeypatch, error):
+    def unavailable(worker):
+        raise error("No thread available")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(threading.Thread, "start", unavailable)
+        assert "PDF unavailable" not in server.read_pages("N-00001", 1, 1)
+    assert not lib._probe_lock.locked()
+
+
+def test_probe_cannot_block_text_on_invalid_card(lib):
+    assert lib.original_available({"code": "N-00001", "card": "[]"}) is None
+    assert not lib._probe_lock.locked()
+
+
+def test_image_reuses_unfinished_pdf_walk(lib, tmp_path, monkeypatch):
+    code = "N-00001"
+    doc = lib.doc(code)
+    name = os.path.basename(lib.original(code)[0])
+    folder = tmp_path / "new"
+    folder.mkdir()
+    moved = folder / name
+    moved.write_bytes(b"pdf")
+    monkeypatch.setitem(lib.cfg, "library_root", str(tmp_path))
+    started, resume = threading.Event(), threading.Event()
+    visits = []
+    original_walk, lookup = os.walk, lib._by_name
+
+    def slow_walk(root):
+        visits.append(root)
+        started.set()
+        resume.wait(5)
+        return original_walk(root)
+
+    monkeypatch.setattr(os, "walk", slow_walk)
+    monkeypatch.setattr(lib, "PROBE_TIMEOUT", 0.01)
+    try:
+        assert lib.original_available(doc) is None
+        assert started.wait(2)
+
+        def request_image(root, names):
+            assert lib._names_lock.locked()
+            resume.set()
+            return lookup(root, names)
+
+        monkeypatch.setattr(lib, "_by_name", request_image)
+        assert lib.original(code)[0] == str(moved.resolve())
+        assert visits == [str(tmp_path)]
+    finally:
+        resume.set()
+
+
+def test_probe_and_image_share_the_pdf_map_but_never_across_roots(lib, tmp_path, monkeypatch):
+    code = "N-00001"
+    doc = lib.doc(code)
+    name = os.path.basename(lib.original(code)[0])
+    first, second = tmp_path / "a", tmp_path / "b"
+    for folder in (first, second):
+        (folder / "moved").mkdir(parents=True)
+        (folder / "moved" / name).write_bytes(b"pdf")
+        (folder / "moved" / "notes.txt").write_bytes(b"text")
+    original_walk = os.walk
+    visits = []
+
+    def count(root):
+        visits.append(root)
+        return original_walk(root)
+
+    monkeypatch.setattr(os, "walk", count)
+    monkeypatch.setattr(lib, "PROBE_TIMEOUT", 2)
+    for folder in (first, second):
+        monkeypatch.setitem(lib.cfg, "library_root", str(folder))
+        assert lib.original_available(doc) is True
+        assert lib.original(code)[0] == str((folder / "moved" / name).resolve())
+        assert set(lib._names[0]) == {name.lower()}
+    assert visits == [str(first), str(second)]
+    (second / "moved" / name).unlink()
+    assert lib.original_available(doc) is False
+    assert len(visits) == 2
+    monkeypatch.setattr(lib, "NAMES_TTL", 0)
+    assert lib.original_available(doc) is False
+    assert len(visits) == 3
 
 
 def test_models_lock_is_taken_once(tmp_path, monkeypatch):

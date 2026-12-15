@@ -424,3 +424,9 @@ Within an explicitly quoted multiword title, two matching terms are still requir
 ### Dates of individual volumes
 
 When the catalog title and a separate title-page line identify the same numbered volume, a year warning includes its `volume`. A volume may have an older copyright and a later one for revisions. With two dates, the warning requires the volume's year in parentheses in the catalog title, the same single title-page year, separate copyright notices in chronological order, and a matching imprint term in the later notice. Check the actual volume and both images. The set's catalog year stays unchanged.
+
+### Time spent looking for a PDF
+
+When reading indexed text, the server waits up to 50 ms for the preliminary PDF lookup after starting the worker. Scheduling and reading the text can take additional time. A slow lookup continues in the background. Other text readers skip the hint while the library is busy. An unknown result never produces a missing-PDF notice.
+
+An explicit image request still verifies the actual file and its location inside the library. It can wait for the same directory scan. The name cache holds PDF paths only, is specific to the library root and index version, and rechecks a candidate before use. A missed name can trigger a new scan after 60 seconds.

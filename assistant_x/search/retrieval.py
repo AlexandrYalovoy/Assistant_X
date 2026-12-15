@@ -131,6 +131,8 @@ class Library:
         self.dense_error = None
         self._no_vectors_logged = False
         self._stamp = object()
+        self._probe_lock = threading.Lock()
+        self._names_lock = threading.Lock()
         self._names = None  # the map of the file names of the library (_by_name)
         self.refresh()
 
@@ -887,6 +889,32 @@ class Library:
         return dict(r) if r else None
 
     NAMES_TTL = 60  # seconds: a name not found in the map of the library walks it again at most this often
+    PROBE_TIMEOUT = 0.05
+
+    def original_available(self, doc):
+        """Best-effort hint for text readers. Never treat a slow or busy filesystem as a missing PDF."""
+        if not self._probe_lock.acquire(blocking=False):
+            return None
+        available = None
+
+        def check():
+            nonlocal available
+            try:
+                path, _ = self._locate_pdf(doc["code"], doc)
+                available = bool(path)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError):
+                pass
+            finally:
+                self._probe_lock.release()
+
+        try:
+            worker = threading.Thread(target=check, daemon=True, name="pdf-availability")
+            worker.start()
+        except (OSError, RuntimeError):
+            self._probe_lock.release()
+            return None
+        worker.join(self.PROBE_TIMEOUT)
+        return None if worker.is_alive() else available
 
     def _by_name(self, root, names):
         """{index: path} of the file names (lower case) found anywhere in the library, from a map of the names of
@@ -894,24 +922,25 @@ class Library:
         map is older than NAMES_TTL (a file moved by hand): not a walk of the whole library for every page image."""
         import time
 
-        for again in (False, True):
-            if again or self._names is None:
-                if again and time.time() - self._names[1] < self.NAMES_TTL:
-                    break
-                names_of = {}
-                for dp, dirs, fs in os.walk(root):
-                    dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
-                    for f in fs:
+        def hits(index):
+            return {i: index[n] for n, i in names.items() if n in index and os.path.isfile(lp(index[n]))}
+
+        # A timed-out hint may still be scanning. Share the result with an explicit image request.
+        with self._names_lock:
+            signature = (root, self._stamp)
+            cached = self._names
+            if cached is not None and cached[2] == signature:
+                found = hits(cached[0])
+                if found or time.monotonic() - cached[1] < self.NAMES_TTL:
+                    return found
+            names_of = {}
+            for dp, dirs, fs in os.walk(root):
+                dirs[:] = [x for x in dirs if x not in SKIP_DIRS]
+                for f in fs:
+                    if f.lower().endswith(".pdf"):
                         names_of.setdefault(f.lower(), os.path.join(dp, f))
-                self._names = (names_of, time.time())
-            hits = {
-                i: self._names[0][n]
-                for n, i in names.items()
-                if n in self._names[0] and os.path.isfile(lp(self._names[0][n]))
-            }
-            if hits:
-                return hits
-        return {}
+            self._names = (names_of, time.monotonic(), signature)
+            return hits(names_of)
 
     def original(self, code):
         """(path to the PDF of the original, None) or (None, why not). Looks in library, then where the file
@@ -923,6 +952,10 @@ class Library:
         d = self.doc(code)  # doc() refreshes the state first
         if not d:
             return None, f"No document {code} in the catalog."
+        return self._locate_pdf(code, d)
+
+    def _locate_pdf(self, code, d):
+        """Resolve the card's PDF without opening a database connection in the probe thread."""
         root = self.cfg["library_root"]
         card = json.loads(d.get("card") or "{}")
         f = card.get("file") or {}
