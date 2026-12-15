@@ -8,6 +8,8 @@
   "ref_num_suffix": "a-z",
   "page_words": ["Page", "PAGE", "page", "Sheet", "SHEET"],
   "volume_words": ["volume", "vol\\.?"],
+  "source_genres": ["lecture[s]?", "program(?:me)?s?", "manuals?", "protocols?", "handbooks?"],
+  "publication_year_words": ["year of publication", "publication year", "year (?:was it )?published"],
   "adjacent_words": ["adjacent", "neighboring", "neighbouring", "next page", "facing page"],
   "double_footnote_words": ["double[- ](?:asterisk |starred )?footnote", "double[- ]asterisk note"],
   "page_of": ["of", "OF"],

@@ -151,6 +151,74 @@ def title_support(words, matches, source):
     return len(matches | counts.keys()), sum(n > 1 for n in counts.values())
 
 
+def requested_pages(lib, query, rows, word_ids):
+    """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
+    quoted = titles(query)
+    labels = set(PAREN_REF.findall(query))
+    year = re.search(rf"\b(?:{lang.alt('publication_year_words')})\b", query, re.I)
+    genre = re.search(rf"\b(?:{lang.alt('source_genres')})\b", query, re.I)
+    if not word_ids or len(quoted) > 1 or not (quoted and (year or len(labels) == 2) or genre and not quoted):
+        return None, []
+    # Inflected question words can reduce to a stop word only after stemming.
+    words = {w for w in common.tokens(query, drop_stop=True) if len(w) >= 3 and w.isalpha() and w not in common.STOP}
+    eligible = {}
+    for row in rows.values():
+        title = row["title"] or ""
+        terms = set(common.tokens(title))
+        if quoted:
+            if " " + " ".join(quoted[0]) + " " not in " " + " ".join(common.exact_tokens(title)) + " ":
+                continue
+        elif len(words & terms) < 4 or not terms.intersection(common.tokens(genre[0])):
+            continue
+        eligible[row["code"]] = words - terms
+    if not eligible or len(eligible) > 4:
+        return None, []
+    if quoted and year:
+        if len(eligible) != 1 or len(set(references(query))) != 1:
+            return None, []
+        code = next(iter(eligible))
+        targets = lib.maps.targets(code, 0, query)
+        if len(targets) != 1 or targets[0][1] == 1:
+            return None, []
+        page = targets[0][1]
+        front = lib.page_text(code, 1) or ""
+        body = lib.page_text(code, page) or ""
+        if (
+            len(set(publication.YEAR.findall(front))) != 1
+            or " " + " ".join(quoted[0]) + " " not in " " + " ".join(common.exact_tokens(front)) + " "
+            or not set(references(query)).intersection(references(body, captions=True))
+        ):
+            return None, []
+        ids = [
+            lib.con.execute("SELECT min(id) FROM chunks WHERE code=? AND page=? AND kind='text'", (code, p)).fetchone()[0]
+            for p in (page, 1)
+        ]
+        return ("caption_and_year", ids) if all(ids) else (None, [])
+
+    # Bound the read to distinct text pages in the original word search. Never scan a whole book.
+    ids = list(dict.fromkeys(word_ids[:200]))
+    candidates = lib.con.execute(
+        f"""SELECT min(c.id),c.code,c.page,substr(p.text,1,12000)
+        FROM chunks c JOIN pages p ON c.code=p.code AND c.page=p.page
+        WHERE c.kind='text' AND c.id IN ({",".join("?" for _ in ids)})
+        AND c.code IN ({",".join("?" for _ in eligible)}) GROUP BY c.code,c.page""",
+        [*ids, *eligible],
+    )
+    scores = {}
+    for cid, code, _, text in candidates:
+        if not text or quoted and not labels.issubset(PAREN_REF.findall(text)):
+            continue
+        terms = Counter(common.tokens(text))
+        matched = {w for w in eligible[code] if w in terms or (len(w) >= 7 and w[:-1] in terms)}
+        if len(matched) >= 3:
+            scores[cid] = len(matched), sum(terms[w] > 1 for w in matched)
+    maximum = max(scores.values(), default=None)
+    best = [cid for cid in scores if scores[cid] == maximum]
+    if len(best) == 1:
+        return ("named_equations" if quoted else "named_genre"), best
+    return None, []
+
+
 def choose(query, pool):
     """Return at most two (code, page) hints. Rank ties in the original FTS order."""
     refs, quoted = set(references(query)), titles(query)

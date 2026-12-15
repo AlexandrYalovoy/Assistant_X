@@ -1,9 +1,71 @@
 # Assistant X — Copyright (C) 2026 Alexandr Yalovoy
 # SPDX-License-Identifier: AGPL-3.0-or-later
 
+import sqlite3
+from types import SimpleNamespace
+
 import pytest
 
 from assistant_x.search import ocr_index, review_rank
+
+
+@pytest.fixture
+def primary():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+        CREATE TABLE pages(code TEXT, page INTEGER, text TEXT);
+        CREATE TABLE chunks(id INTEGER, code TEXT, page INTEGER, kind TEXT);
+        INSERT INTO pages VALUES ('A',1,'Fluid Dynamics Handbook 2018'),('A',3,'Figure 7. Bypass'),
+        ('A',4,'pressure gradient flow (5.2) (5.3)'),('A',5,'pressure gradient'),
+        ('B',2,'pressure gradient flow (5.2) (5.3)');
+        INSERT INTO chunks VALUES (10,'A',1,'text'),(11,'A',3,'text'),(12,'A',4,'text'),
+        (13,'A',5,'text'),(14,'B',2,'text'),(15,'A',4,'card');
+    """)
+
+    def page(code, number):
+        return db.execute("SELECT text FROM pages WHERE code=? AND page=?", (code, number)).fetchone()[0]
+
+    maps = SimpleNamespace(targets=lambda *args: [("Figure 7", 3)])
+    try:
+        yield SimpleNamespace(con=db, maps=maps, page_text=page)
+    finally:
+        db.close()
+
+
+def test_named_figure_and_publication_keep_caption_and_title_page_together(primary):
+    query = 'In "Fluid Dynamics Handbook" find Figure 7 and the publication year'
+    rows = {10: dict(code="A", title="Fluid Dynamics Handbook")}
+    assert review_rank.requested_pages(primary, query, rows, [10]) == ("caption_and_year", [11, 10])
+    assert not review_rank.requested_pages(primary, query.replace("7", "8"), rows, [10])[1]
+    assert not review_rank.requested_pages(primary, query, dict(rows, b=dict(rows[10], code="B")), [10])[1]
+    primary.con.execute("UPDATE pages SET text=text || ' 2001' WHERE page=1")
+    assert not review_rank.requested_pages(primary, query, rows, [10])[1]
+
+
+def test_primary_cues_use_only_eligible_text_and_decline_ambiguous_matches(primary):
+    query = 'In "Fluid Dynamics" compare (5.2) and (5.3) pressure gradient flow'
+    genre = "Fluid dynamics lecture handbook pressure gradient flow"
+    rows = {10: dict(code="A", title="Fluid dynamics lecture handbook")}
+    assert review_rank.requested_pages(primary, query, rows, [12, 14]) == ("named_equations", [12])
+    assert review_rank.requested_pages(primary, genre, rows, [12, 14]) == ("named_genre", [12])
+    for question in (query, genre):
+        assert not review_rank.requested_pages(primary, question, rows, [14, 15])[1]
+        assert not review_rank.requested_pages(primary, question, {}, [12])[1]
+        assert not review_rank.requested_pages(primary, question, dict(rows, b=dict(rows[10], code="B")), [12, 14])[1]
+    assert not review_rank.requested_pages(primary, query.replace("5.2", "5.7"), rows, [12])[1]
+    assert not review_rank.requested_pages(primary, genre.replace("Fluid", ""), rows, [12])[1]
+    assert not review_rank.requested_pages(primary, genre.replace("pressure", ""), rows, [12])[1]
+
+
+def test_source_selection_does_not_score_a_stem_that_is_a_stop_word(primary, monkeypatch):
+    query = "Fluid dynamics lecture handbook pressure gradient flows"
+    rows = {10: dict(code="A", title="Fluid dynamics lecture handbook")}
+    primary.con.execute("UPDATE pages SET text='pressure gradient filter' WHERE page=5")
+    stem = review_rank.common.tokens("flow")[0]
+    assert review_rank.requested_pages(primary, query, rows, [12, 13])[1] == [12]
+    monkeypatch.setattr(review_rank.common, "STOP", {stem})
+    assert stem in review_rank.common.tokens(query, drop_stop=True)
+    assert not review_rank.requested_pages(primary, query, rows, [12, 13])[1]
 
 
 def reading(page, text, gpu="", **fields):

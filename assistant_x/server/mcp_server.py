@@ -834,7 +834,11 @@ def find_fragments(query, k, stats, light=False, sections=None, codes=None, norm
         first = key_hits(f"{query} {context}" if context else query)
         if wanted:
             first = [r for r in first if jur and jur.of(r) in wanted]
-        if first and stats and isinstance(stats.get("ocr_review"), int) and stats["ocr_review"] > 0:
+        if (
+            first
+            and stats
+            and (stats.get("primary_cue") or isinstance(stats.get("ocr_review"), int) and stats["ocr_review"] > 0)
+        ):
             from assistant_x.search import ocr_index
 
             reserved = ocr_index.reserve_pages(query, res, stats)

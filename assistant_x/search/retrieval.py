@@ -592,6 +592,17 @@ class Library:
         return max(0.0, (10 - self.level(r)) / 9)
 
     # ---------- all together ----------
+    def _search_rows(self, ids):
+        return {
+            r["id"]: dict(r, text=(r["text"] or "").strip("\n"))
+            for r in self.con.execute(
+                f"""SELECT c.id, c.code, c.page, {CHUNK_TEXT_SQL} AS text, {SEARCH_TEXT_SQL} AS model_src, c.heading,
+                c.kind, d.title, d.section, d.year, d.page_offset, {DOC_SQL}, {QUALITY_SQL}, {PAGE_SQL}
+                FROM chunks c JOIN docs d ON d.code=c.code {PAGES_JOIN_SQL}
+                WHERE c.id IN ({",".join(map(str, dict.fromkeys(ids))) or 0})"""
+            )
+        }
+
     def search(
         self, query, k=10, dense=None, rerank=None, max_per_doc=None, stats=None, max_cards=None, selective=False, **flt
     ):
@@ -640,15 +651,7 @@ class Library:
         self._weigh(query, fused)
         # the pool before the merging: a document of many close pages must not fill it alone (max 3 per document)
         order = sorted(fused, key=fused.get, reverse=True)[: max(POOL, k * 4)]
-        rows = {
-            r["id"]: dict(r, text=(r["text"] or "").strip("\n"))
-            for r in self.con.execute(
-                f"""SELECT c.id, c.code, c.page, {CHUNK_TEXT_SQL} AS text, {SEARCH_TEXT_SQL} AS model_src, c.heading,
-                c.kind, d.title, d.section, d.year, d.page_offset, {DOC_SQL}, {QUALITY_SQL}, {PAGE_SQL}
-                FROM chunks c JOIN docs d ON d.code=c.code {PAGES_JOIN_SQL}
-                WHERE c.id IN ({",".join(map(str, dict.fromkeys(order + first))) or 0})"""
-            )
-        }
+        rows = self._search_rows(order + first)
         order = [i for i in order if i in rows]  # a fragment removed by a rebuild a moment ago
         if review_path := env.get("OCR_SEARCH"):
             from assistant_x.search import ocr_index
@@ -682,6 +685,23 @@ class Library:
                 stats.update(rerank=False, rerank_error=type(exc).__name__)
                 stats.pop("rerank_top", None)
                 stats.pop("sure", None)
+        if (
+            selective
+            and review_path
+            and not named
+            and not stats.get("source_anchors")
+            and type(stats.get("ocr_review")) is int
+        ):
+            from assistant_x.search import review_rank
+
+            cue, preferred = review_rank.requested_pages(self, query, rows, lists[0])
+            if preferred:
+                missing = [i for i in preferred if i not in rows]
+                if missing:
+                    rows.update(self._search_rows(missing))
+                if all(i in rows for i in preferred):
+                    order = preferred + [i for i in order if i not in preferred]
+                    stats["primary_cue"] = cue
         order = [i for i in first if i in rows] + [i for i in order if i not in first]
         fill = max_per_doc is None  # the default quota gives way to free places; one asked for holds
         max_per_doc = MAX_PER_DOC if fill else max_per_doc
