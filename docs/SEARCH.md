@@ -418,3 +418,5 @@ When indexed text is available, `read_pages` places a short notice beside the ci
 ### Comparing answers with reranking on and off
 
 For a paired trial that varies only reranking, set `"comparison": "rerank"` in the private `plan.json`. Both arms must use dense search and the same OCR review index. Arm A skips reranking. Arm B uses it for every recorded search, including follow-up searches. The default comparison remains `ocr`. The verifier rejects logged web searches and reads of other chats. Report reformulations of the user question separately from the initial page coverage. A delivered image does not establish that the answer interpreted it correctly.
+
+Within an explicitly quoted multiword title, two matching terms are still required for a title-only cue. An alphabetic stem of five or more letters may gain support from one extra trailing letter in the primary reading. For equal coverage, prefer more distinct terms repeated in the primary text. Repeated OCR alternatives cannot increase this tie-break score. A matched DN size list or DN and PN table can keep ranked source pages ahead of generic topic norms. A bare DN mention does not qualify.

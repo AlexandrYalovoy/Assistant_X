@@ -93,3 +93,8 @@ def test_reference_queries_preserve_ranked_pages_only_with_review(monkeypatch):
             assert server.find_fragments(query, 5, disabled)[0] == norm
     for generic in ("Design a pump", "stable 5 bar", "The cost is 3.2"):
         assert server.find_fragments(generic, 5, dict(ocr_review=5))[0] == norm
+    for cue in ("catalog_sizes", "catalog_table"):
+        query = "Valve catalog DN 15-40"
+        assert server.find_fragments(query, 5, dict(ocr_review=5))[0] == norm
+        stats = dict(ocr_review=5, source_anchors=[cue])
+        assert server.find_fragments(query, 5, stats)[:3] == [one, two, norm]

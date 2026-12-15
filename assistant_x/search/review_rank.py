@@ -4,6 +4,7 @@
 """Locate explicit source cues within the filtered OCR pool, using the primary page as well."""
 
 import re
+from collections import Counter
 
 from assistant_x.core import common, lang
 from assistant_x.search import bookmap, publication
@@ -138,6 +139,18 @@ def linked_equations(pages, requested):
     return {}
 
 
+def title_support(words, matches, source):
+    """Break ties within a named book. Count repeats in the primary text only, once per term."""
+    counts = Counter()
+    for term in common.tokens(source[:24000]):
+        if term in words:
+            counts[term] += 1
+        elif len(term) >= 6 and term.isalpha() and term[:-1] in words:
+            # Inflection can leave the indexed stem one letter longer than the query stem.
+            counts[term[:-1]] += 1
+    return len(matches | counts.keys()), sum(n > 1 for n in counts.values())
+
+
 def choose(query, pool):
     """Return at most two (code, page) hints. Rank ties in the original FTS order."""
     refs, quoted = set(references(query)), titles(query)
@@ -202,7 +215,8 @@ def choose(query, pool):
             neighbors[key] = matches, captions
         if reason and (reason[0] in (2, 4) or len(matches) >= 2):
             title_matches = words.intersection(common.tokens(row["title"] or "")) if reason[1] == "printed_page" else set()
-            scores[key] = (reason[0], len(matches | title_matches), reason[1])
+            support = title_support(words, matches, source) if reason[1] == "title" else (len(matches | title_matches), 0)
+            scores[key] = (reason[0], *support, reason[1])
     if not (refs - {("f", n) for n in labels}) and (pair := linked_equations(equations, labels)):
         return pair
     if not scores:

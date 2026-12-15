@@ -40,6 +40,16 @@ def test_title_and_caption_must_belong_to_one_source():
     assert review_rank.choose('"Plant handbook" valve sizing', [reading(4, "Valve sizing")]) == {("X", 4): "title"}
 
 
+def test_named_book_prefers_several_repeated_terms_over_one_frequent_word():
+    query = '"Plant handbook" rotor valve pressure'
+    general = reading(1, "Rotor valve pressure " + "rotor " * 30, "Valve pressure")
+    detail = reading(2, "Rotor valve pressure. Valve rotor.")
+    assert review_rank.choose(query, [general, detail]) == {("X", 2): "title"}
+    assert review_rank.title_support({"guide", "shaft"}, {"guide"}, "Guide shafts") == (2, 0)
+    assert review_rank.title_support({"guide", "shaft"}, {"guide"}, "Guide shaft2") == (1, 0)
+    assert not review_rank.choose(query, [reading(3, "Rotor rotor rotor")])
+
+
 def test_adjacent_requires_complementary_evidence_in_same_document():
     query = "Example valve housing and adjacent material grade"
     left = reading(3, "Figure 3\nExample valve housing")
