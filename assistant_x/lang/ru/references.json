@@ -2,6 +2,7 @@
   "_comment": "Russian captions of tables, figures and appendices, and the words of references in running text ('see table 4.2', 'formula (12)', 'clause 5.3'), for the book map (search/bookmap.py). Regex pieces.",
   "ref_num_suffix": "а-я",
   "page_words": ["Страница", "СТРАНИЦА", "страница", "Стр\\.", "стр\\.", "Лист", "ЛИСТ"],
+  "page_query_words": ["страниц[еуы]", "лист[еау]"],
   "volume_words": ["[тt][оo][мm]"],
   "source_genres": ["лекци\\w*", "программ\\w*", "руководств\\w*", "протокол\\w*", "справочник\\w*", "пособи\\w*"],
   "serial_words": ["зав(?:\\.|одск\\w*)?(?:\\s+номер\\w*)?", "серийн\\w*\\s+номер\\w*"],

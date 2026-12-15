@@ -11,6 +11,7 @@ from assistant_x.search import bookmap, publication
 from assistant_x.search.retrieval import QUOTED_RX
 
 PAGE = re.compile(rf"\b(?:{lang.alt('page_words')})\s*(\d{{1,5}})\b", re.I)
+PAGE_REQUEST = re.compile(rf"\b(?:{lang.alt('page_words')}|{lang.alt('page_query_words')}|PDF)\s*[#\u2116]?\s*\d+", re.I)
 ADJACENT = re.compile(rf"\b(?:{lang.alt('adjacent_words')})\b", re.I)
 DOUBLE_NOTE = re.compile(rf"\b(?:{lang.alt('double_footnote_words')})\b", re.I)
 NOTE_LINE = re.compile(r"(?m)^[ \t]*\*\*[ \t]+([^\r\n]{1,500})")
@@ -179,9 +180,16 @@ def reviewed_table(lib, query, rows, words, genre):
     return ("tagged_table", matches) if len(matches) == 1 else (None, [])
 
 
-def requested_pages(lib, query, rows, word_ids):
+def requested_pages(lib, query, rows, word_ids, *, adjacent=False):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
-    from assistant_x.search import project_pages
+    from assistant_x.search import datasheet_pages, project_pages
+
+    if word_ids and not (PAGE_REQUEST.search(query) or ADJACENT.search(query) or titles(query) or any(references(query))):
+        cue, preferred = datasheet_pages.select(lib, query, rows)
+        if preferred:
+            return cue, preferred
+    if adjacent:
+        return None, []
 
     if word_ids:
         cue, preferred = project_pages.select(lib, query, rows)

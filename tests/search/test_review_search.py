@@ -87,7 +87,7 @@ def test_light_context_checks_primary_pages_without_loading_models(lib, monkeypa
     monkeypatch.setattr(lib, "rerank", lambda *args: calls.append("model"))
     monkeypatch.setattr(ocr_index, "augment", lambda *args: args[-2].update(ocr_review=0))
 
-    def select(*args):
+    def select(*args, **kwargs):
         calls.append("pages")
         return None, []
 

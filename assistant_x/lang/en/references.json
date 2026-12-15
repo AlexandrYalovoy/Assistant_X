@@ -7,6 +7,7 @@
   "dot_leader_letters": "eE",
   "ref_num_suffix": "a-z",
   "page_words": ["Page", "PAGE", "page", "Sheet", "SHEET"],
+  "page_query_words": ["pages", "sheets", "p\\."],
   "volume_words": ["volume", "vol\\.?"],
   "source_genres": ["lecture[s]?", "program(?:me)?s?", "manuals?", "protocols?", "handbooks?", "textbooks?"],
   "serial_words": ["serial(?:\\s+(?:number|no\\.?))?", "s/n"],

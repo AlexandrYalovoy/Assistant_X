@@ -690,12 +690,15 @@ class Library:
             selective
             and review_path
             and not named
-            and not stats.get("source_anchors")
+            and set(stats.get("source_anchors", ())) <= {"adjacent"}
             and type(stats.get("ocr_review")) is int
         ):
             from assistant_x.search import review_rank
 
-            cue, preferred = review_rank.requested_pages(self, query, rows, lists[0])
+            # A matching year alone can link pages from a different book. Specific anchors still take priority.
+            cue, preferred = review_rank.requested_pages(
+                self, query, rows, lists[0], adjacent=bool(stats.get("source_anchors"))
+            )
             if preferred:
                 missing = [i for i in preferred if i not in rows]
                 if missing:
