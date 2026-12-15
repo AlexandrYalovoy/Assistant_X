@@ -12,6 +12,7 @@
   "source_genres": ["lecture[s]?", "program(?:me)?s?", "manuals?", "protocols?", "handbooks?", "textbooks?"],
   "serial_words": ["serial(?:\\s+(?:number|no\\.?))?", "s/n"],
   "position_words": ["pos\\.?", "position", "item"],
+  "equipment_model_words": ["model"],
   "dimension_signs": ["x", "×"],
   "publication_year_words": ["year of publication", "publication year", "year (?:was it )?(?:published|released)"],
   "adjacent_words": ["adjacent", "neighboring", "neighbouring", "next page", "facing page"],

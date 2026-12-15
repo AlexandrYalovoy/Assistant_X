@@ -174,6 +174,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, res)) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
+    if stats.get("primary_cue") in ("model_mismatch", "revision_mismatch"):
+        notes.insert(
+            0,
+            "Identity conflict: the cover shows a different model or revision. Check PDF 1 first. "
+            "Do not attribute this document's values to the requested model or revision.",
+        )
+    if stats.get("primary_cue") == "model_conditions":
+        notes.append("Verify the model on PDF 1 before quoting the operating conditions.")
     if stats.get("primary_cue") == "serial_table":
         notes.append("Check and cite both the equipment serial number and the table of operating data.")
     if stats.get("primary_cue") == "model_continuation":

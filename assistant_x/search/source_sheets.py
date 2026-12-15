@@ -5,12 +5,17 @@
 
 import re
 
-from assistant_x.core import common
+from assistant_x.core import common, lang
 from assistant_x.search import datasheet_pages
 
 REVISION = re.compile(r"\brev[. \t-]*(\d{1,5})\b", re.I)
 PAIR = re.compile(r"\bDN\s*(\d{1,4})\s+PN\s*(\d{1,4}(?:[.,]\d+)?)\b", re.I)
 BREAK = re.compile(r"<br\s*/?>", re.I)
+MODEL = re.compile(
+    rf"\b(?:{lang.alt('equipment_model_words')})[ \t:#]*(?:\u2116\s*)?([a-z]{{2,12}})\s*(\d{{2,8}}[a-z]?)(?![\w.-])", re.I
+)
+DATE = re.compile(r"\b\d{2}\.\d{2}\.\d{4}\b")
+PROPOSAL = re.compile(r"(?=[\w-]*\d)[^\W_]+(?:-[^\W_]+){2,}")
 
 
 def _titles(lib, word_ids):
@@ -104,3 +109,100 @@ def schedule(lib, query, rows, word_ids):
     if positions != list(range(1, len(positions) + 1)):
         return None, []
     return _select(lib, rows, code, (p, p + 1), "schedule_continuation")
+
+
+def _detail(pages, words, minimum):
+    """Only prefer a clear leader for requested terms absent from the cover and title."""
+    scores = [(len(words & _terms(text)), p) for p, text in pages.items() if p > 1]
+    scores.sort(reverse=True)
+    if not scores or scores[0][0] < minimum or (len(scores) > 1 and scores[0][0] - scores[1][0] < 2):
+        return None
+    return scores[0][1]
+
+
+def _cover_pair(lib, rows, code, query, title, pages, cue, minimum):
+    words = _terms(query) - _terms(title) - _terms(pages[1])
+    p = _detail(pages, words, minimum)
+    if not p:
+        return None, []
+    return _select(lib, rows, code, (1, p) if cue == "model_mismatch" else (p, 1), cue)
+
+
+def _model(lib, query, rows, word_ids, model):
+    # The alternate source may disprove the question. It must never be treated as the requested model.
+    tags = datasheet_pages._tags(query)
+    if len(tags) != 1:
+        return None, []
+    family, number = model
+    family_code = re.compile(rf"\b{re.escape(family)}\s*(\d{{2,8}}[a-z]?)(?![\w.-])", re.I)
+    if len(family_code.findall(query)) != 1:
+        return None, []
+    candidates = []
+    words = _terms(query)
+    for code, title in _titles(lib, word_ids):
+        variants = family_code.findall(title)
+        if not variants or not tags <= datasheet_pages._tags(title):
+            continue
+        if len(variants) != 1:
+            return None, []
+        candidates.append((code, title, variants[0].lower()))
+    if not 1 <= len(candidates) <= 4 or len({v for _, _, v in candidates}) != 1:
+        return None, []
+    verified = []
+    for code, title, actual in candidates:
+        if len(words & _terms(title)) < 3:
+            continue
+        front = lib.con.execute("SELECT substr(text,1,1800) FROM pages WHERE code=? AND page=1", (code,)).fetchone()
+        if not front or not front[0]:
+            return None, []
+        cover = front[0]
+        if MODEL.findall(cover.lower()) == [(family, actual)] and len(words & _terms(cover)) >= 4:
+            verified.append((code, title, actual))
+    if len(verified) != 1:
+        return None, []
+    code, title, actual = verified[0]
+    pages = _pages(lib, code)
+    if not pages or MODEL.findall(pages.get(1, "").lower()) != [(family, actual)]:
+        return None, []
+    cue = "model_conditions" if actual == number else "model_mismatch"
+    return _cover_pair(lib, rows, code, query, title, pages, cue, 3)
+
+
+def identity(lib, query, rows, word_ids, quoted):
+    """Check the exact title, equipment model or dated proposal before proposing evidence pages."""
+    if not word_ids:
+        return None, []
+    if quoted:
+        if len(quoted) != 1 or len(quoted[0]) < 5 or REVISION.search(query):
+            return None, []
+        tokens = quoted[0]
+        candidates = [(c, t) for c, t in _titles(lib, word_ids) if common.exact_tokens(t) == tokens]
+        if len(candidates) != 1:
+            return None, []
+        code, title = candidates[0]
+        pages = _pages(lib, code)
+        if common.exact_tokens(pages.get(1, ""))[: len(tokens)] != tokens:
+            return None, []
+        return _cover_pair(lib, rows, code, query, title, pages, "quoted_source", 4)
+    models = MODEL.findall(query.lower())
+    if len(models) == 1 and not REVISION.search(query):
+        return _model(lib, query, rows, word_ids, models[0])
+    rev = REVISION.findall(query)
+    dates = DATE.findall(query)
+    if len(rev) != 1 or len(dates) != 1 or models:
+        return None, []
+    tags = [w for w in common.exact_tokens(query) if PROPOSAL.fullmatch(w)]
+    if len(tags) != 1:
+        return None, []
+    candidates = [(c, t) for c, t in _titles(lib, word_ids) if tags[0] in common.exact_tokens(t)]
+    if len(candidates) != 1:
+        return None, []
+    code, title = candidates[0]
+    if len(_terms(query) & _terms(title)) < 4:
+        return None, []
+    cover = _pages(lib, code).get(1, "")
+    versions = REVISION.findall(cover.replace("_", " "))
+    if len(versions) != 1 or DATE.findall(cover) != dates or tags[0] not in common.exact_tokens(cover):
+        return None, []
+    cue = "revision_cover" if versions == rev else "revision_mismatch"
+    return _select(lib, rows, code, (1,), cue)
