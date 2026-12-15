@@ -6,6 +6,7 @@ generations), embed taking the vectors of a full rebuild from the cache without 
 existing base put into the cache (--seed-cache) and never under the key of another model."""
 
 import hashlib, json, os, shutil
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -152,6 +153,47 @@ def test_the_cache_stays_when_vector_files_are_swept(tmp_path):
     build(path, "--full")
     embed(path, "--compact")
     assert len(V.Cache(cfg)) == n and os.path.isdir(V.folder(cfg))
+
+
+@pytest.mark.parametrize("permanent", [False, True])
+def test_cache_generation_survives_a_held_staging_file(tmp_path, monkeypatch, permanent):
+    from assistant_x.core import txn
+
+    cfg = {"index_dir": str(tmp_path)}
+    cache = V.Cache(cfg)
+    cache._write_meta(4, 1)
+    path = Path(cache.meta_path)
+    before = path.read_bytes()
+    write, replace = Path.write_text, os.replace
+    attempts = []
+
+    def stage(p, *args, **kwargs):
+        assert p == path.with_suffix(".json.tmp") and path.read_bytes() == before
+        attempts.append("stage")
+        if permanent or len(attempts) == 1:
+            raise PermissionError("held staging file")
+        return write(p, *args, **kwargs)
+
+    def publish(src, dst):
+        assert Path(dst) == path and path.read_bytes() == before
+        attempts.append("publish")
+        if attempts.count("publish") == 1:
+            raise PermissionError("held destination")
+        return replace(src, dst)
+
+    monkeypatch.setattr(txn, "HELD_S", 0)
+    monkeypatch.setattr(txn, "HELD_TRIES", 3)
+    monkeypatch.setattr(Path, "write_text", stage)
+    monkeypatch.setattr(txn.os, "replace", publish)
+    if permanent:
+        with pytest.raises(PermissionError, match="held staging file"):
+            cache._write_meta(4, 2)
+        assert attempts == ["stage"] * 3 and path.read_bytes() == before
+        assert V.Cache(cfg).generation == 1
+    else:
+        cache._write_meta(4, 2)
+        assert attempts == ["stage", "stage", "publish", "publish"]
+        assert V.Cache(cfg).generation == 2 and not path.with_suffix(".json.tmp").exists()
 
 
 def test_seed_cache_from_a_base_embedded_before_the_cache(tmp_path, monkeypatch, capsys):

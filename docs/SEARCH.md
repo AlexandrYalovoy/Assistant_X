@@ -326,6 +326,8 @@ an RTX 5080 6.8 s / 89 ms / 2.0 s; DirectML on an integrated Intel (Core Ultra 9
 
 ## The vector cache (`vector_cache.py`)
 
+When writing cache metadata, Assistant X retries a short-lived access denial on either the temporary file or the final replacement. Both operations share one bounded retry budget. If access remains blocked, the write fails and the previous metadata stays in place.
+
 `.assistant_x\db\vector_cache\` keeps every vector `embed` has computed or found in the base, under the key
 sha256(model fingerprint, kind of the fragment, the text the model reads of it — `common.model_text`). A fragment
 whose text did not change takes its vector from there: after `build --full`, after documents got new codes (a base

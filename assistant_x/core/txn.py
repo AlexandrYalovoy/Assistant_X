@@ -66,9 +66,12 @@ def move(src, dst):
 def write_whole(path, text):
     """A file written at once: a reader (or a switched-off PC) sees the old text or the new one, never half."""
     tmp = Path(str(path) + ".tmp")
-    tmp.write_text(text, encoding="utf-8", newline="\n")
-    for i in range(HELD_TRIES):  # Windows refuses to replace a file another program has open for a moment
+    prepared = False
+    for i in range(HELD_TRIES):  # Windows can briefly hold either the staging file or the destination.
         try:
+            if not prepared:
+                tmp.write_text(text, encoding="utf-8", newline="\n")
+                prepared = True
             return os.replace(tmp, path)
         except PermissionError:
             if i == HELD_TRIES - 1:

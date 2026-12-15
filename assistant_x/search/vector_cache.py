@@ -24,7 +24,7 @@ import hashlib, json, os, re
 
 import numpy as np
 
-from assistant_x.core import env, workspace
+from assistant_x.core import env, txn, workspace
 
 FOLDER = "vector_cache"
 KEY_BYTES = 16
@@ -208,9 +208,7 @@ class Cache:
 
     def _write_meta(self, dim, gen):
         os.makedirs(self.dir, exist_ok=True)
-        with open(self.meta_path + ".tmp", "w", encoding="utf-8") as f:
-            json.dump({"format": FORMAT, "dim": dim, "generation": gen}, f)
-        os.replace(self.meta_path + ".tmp", self.meta_path)
+        txn.write_whole(self.meta_path, json.dumps({"format": FORMAT, "dim": dim, "generation": gen}))
 
     def __len__(self):
         return len(self.index())
