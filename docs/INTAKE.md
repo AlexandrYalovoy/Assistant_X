@@ -711,6 +711,8 @@ When both powers and unit digits need review in one region, they share a single 
 
 A raised mark may be read as punctuation or omitted from a unit. For a damaged numerator, the reader can recheck the letters on a temporary copy with the isolated mark removed. A split ratio must have adjacent pieces on the same line. An isolated ink mark just beyond a clipped denominator can trigger review only when clear of other word boxes. Check both the word and the symbol on the original, including `outside_word` cues. Original words stay separate and missing or disputed readings remain subject to review.
 
+When a length in a denominator appears with an unexpected digit, for example `mg/dm5`, check `power_check=required`. A numeral resembling a letter in the numerator can also raise this warning. If the single digit cannot be separated or the retry does not support a square or cube, no alternative is given. Even a plausible alternative stays in conflict. Never assume a fifth power is a misprint.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console

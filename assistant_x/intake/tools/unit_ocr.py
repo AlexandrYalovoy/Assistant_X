@@ -9,9 +9,10 @@ from assistant_x.core.textmap import UNIT_RATIO
 from assistant_x.intake.tools import cell_ocr, script_ocr
 
 RATIO = re.compile(r"([^\W\d_]{1,4})/([^\W\d_]{1,4})([23>\u00ae\u00b0?]?)")
-DAMAGED = re.compile(r"(?:[>\u00ae\u0417\u0437]$|^[a-z]+[A-Z][a-z]*/[A-Z]{1,3}[23]$)")
+DAMAGED = re.compile(r"(?:[>\u00ae\u0417\u0437]$|^[a-z]+[A-Z][a-z]*/[A-Z]{1,3}[23]$|^[A-Z]{2,3}/[A-Z]?M[23]$)")
 SUFFIX = re.compile(r"[>\u00ae\u0417\u0437\u00b0?23\u00b2\u00b3]$")
-MISSING = re.compile(r"(?<=[m\u043c])[\u00b0?\x60%\u2018\u2019\u201c\u201d](?=/|$)")
+MISSING = re.compile(r"(?<=[m\u043c])(?:[\u00b0?]\\(?=/)|[\u00b0?\x60%\u2018\u2019\u201c\u201d](?=/|$))")
+UNUSUAL = re.compile(r"(?<=[m\u043c])[014-9]$|(?<=\u043c)[\u0417\u0437](?=/)")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
 OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
 
@@ -102,6 +103,27 @@ def _operator(pixels, word, raw):
     return review
 
 
+def _unusual(pixels, word, raw, match):
+    """Flag an unusual length power even if a separate glyph cannot be isolated."""
+    if UNUSUAL.search(raw, match.end()) or not UNIT_RATIO.fullmatch(UNUSUAL.sub("", raw)):
+        return None
+    numerator = match.end() < len(raw)
+    review = dict(side="numerator" if numerator else "denominator", power_check="required")
+    h, w = pixels.shape
+    x, y, u, v = (round(p * s) for p, s in zip(word[:4], (w, h, w, h)))
+    if not (0 <= x < u <= w and 0 <= y < v <= h and 14 <= v - y <= 180 and u - x <= 640):
+        return review
+    boxes = script_ocr._glyphs(pixels[y:v, x:u] < 155)
+    if len(boxes) == len(raw) + 1 and word[4] != raw and boxes[-1][1] > 0.6 * (v - y):
+        boxes.pop()
+    if len(boxes) != len(raw):
+        return review
+    a, b, c, d = boxes[match.start()]
+    if 0.35 * (v - y) <= d - b and 0.25 * (d - b) <= c - a <= 0.95 * (d - b):
+        review.update(reread_letters=False, symbol=[(x + a) / w, (y + b) / h, (x + c) / w, (y + d) / h])
+    return review
+
+
 def locate(pixels, word, neighbors=()):
     """Only inspect a short, unnumbered ratio or a suspect script mix with a separate last glyph."""
     raw = word[4].rstrip(".,;")
@@ -109,11 +131,13 @@ def locate(pixels, word, neighbors=()):
         return None
     if "/(" in raw:
         return _operator(pixels, word, raw)
+    if suspect := UNUSUAL.search(raw):
+        return _unusual(pixels, word, raw, suspect)
     stripped = MISSING.sub("", raw)
     known = UNIT_RATIO.fullmatch(stripped)
     broken = not known and BROKEN.fullmatch(raw)
     parts = RATIO.fullmatch(stripped)
-    if len(raw) - len(stripped) > 1 or not (parts or broken):
+    if not (parts or broken) or len(MISSING.findall(raw)) > 1:
         return None
     damaged = DAMAGED.search(raw)
     if not broken and not damaged and (not known or parts[3]):
@@ -123,6 +147,11 @@ def locate(pixels, word, neighbors=()):
     if not (0 <= x < u <= width and 0 <= y < v <= height and 14 <= v - y <= 180 and u - x <= 640):
         return None
     boxes = script_ocr._glyphs(pixels[y:v, x:u] < 155)
+    if stripped != raw and len(boxes) == 3:
+        # A faint bridge at the slash may merge a raised digit with the following letter.
+        separated = script_ocr._glyphs(pixels[y:v, x:u] < 115)
+        if len(separated) == len(stripped) + 1:
+            boxes = separated
     h = v - y
     if boxes and raw != word[4] and boxes[-1][1] > 0.35 * h and boxes[-1][2] - boxes[-1][0] < 0.28 * h:
         boxes.pop()
@@ -184,6 +213,9 @@ def _result(entry, digit, letters):
         retry["text"] = letters
         if not letters:
             return retry
+        letters = letters.rstrip(".,;")
+        if not letters:
+            return retry
         if letters[-1].isdigit() and letters[-1] != digit:
             return retry
         if entry["side"] == "numerator":
@@ -193,6 +225,8 @@ def _result(entry, digit, letters):
             base = letters
         else:
             base = SUFFIX.sub("", letters)
+    elif entry.get("power_check"):
+        base = UNUSUAL.sub("", raw)
     else:
         base = MISSING.sub("", raw)
     if digit not in ("2", "3") or not UNIT_RATIO.fullmatch(base):

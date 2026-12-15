@@ -180,3 +180,45 @@ def test_product_needs_a_single_centered_dot_and_never_replaces_raw(monkeypatch,
         assert "operator_candidate" not in entry
     for valid in ("W/(m2*K)", "W/(m2\u00b7K)", "W/(m2/K)", "ID/(x2-K)"):
         assert unit_ocr.locate(image, (0, 0, 1, 1, valid)) is None
+
+
+def separate_glyphs(text):
+    image = np.full((40, 24 * len(text)), 255, dtype=np.uint8)
+    for i in range(len(text)):
+        image[4:36, i * 24 + 2 : i * 24 + 20] = 0
+    return image
+
+
+@pytest.mark.parametrize(
+    "raw,expected",
+    [
+        ("kg/m5", "kg/m3"),
+        ("\u043c\u0417/\u0447\u0430\u0441", "\u043c3/\u0447\u0430\u0441"),
+    ],
+)
+def test_unusual_power_requires_review_and_separate_digit(monkeypatch, raw, expected):
+    image = separate_glyphs(raw)
+    entry = inspect(monkeypatch, image, raw, ["3"])
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate=expected)
+    assert entry["power_check"] == "required" and entry["text"] == raw
+    assert "candidate" not in inspect(monkeypatch, image, raw, ["5"])["retry"]
+    unresolved = unit_ocr.locate(np.zeros_like(image), (0, 0, 1, 1, raw))
+    assert "symbol" not in unresolved and unresolved["power_check"] == "required"
+    for text in ("pump/m5", "kg/m23", "m5/s", "m3/h", "\u043c\u0417/\u043c5"):
+        assert unit_ocr.locate(image, (0, 0, 1, 1, text)) is None
+
+
+def test_uppercase_ratio_and_trailing_punctuation_need_review(monkeypatch):
+    entry = inspect(monkeypatch, sample(flat=True), "KG/M3", ["kg/m3,", "3"])
+    assert entry["retry"] == dict(status="conflict", text="kg/m3,", digit="3", candidate="kg/m3")
+    entry = inspect(monkeypatch, sample(flat=True), "KG/M3", ["kg/m2,", "3"])
+    assert "candidate" not in entry["retry"]
+
+
+def test_light_bridge_must_preserve_the_position_of_the_exponent(monkeypatch):
+    image = sample(first=True)
+    image[15, 38:41] = 130
+    entry = inspect(monkeypatch, image, "m\u00b0\\/h", ["3"])
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate="m3/h")
+    image[15, 38:41] = 0
+    assert unit_ocr.locate(image, (0, 0, 1, 1, "m\u00b0\\/h")) is None
