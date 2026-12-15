@@ -182,12 +182,16 @@ def reviewed_table(lib, query, rows, words, genre):
 
 def requested_pages(lib, query, rows, word_ids, *, adjacent=False):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
-    from assistant_x.search import datasheet_pages, project_pages
+    from assistant_x.search import datasheet_pages, model_pages, project_pages
 
     if word_ids and not (PAGE_REQUEST.search(query) or ADJACENT.search(query) or titles(query) or any(references(query))):
         cue, preferred = datasheet_pages.select(lib, query, rows)
         if preferred:
             return cue, preferred
+        if not adjacent:
+            cue, preferred = model_pages.select(lib, query, rows, word_ids)
+            if preferred:
+                return cue, preferred
     if adjacent:
         return None, []
 

@@ -176,6 +176,11 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
     if stats.get("primary_cue") == "serial_table":
         notes.append("Check and cite both the equipment serial number and the table of operating data.")
+    if stats.get("primary_cue") == "model_continuation":
+        notes.append(
+            "The model prefix is in the header. Match its exact row on both original sheets. "
+            "Check column order and units on the preceding sheet before using a continuation."
+        )
     if stats.get("primary_cue") == "datasheet_table":
         notes.append(
             "Check the equipment and edition on the opening sheet. Verify column headings and units on the original table."

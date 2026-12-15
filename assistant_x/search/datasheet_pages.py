@@ -90,8 +90,13 @@ def select(lib, query, rows):
             tables.append(page)
     if len(tables) != 1:
         return None, []
+    ids = page_ids(lib, rows, code, (tables[0], cover))
+    return ("datasheet_table", ids) if ids else (None, [])
+
+
+def page_ids(lib, rows, code, pages):
     ids = []
-    for page in (tables[0], cover):
+    for page in pages:
         # Reuse a reviewed fragment so that the second reading and its warnings remain visible.
         hits = [i for i, r in rows.items() if r["code"] == code and r.get("page") == page and r.get("kind") == "text"]
         if hits:
@@ -102,4 +107,4 @@ def select(lib, query, rows):
                     "SELECT min(id) FROM chunks WHERE code=? AND page=? AND kind='text'", (code, page)
                 ).fetchone()[0]
             )
-    return ("datasheet_table", ids) if all(ids) else (None, [])
+    return ids if all(ids) else []
