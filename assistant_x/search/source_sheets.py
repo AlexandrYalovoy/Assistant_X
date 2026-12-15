@@ -185,7 +185,10 @@ def _passages(query, pages):
     }
     if not requested:
         return []
-    return [n for n, text in pages.items() if any(group in requested for group in runs(text))]
+    matches = {n: hits for n, text in pages.items() if (hits := requested.intersection(runs(text)))}
+    if len(matches) > 2 or (len(matches) == 2 and not set.intersection(*matches.values())):
+        return None
+    return list(matches)
 
 
 def identity(lib, query, rows, word_ids, quoted):
@@ -202,7 +205,7 @@ def identity(lib, query, rows, word_ids, quoted):
         code, title = candidates[0]
         pages = _pages(lib, code)
         passages = _passages(query, pages)
-        if len(passages) > 1:
+        if passages is None:
             return None, []
         if passages:
             return _select(lib, rows, code, passages, "title_passage")

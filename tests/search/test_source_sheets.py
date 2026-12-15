@@ -140,7 +140,7 @@ def test_cover_needs_complete_proposal_date_and_one_revision(sheets):
         assert not choose(sheets, q)[1]
 
 
-def test_ordered_passage_outside_title_on_one_page_only(sheets):
+def test_ordered_passage_outside_title_within_two_page_limit(sheets):
     title = "Cooling water pump data summary"
     phrase = "an independent motor drives each impeller"
     q = f'In "{title}" locate this passage: {phrase}'
@@ -151,9 +151,14 @@ def test_ordered_passage_outside_title_on_one_page_only(sheets):
     assert not choose(sheets, q.replace("pump", "filter"))[1]
     replace_source(sheets, "A", title, "Scanned title", "each impeller drives an independent motor")
     assert not choose(sheets, q)[1]
-    replace_source(sheets, "A", title, phrase, phrase)
+    replace_source(sheets, "A", title, phrase.replace("motor ", "motor\n"), phrase)
+    assert choose(sheets, q) == ("title_passage", [1, 2])
+    replace_source(sheets, "A", title, "an independent motor drives each", "independent motor drives each impeller")
     assert not choose(sheets, q)[1]
     replace_source(sheets, "A", title, "Scanned title", title)
+    assert not choose(sheets, q)[1]
+    replace_source(sheets, "A", title, phrase, phrase)
+    sheets.con.execute("INSERT INTO pages VALUES ('A',3,?)", (phrase,))
     assert not choose(sheets, q)[1]
 
 
