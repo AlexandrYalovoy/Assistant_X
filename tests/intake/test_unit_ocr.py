@@ -26,7 +26,8 @@ def inspect(monkeypatch, pixels, raw, result):
     monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0, 0, 1, 1, raw)], "rus+eng"))
     saved = pixels.copy()
 
-    def batch(images, image_lock):
+    def batch(images, image_lock, *, numeric):
+        assert numeric == (len(result) == 1)
         assert [i.shape[0] for i in images] == ([42] if len(result) == 1 else [32, 42])
         return "checked", result
 
@@ -89,11 +90,11 @@ def test_one_bounded_batch_with_timeout(monkeypatch):
     out = dict(seconds=0, uncertain_units=entries)
     calls = []
 
-    def batch(images, image_lock):
+    def batch(images, image_lock, *, numeric):
         calls.append(len(images))
         return "ocr_timeout", [None] * len(images)
 
     monkeypatch.setattr(cell_ocr, "batch", batch)
-    unit_ocr.recheck(sample(), REGION, out)
+    region_ocr.recheck(sample(), REGION, out)
     assert calls == [16]
     assert [item["retry"]["status"] for item in entries] == ["ocr_timeout"] * 16 + ["limit"] * 3

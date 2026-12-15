@@ -4,7 +4,6 @@
 """Revisit short ratios with an isolated raised mark or a damaged terminal glyph."""
 
 import re
-import time
 
 from assistant_x.core.textmap import UNIT_RATIO
 from assistant_x.intake.tools import cell_ocr, script_ocr
@@ -114,12 +113,11 @@ def _result(entry, digit, letters):
     return retry
 
 
-def recheck(pixels, region, ocr, image_lock=None):
-    """Keep the primary word and the independent digit reading. Never silently change letter case."""
-    start = time.monotonic()
+def prepare(pixels, region, entries):
+    """Collect glyphs and optional word images without separating pairs for a bounded retry."""
     images = []
     pending = []
-    for entry in ocr["uncertain_units"]:
+    for entry in entries:
         if "symbol" not in entry:
             continue
         sizes = [(entry["symbol"], 42)]
@@ -133,11 +131,13 @@ def recheck(pixels, region, ocr, image_lock=None):
             continue
         images.extend(tiles)
         pending.append((entry, len(images) - 1))
-    if images:
-        status, values = cell_ocr.batch(images, image_lock)
-        for entry, i in pending:
-            if status != "checked" or not values[i]:
-                entry["retry"] = dict(status=status if status != "checked" else "unread")
-            else:
-                entry["retry"] = _result(entry, values[i], values[i - 1] if entry["reread_letters"] else None)
-    ocr["seconds"] = round(ocr["seconds"] + time.monotonic() - start, 3)
+    return images, pending
+
+
+def apply_retry(pending, status, values):
+    """Preserve conflicting readings and leave the original words intact."""
+    for entry, i in pending:
+        if status != "checked" or not values[i]:
+            entry["retry"] = dict(status=status if status != "checked" else "unread")
+        else:
+            entry["retry"] = _result(entry, values[i], values[i - 1] if entry["reread_letters"] else None)

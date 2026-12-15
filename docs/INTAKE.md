@@ -705,6 +705,8 @@ For comparison, a square or cube in a recognized ratio can use a plain digit. Ex
 
 For a short ratio with a displaced digit or damaged ending, read the isolated glyph on the primary crop. Reread the letters only when needed. One additional CPU batch holds at most 16 images, including any word crops. Only a separate 2 or 3 can supply a suggested square or cube. Changed letters remain a conflict. Always verify the dimension and which side of the slash carries the power.
 
+When both powers and unit digits need review in one region, they share a single numeric pass if they fit in 16 slots. A numeric pass uses only the English model when it is already among the configured languages. Otherwise it keeps the configured languages. Word crops keep the full language list on a separate sheet. Larger sets retain their previous per-group limits. The original pass, including all letters and signs, is unchanged.
+
 Run the isolated review with the default workspace layout and an absolute path to existing CUDA models. The output must be a new folder outside the workspace and the model directory.
 
 ```console

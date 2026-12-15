@@ -92,7 +92,8 @@ def test_review_uses_one_leveled_batch_and_keeps_raw(monkeypatch, raw):
     monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
     seen = []
 
-    def check(images, lock):
+    def check(images, lock, *, numeric):
+        assert numeric
         seen.append(len(images))
         glyphs = script_ocr._glyphs(images[0] < 155)
         assert len(glyphs) == 3 and all(b == 0 and d == 42 for _, b, _, d in glyphs)
@@ -120,7 +121,7 @@ def test_review_uses_one_leveled_batch_and_keeps_raw(monkeypatch, raw):
 )
 def test_retry_cannot_confirm_a_conflict_or_guess_zero(monkeypatch, status, text, expected):
     monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box("103")], "eng"))
-    monkeypatch.setattr(cell_ocr, "batch", lambda *_: (status, [text]))
+    monkeypatch.setattr(cell_ocr, "batch", lambda *_, numeric: (status, [text]))
     result = page_layout._read_region("test", 1, [0, 0, 1, 1], lambda: ((sample(), 360), None, 0), 0, None, None)
     retry = result["ocr"]["scripts"][0]["retry"]
     assert retry["status"] == expected and "candidate" not in retry and result["status"] == "review_required"
@@ -130,7 +131,8 @@ def test_limit_and_unsupported_shapes_do_not_start_more_processes(monkeypatch):
     spans = [0, 0, 1, 1]
     calls = []
 
-    def check(images, lock):
+    def check(images, lock, *, numeric):
+        assert numeric
         calls.append(len(images))
         return "checked", ["103"] * len(images)
 
@@ -143,11 +145,11 @@ def test_limit_and_unsupported_shapes_do_not_start_more_processes(monkeypatch):
         ("10\u2083", sample(position="lowered")),
     ]:
         marked = dict(script_ocr.locate(pixels, box(raw)), region=spans, text=raw)
-        script_ocr.recheck(pixels, spans, dict(scripts=[marked], seconds=0))
+        region_ocr.recheck(pixels, spans, dict(scripts=[marked], seconds=0))
         assert "retry" not in marked
     assert not calls
     marks = [dict(script_ocr.locate(sample(), box("103")), region=spans, text="103") for _ in range(cell_ocr.MAX_CELLS + 2)]
-    script_ocr.recheck(sample(), spans, dict(scripts=marks, seconds=0))
+    region_ocr.recheck(sample(), spans, dict(scripts=marks, seconds=0))
     assert calls == [cell_ocr.MAX_CELLS] and marks[-1]["retry"] == {"status": "limit"}
 
 
@@ -223,7 +225,8 @@ def test_signed_power_requires_a_visible_bar_and_a_separate_digit(monkeypatch, r
     saved = pixels.copy()
     monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
 
-    def batch(images, lock):
+    def batch(images, lock, *, numeric):
+        assert numeric
         assert len(images) == 1 and len(script_ocr._glyphs(images[0] < 155)) == 3
         return "checked", [second]
 
@@ -255,7 +258,8 @@ def test_second_exponent_digit_must_be_visible_and_reread(monkeypatch, raw, seco
     image[7:22, 64:73] = 0
     monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([box(raw)], "eng"))
 
-    def batch(images, lock):
+    def batch(images, lock, *, numeric):
+        assert numeric
         assert len(script_ocr._glyphs(images[0] < 155)) == 4
         return "checked", [second]
 

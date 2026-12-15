@@ -4,7 +4,6 @@
 """Locate displaced numeric suffixes on the original grayscale word image."""
 
 import re
-import time
 import unicodedata
 
 NUMBER = re.compile(r"\d{2,12}(?:\^?[+\u2212\u207b\u207a-]?[\d\u00b2\u00b3\u00b9\u2070\u2074-\u2079\u2080-\u2089]|\u00b0)")
@@ -182,38 +181,39 @@ def _tile(pixels, region, entry):
     )
 
 
-def recheck(pixels, region, ocr, image_lock=None):
-    """Revisit raised marks in a single bounded CPU batch. Never overwrite a word or choose a cell value."""
+def prepare(pixels, region, entries):
+    """Collect aligned numeric images with their source entries for a bounded retry."""
     from assistant_x.intake.tools import cell_ocr
 
-    start = time.monotonic()
     pending = []
-    for entry in ocr["scripts"]:
+    for entry in entries:
         if len(pending) >= cell_ocr.MAX_CELLS:
             entry["retry"] = {"status": "limit"}
             continue
         tile = _tile(pixels, region, entry)
         if tile is not None:
             pending.append((entry, tile))
-    if pending:
-        status, strings = cell_ocr.batch([im for _, im in pending], image_lock)
-        for (entry, _), value in zip(pending, strings, strict=True):
-            if status != "checked" or not value:
-                entry["retry"] = {"status": status if status != "checked" else "unread"}
-                continue
-            retry = entry["retry"] = dict(status="conflict", text=value)
-            if entry.get("sign_hint") == "minus":
-                raw = unicodedata.normalize("NFKC", entry["text"]).rstrip(".,;")
-                digits = entry["exponent_digits"]
-                if len(value) == 2 + digits and re.fullmatch(r"10[1-9][0-9]?", value):
-                    # The leveled reading omits the bar. Attach it only to the power, never the full word.
-                    retry.update(scope="power_only", candidate="10^-" + value[2:])
-                    observed = POWER.search(raw)
-                    if (raw.endswith("10\u00b0") and digits == 1) or (observed and observed[1] == value[2:]):
-                        retry["status"] = "candidate"
-                continue
-            # A circular mark could be a degree sign. Never infer a zero power.
-            suffix = unicodedata.normalize("NFKC", entry["text"])[-1]
-            if re.fullmatch(r"10[1-9]", value) and suffix in ("\u00b0", value[-1]):
-                retry.update(status="candidate", candidate="10^" + value[-1])
-    ocr["seconds"] = round(ocr["seconds"] + time.monotonic() - start, 3)
+    return [im for _, im in pending], [entry for entry, _ in pending]
+
+
+def apply_retry(pending, status, strings):
+    """Preserve conflicting readings and leave the original words intact."""
+    for entry, value in zip(pending, strings, strict=True):
+        if status != "checked" or not value:
+            entry["retry"] = {"status": status if status != "checked" else "unread"}
+            continue
+        retry = entry["retry"] = dict(status="conflict", text=value)
+        if entry.get("sign_hint") == "minus":
+            raw = unicodedata.normalize("NFKC", entry["text"]).rstrip(".,;")
+            digits = entry["exponent_digits"]
+            if len(value) == 2 + digits and re.fullmatch(r"10[1-9][0-9]?", value):
+                # The leveled reading omits the bar. Attach it only to the power, never the full word.
+                retry.update(scope="power_only", candidate="10^-" + value[2:])
+                observed = POWER.search(raw)
+                if (raw.endswith("10\u00b0") and digits == 1) or (observed and observed[1] == value[2:]):
+                    retry["status"] = "candidate"
+            continue
+        # A circular mark could be a degree sign. Never infer a zero power.
+        suffix = unicodedata.normalize("NFKC", entry["text"])[-1]
+        if re.fullmatch(r"10[1-9]", value) and suffix in ("\u00b0", value[-1]):
+            retry.update(status="candidate", candidate="10^" + value[-1])

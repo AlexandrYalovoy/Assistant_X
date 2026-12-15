@@ -98,7 +98,7 @@ def _split(words, count):
     return [None if i in crossed else " ".join(s for _, s in sorted(row)) or None for i, row in enumerate(rows)]
 
 
-def batch(images, image_lock=None):
+def batch(images, image_lock=None, *, numeric=False):
     """One additional CPU process per request. Release the PDF lock before calling Tesseract."""
     import numpy as np
     import pymupdf as fitz
@@ -114,7 +114,7 @@ def batch(images, image_lock=None):
     with image_lock if image_lock is not None else nullcontext():
         png = fitz.Pixmap(fitz.csGRAY, sheet.shape[1], sheet.shape[0], sheet.tobytes(), False).tobytes("png")
     try:
-        words, _ = region_ocr.tesseract(png, 300, 6)
+        words, _ = region_ocr.tesseract(png, 300, 6, numeric=True) if numeric else region_ocr.tesseract(png, 300, 6)
         return "checked", _split(words, len(images))
     except proc.TimeoutExpired:
         status = "ocr_timeout"

@@ -16,7 +16,7 @@ MAX_PIXELS = 4_000_000
 MAX_WORDS = 240
 
 
-def tesseract(png, dpi, psm):
+def tesseract(png, dpi, psm, *, numeric=False):
     """Only local intake settings can select the executable. Do not modify the server process environment."""
     # Our PNG encoder puts dimensions in IHDR. Avoid another decode while other threads use PyMuPDF.
     if len(png) < 24 or png[12:16] != b"IHDR":
@@ -26,6 +26,9 @@ def tesseract(png, dpi, psm):
     if not config.can_ocr(cfg):
         raise RuntimeError("Tesseract or required languages unavailable.")
     language = lang.tesseract()
+    # A leveled number or an isolated digit needs no second language. Do not require a new language pack.
+    if numeric and "eng" in language.split("+"):
+        language = "eng"
     env = config.tool_env(cfg)
     args = [
         cfg["tesseract"],
@@ -268,6 +271,26 @@ def read(pixels, dpi, region, image_lock=None):
         meta["note"] = "Possible exponent, index or unit. Check the original image before using the digits."
         return dict(status="review_required", ocr=meta)
     return dict(status="ocr_candidates" if words else "image_required", ocr=meta)
+
+
+def recheck(pixels, region, ocr, image_lock=None):
+    """Share one numeric pass within a region. Keep words and oversized groups on separate bounded sheets."""
+    from assistant_x.intake.tools import cell_ocr, script_ocr, unit_ocr
+
+    start = time.monotonic()
+    powers, scripts = script_ocr.prepare(pixels, region, ocr.get("scripts", ()))
+    symbols, units = unit_ocr.prepare(pixels, region, ocr.get("uncertain_units", ()))
+    letters = any(entry["reread_letters"] for entry, _ in units)
+    if powers and symbols and not letters and len(powers) + len(symbols) <= cell_ocr.MAX_CELLS:
+        status, values = cell_ocr.batch(powers + symbols, image_lock, numeric=True)
+        script_ocr.apply_retry(scripts, status, values[: len(powers)])
+        unit_ocr.apply_retry(units, status, values[len(powers) :])
+    else:
+        if powers:
+            script_ocr.apply_retry(scripts, *cell_ocr.batch(powers, image_lock, numeric=True))
+        if symbols:
+            unit_ocr.apply_retry(units, *cell_ocr.batch(symbols, image_lock, numeric=not letters))
+    ocr["seconds"] = round(ocr["seconds"] + time.monotonic() - start, 3)
 
 
 def _cell_tile(pixels, region, cell, other):
