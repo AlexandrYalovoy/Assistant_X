@@ -412,3 +412,5 @@ Other cues include both endpoints of an ordered DN list, a pair of equation labe
 ### Missing original
 
 If the library cannot locate a document's PDF, neither page images nor layout inspection can verify any of its pages. For that document code, switch to `read_pages` and disclose the missing visual check. Keep checking available originals for other codes. A bad page number or crop is a separate, page-specific problem. A restored PDF is accessible on the next request.
+
+When indexed text is available, `read_pages` places a short notice beside the citations if the PDF cannot be located. Read it before requesting a batch of images. The notice omits file paths and does not change the page body. A filesystem error during this preliminary check must not block the text.

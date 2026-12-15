@@ -1176,6 +1176,14 @@ def read_pages(code: str, start_page: int, end_page: int) -> str:
         publication.annotate(lib(), [doc])
         if note := publication.notice(doc):
             refs += f" — {note}"
+        # A reader can schedule several image requests together, before it sees the first failure.
+        try:
+            path, _ = lib().original(code)
+        except (OSError, ValueError):
+            pass  # A filesystem error cannot prevent access to indexed text.
+        else:
+            if not path:
+                refs += f" — PDF unavailable for all of {doc['code']}. Skip page_image and inspect_page for this code. Cite text only."
     txt = f"Cite: {refs} (one per page, after every fact taken from it)\n\n" + txt
     return (f"{SUSPECT_NOTE}\n\n" if addressed_to_ai(txt) else "") + txt
 

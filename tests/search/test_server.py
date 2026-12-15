@@ -224,6 +224,25 @@ def test_unknown_pdf_path_reports_document_scope_and_preserves_text_access(serve
     assert lib.page_text("N-00001", 2)
 
 
+def test_text_warns_before_batch_images_without_changing_page_content(server, lib, monkeypatch, tmp_path):
+    code = "N-00001"
+    available = server.read_pages(code, 1, 2)
+    assert "PDF unavailable" not in available
+    with monkeypatch.context() as patch:
+        patch.setitem(lib.cfg, "library_root", str(tmp_path))
+        head, body = server.read_pages(code, 1, 2).split("\n\n", 1)
+    assert "PDF unavailable for all of N-00001" in head and "Skip page_image and inspect_page" in head
+    assert str(tmp_path) not in head and ".pdf" not in head
+    assert body == available.split("\n\n", 1)[1]
+    assert server.read_pages(code, 1, 2) == available
+
+    def offline(code):
+        raise PermissionError("Cannot access library")
+
+    monkeypatch.setattr(lib, "original", offline)
+    assert server.read_pages(code, 1, 2) == available
+
+
 def test_models_lock_is_taken_once(tmp_path, monkeypatch):
     monkeypatch.setattr(mcp_server, "LOCK_FILE", str(tmp_path / "mcp_server.lock"))
     monkeypatch.setattr(mcp_server, "_owner", None)
