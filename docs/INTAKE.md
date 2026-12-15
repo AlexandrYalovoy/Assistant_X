@@ -611,6 +611,8 @@ For cross-volume file moves, the program stages a temporary file on the destinat
 
 For a ruled table on a scan, use `inspect_page` with a tight region, `read_scan=true` and the number of header rows. The reader compares cells at two scales. A disagreement or an unaligned second pass leaves the affected value unset. Inspect the header and the original image with `page_image` before relying on a result. Matching text can still contain the same error twice.
 
+For aligned grids, one extra Tesseract batch can inspect up to 16 short numeric cells. It prioritizes possible horizontal gaps shared by vertical strokes, even when both readings agree. Only the review copy is binarized and bridged. The `retry` entry reports a candidate or a failure alongside the original readings and page coordinates. It cannot settle a disagreement. A suspected dropout also leaves the cell text unset. Check the column header, unit and row on the original before calculating. Open borders and misaligned grids are excluded from retries.
+
 A separate command compares one to eight printed lines on one PDF page, without changing intake, the index or the library. Repeat `--region` for each line. Coordinates are left, top, right and bottom fractions of the displayed sheet, measured from the top left.
 
 ```console

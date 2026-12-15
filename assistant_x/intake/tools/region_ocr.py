@@ -136,7 +136,27 @@ def read(pixels, dpi, region, image_lock=None):
     return dict(status="ocr_candidates" if words else "image_required", ocr=meta)
 
 
-def compare(first, second, header_rows):
+def _cell_tile(pixels, region, cell, other):
+    from assistant_x.intake.tools import cell_ocr
+
+    if "open_border" in (cell["state"], other["state"]):
+        return None
+    texts = (cell["text"], other["text"])
+    if max(map(len, texts)) > 24 or not any(ch.isdecimal() for text in texts for ch in text):
+        return None
+    left, top, right, bottom = region
+    h, w = pixels.shape
+    x, y, u, v = cell["region"]
+    x, u = (round((n - left) * w / (right - left)) for n in (x, u))
+    y, v = (round((n - top) * h / (bottom - top)) for n in (y, v))
+    # Skip residual rule pixels. Reject ink touching the inset instead of clipping signs or units.
+    pad = min(5, (u - x) // 12, (v - y) // 12)
+    if pad < 1 or not (0 <= x < u <= w and 0 <= y < v <= h):
+        return None
+    return cell_ocr.tile(pixels[y + pad : v - pad, x + pad : u - pad])
+
+
+def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None):
     """Only compare the same grid coordinates. Equal readings are still candidates, never ground truth."""
     primary = first["ocr"]
     alternate = second.get("ocr", {})
@@ -160,23 +180,41 @@ def compare(first, second, header_rows):
             note="No aligned second reading. Check the selected region on the original.",
         )
         return first
+    from assistant_x.intake.tools import cell_ocr
+
+    started = time.monotonic()
     primary["comparison"] = "aligned"
+    pending = []
     review = False
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
             c = other[i][j]
+            retry = _cell_tile(pixels, region, cell, c) if pixels is not None and i >= header_rows else None
             if cell["text"] != c["text"] or cell["state"] != c["state"]:
                 cell.update(state="conflict", readings=[cell["text"], c["text"]], text=None)
-            disputed = cell["state"] in ("conflict", "uncertain") or UNCERTAIN_UNIT.search(cell["text"] or "")
+            if retry and (retry[1] or cell["state"] in ("conflict", "uncertain")):
+                image, repaired = retry
+                if cell["text"] is not None:
+                    cell.update(state="unverified", readings=[cell["text"], c["text"]], text=None)
+                cell["retry"] = dict(dropout=repaired, status="limit", text=None)
+                pending.append((not repaired, cell["retry"], image))
+            disputed = cell["state"] in ("conflict", "uncertain", "unverified") or UNCERTAIN_UNIT.search(cell["text"] or "")
             if disputed:
                 review = True
             if i < header_rows and (disputed or cell["state"] in ("open_border", "unread")):
                 for dependent in rows[header_rows:]:
                     dependent[j]["header_check"] = "required"
+    if pending:
+        chosen = sorted(pending, key=lambda x: x[0])[: cell_ocr.MAX_CELLS]
+        status, strings = cell_ocr.batch([image for _, _, image in chosen], image_lock)
+        for (_, item, _), text in zip(chosen, strings, strict=True):
+            item.update(status=("candidate" if text else "unread") if status == "checked" else status, text=text)
+    primary["seconds"] = round(primary["seconds"] + time.monotonic() - started, 3)
     if review:
         first["status"] = "review_required"
         primary.pop("words", None)
         primary["note"] = (
-            "Disputed or uncertain readings. Do not choose by confidence. Inspect cell and header regions with page_image."
+            "Disputed or uncertain readings. A retry is only a candidate. Do not choose by confidence or vote. "
+            "Inspect row, header, units and cell with page_image before calculating."
         )
     return first

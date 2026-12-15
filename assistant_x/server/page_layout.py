@@ -413,7 +413,14 @@ def read_scan(code, page, region, load_page, header_rows, image_lock=None):
             primary, secondary, rotation = data
             out = region_ocr.read(*primary, region, image_lock)
             if out.get("ocr", {}).get("grid"):
-                out = region_ocr.compare(out, region_ocr.read(*secondary, region, image_lock), header_rows)
+                out = region_ocr.compare(
+                    out,
+                    region_ocr.read(*secondary, region, image_lock),
+                    header_rows,
+                    pixels=primary[0],
+                    region=region,
+                    image_lock=image_lock,
+                )
     except lock.Busy:
         return {"status": "busy"}
     except OSError:
