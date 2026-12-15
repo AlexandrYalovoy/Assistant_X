@@ -17,17 +17,27 @@ def _reads(run):
         or not run.get("observed")
     ):
         return None
-    pending, seen, confirmed = {}, set(), set()
+    pending, waiting, seen, confirmed = {}, set(), set(), set()
+    has_exec = False
     for event in run["observed"]:
         key = event.get("id")
         if event.get("method") != EVENT or not key:
             return None
-        if event.get("kind") == "custom_tool_call":
+        if event.get("kind") == "function_call" and event.get("name") == "wait":
+            if key in seen:
+                return None
+            waiting.add(key)
+            seen.add(key)
+        elif event.get("kind") == "function_call_output" and key in waiting:
+            # A wait can accompany a long search. Never treat its output as a file read.
+            waiting.remove(key)
+        elif event.get("kind") == "custom_tool_call":
             if key in seen or event.get("name") != "exec":
                 return None
             seen.add(key)
             pending[key] = event
         elif event.get("kind") == "custom_tool_call_output" and key in pending:
+            has_exec = True
             request = pending.pop(key)
             for target in ("skill", "reference"):
                 path, content = request.get(target + "Path"), event.get(target + "Content")
@@ -37,7 +47,7 @@ def _reads(run):
                     confirmed.add(target)
         else:
             return None
-    return None if pending else confirmed
+    return None if pending or waiting or not has_exec else confirmed
 
 
 def classify(control, run):

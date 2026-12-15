@@ -55,3 +55,26 @@ def test_do_not_join_outputs_across_calls_or_count_broken_traces():
     assert classify(control, run) == "unobserved"
     for events in ([], [a], [b, a], [a, output], [a, b, a, b], [dict(a, method="item/completed"), b]):
         assert classify(control, dict(run, observed=events)) == "unmeasured"
+
+
+def test_complete_wait_does_not_hide_or_create_a_skill_read():
+    control = session("control", ref=True)
+    run = session("test")
+    a, b = run["observed"]
+    wait = dict(a, id="w", kind="function_call", name="wait")
+    done = dict(b, id="w", kind="function_call_output")
+    assert classify(control, dict(run, observed=[wait, done])) == "unmeasured"
+    assert classify(control, dict(run, observed=[a, wait, done, b])) == "confirmed"
+    assert classify(control, dict(run, observed=[wait, done, a, dict(b, skillContent=False)])) == "unobserved"
+    for extra in (
+        [wait],
+        [done],
+        [wait, wait, done],
+        [wait, done, done],
+        [wait, dict(done, id="other")],
+        [dict(wait, name="other"), done],
+        [dict(wait, id="a"), dict(done, id="a")],
+        [wait, dict(b, id="w")],
+    ):
+        assert classify(control, dict(run, observed=[a, b, *extra])) == "unmeasured"
+    assert classify(control, dict(run, observed=[wait, dict(a, id="w"), b, done])) == "unmeasured"
