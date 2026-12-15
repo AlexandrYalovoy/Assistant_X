@@ -99,6 +99,26 @@ def _sloped_rows(mask):
     return bands
 
 
+def _repeated_stroke(mask, column, lines):
+    """A stack of aligned digits can mimic a divider. Retain any rule spanning even one complete row."""
+    x, u = column
+    if x < 3 or u + 3 > mask.shape[1]:
+        return False
+    touches = 0
+    for top, bottom in zip(lines, lines[1:]):
+        a, b = top[1], bottom[0]
+        if b - a < 8:
+            return False
+        stroke = mask[a:b, x:u].any(axis=1)
+        if stroke.mean() >= 0.85:
+            return False
+        # Require ink extending sideways inside a row, away from the horizontal rules.
+        margin = max(2, (b - a) // 10)
+        side = mask[a:b, x - 3 : x].all(axis=1) | mask[a:b, u : u + 3].all(axis=1)
+        touches += int((stroke & side)[margin:-margin].sum())
+    return touches >= 2
+
+
 def _geometry(pixels):
     mask = pixels < 155
     columns, lines = _rules(mask, 0), _rules(mask, 1)
@@ -109,6 +129,9 @@ def _geometry(pixels):
         if 0.01 < light.mean() < 0.25:
             mask = light
             columns, lines = _rules(mask, 0), _rules(mask, 1)
+    if 3 <= len(columns) <= 25 and 3 <= len(lines) <= 40:
+        inside = [c for c in columns[1:-1] if not _repeated_stroke(mask, c, lines)]
+        columns = [columns[0], *inside, columns[-1]]
     # A single column must occupy most of the crop and have two explicit side rules.
     if len(columns) == 2 and columns[1][0] - columns[0][1] < pixels.shape[1] * 0.55:
         columns = []

@@ -119,6 +119,24 @@ def test_tight_single_column_dark_or_light_rules(ink, background):
     assert not scan._geometry(image)[1]
 
 
+def test_aligned_glyphs_do_not_split_a_column_or_erase_a_partial_divider():
+    image = np.full((156, 360), 255, np.uint8)
+    image[[2, 52, 102, 152], :] = 0
+    image[:, [4, 120, 240, 350]] = 0
+    for y in (9, 59, 109):
+        image[y : y + 35, 65:67] = 0
+        image[y + 8 : y + 11, 58:68] = 0
+        image[y : y + 34, 179] = 0
+    image[5:50, 240] = 255
+    image[30:35, 235:241] = 0
+    mask, cols, lines = scan._geometry(image)
+    # The plain broken line is uncertain. The real divider is still needed below a merged header.
+    assert [a for a, _ in cols] == [4, 120, 179, 240, 350]
+    assert scan._grid(mask, cols, lines, [], [0, 0, 1, 1])[0][-1]["state"] == "open_border"
+    image[:, 179] = 255
+    assert len(scan._geometry(image)[1]) == 4
+
+
 def test_sloping_rules_stay_inside_their_local_column_and_text_is_not_a_rule():
     image = np.full((225, 1200), 255, np.uint8)
     image[:, [10, 600, 1180]] = 0
