@@ -115,6 +115,27 @@ def test_selected_pages_keep_search_metadata_without_duplicate_text():
     assert result["matches"] and "heading" not in result["pages"][0]
 
 
+def test_agent_omits_inherited_headings_and_keeps_the_visible_suffix():
+    path = "1.7 Scope / 2.4 Process data / Fluid properties"
+    hit = dict(code="N", pdf_page=12, text="", heading=path, level=3)
+    body = "11.7 Scope\n# 2.4  Process data\n**Fluid properties**\nMeasured pressure"
+    result = dict(
+        pages=[dict(code="N", pdf_page=12, text=body)],
+        matches=[hit, dict(hit, pdf_page=14, text="Other text")],
+    )
+    out = context.for_agent(result)
+    assert out["pages"][0]["heading"] == "2.4 Process data / Fluid properties"
+    assert "level" not in out["pages"][0] and "heading" not in out["matches"][0]
+    assert "level" not in out["matches"][0]
+    assert result["matches"][0]["heading"] == path and result["matches"][0]["level"] == 3
+    assert "heading" not in result["pages"][0]
+    assert context._visible_heading(path, "1.7 Scope\nFluid properties") == "Fluid properties"
+    assert context._visible_heading(path, "1.7 Scope\n2.4 Process data") == ""
+    assert context._visible_heading(path, "1.7 Scope\n2.4 Process data\nFluid properties") == path
+    assert context._visible_heading("1.7 Scope", "11.7 Scope") == ""
+    assert "Repeat the inequality" in context.INSTRUCTION
+
+
 def test_country_override_and_unknown():
     jur = jurisdiction.load("oil-gas-ru")
     rows = [{"jurisdiction": "RU"}, {"jurisdiction": "KZ"}]

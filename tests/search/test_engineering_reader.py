@@ -30,6 +30,9 @@ def test_first_turn_route():
     for term in ("read_cells", "edition", "private", "page_image", "conditions"):
         assert term in texts.EVIDENCE_GUIDE
     assert "read_cells" in toolsets.RESTRICTED["one_evidence"]
+    assert "only verified section and table numbers" in texts.EVIDENCE_GUIDE
+    assert "bound and sign even in parentheses" in texts.EVIDENCE_GUIDE
+    assert "Reuse completed checks" in texts.EVIDENCE_GUIDE
     assert "read_cells" not in toolsets.REFERENCE
 
 

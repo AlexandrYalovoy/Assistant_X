@@ -453,6 +453,8 @@ For a short English source named in a question in another language, selective se
 
 For a single model, a question that specifies a type description or a passport narrows detail matching to titles of that kind. The model still has to match. The search can consider linked parts of one source and checks for competing evidence before selecting a page. A request for both kinds cannot use this shortcut.
 
+The agent context retains only the trailing section headings visible as complete lines in the returned text. Index headings can carry over from earlier pages. Check the caption and row on the cited PDF page and omit unsupported section or table numbers. Preserve inequalities when repeating or converting units.
+
 In selective mode, a uniquely matched product row, a comparison of multiple model identifiers or a slide matched to its presentation can keep a detail page ahead of general topic references. A possible OCR substitution in model suffixes requires image verification. When a short data sheet and its catalog agree on a year different from the question, check the cover before attributing any figures. The date may mark approval rather than publication.
 
 When the context has filled its hit budget, it skips the extra search for foreign standards that would only be appended outside that budget. Explicit country requests still affect ranking. A short result can still receive supplements, and full library search keeps its usual supplements. Context warnings about missing terms use the visible hits.
