@@ -194,6 +194,12 @@ def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False
         return None, []
 
     if implicit and not quoted:
+        from assistant_x.search import document_details
+
+        if not adjacent and not QUOTED_RX.search(query) and not PAREN_REF.search(query):
+            cue, preferred = document_details.select(lib, query, rows, word_ids)
+            if preferred:
+                return cue, preferred
         cue, preferred = datasheet_pages.select(lib, query, rows)
         if preferred:
             return cue, preferred

@@ -11,6 +11,8 @@
   "location_words": ["where"],
   "maximum_labels": ["max", "maximum"],
   "minimum_labels": ["min", "minimum"],
+  "presentation_words": ["presentations?", "slides?"],
+  "model_digit_confusions": {},
   "volume_words": ["volume", "vol\\.?"],
   "source_genres": ["lecture[s]?", "program(?:me)?s?", "manuals?", "protocols?", "handbooks?", "textbooks?"],
   "serial_words": ["serial(?:\\s+(?:number|no\\.?))?", "s/n"],

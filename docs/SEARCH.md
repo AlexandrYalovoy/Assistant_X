@@ -449,6 +449,8 @@ An explicit image request still verifies the actual file and its location inside
 
 For a controlled comparison on a test copy with `AX_OCR_SEARCH`, set `AX_OCR_RERANK=selective` in the server process. Only the primary balanced context (four hits, two pages) can skip a rerank. The default is unchanged. Direct search, supplementary searches, fast and deep contexts keep their existing behavior. The option neither enables a disabled model nor overrides explicit search arguments.
 
+In selective mode, a uniquely matched product row, a comparison of multiple model identifiers or a slide matched to its presentation can keep a detail page ahead of general topic references. A possible OCR substitution in model suffixes requires image verification. When a short data sheet and its catalog agree on a year different from the question, check the cover before attributing any figures. The date may mark approval rather than publication.
+
 When the context has filled its hit budget, it skips the extra search for foreign standards that would only be appended outside that budget. Explicit country requests still affect ranking. A short result can still receive supplements, and full library search keeps its usual supplements. Context warnings about missing terms use the visible hits.
 
 The secondary server also checks primary page cues in this mode, even while its CPU model is warming up. It does not run the reranker. For a quoted title, a question about the year it came out and a single figure or table can retain the caption and title page together. Verify the year against that edition.

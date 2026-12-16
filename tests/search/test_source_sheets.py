@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from assistant_x.search import review_rank
+from assistant_x.search import document_details, review_rank
 
 QUERY = "Summit Valley equipment schedule Rev2 primary water drain station. Count valves DN80 PN16 and DN50 PN16"
 TITLE = "Summit Valley equipment schedule Rev2"
@@ -39,6 +39,55 @@ def sheets():
 
 def pick(lib, query=QUERY, ids=(1,), **kwargs):
     return review_rank.requested_pages(lib, query, {}, ids, catalog=True, **kwargs)
+
+
+def test_model_rows_require_all_requested_codes_and_prefer_exact_suffixes(sheets, monkeypatch):
+    q = "Compare weights of TSX-100/20-A3 and TSY-100/20-A3"
+    text = "TSX-100/20-A3 and TSY-100/20-A3"
+    monkeypatch.setattr(document_details.lang, "table", lambda key: {"3": "z"})
+    sheets.con.execute("UPDATE docs SET title='TSX TSY'")
+    sheets.con.execute("UPDATE pages SET text=? WHERE page=1", (text.replace("3", "Z"),))
+    select = document_details.select
+    assert select(sheets, q, {}, [1]) == ("model_rows_uncertain", [1])
+    assert not select(sheets, q, {}, [1, 3])[1]
+    sheets.con.execute("UPDATE pages SET text=? WHERE page=2", (text,))
+    assert select(sheets, q, {}, [1]) == ("model_rows", [2])
+    assert not select(sheets, q.replace("100/", "101/"), {}, [1])[1]
+    sheets.con.execute("UPDATE pages SET text=?", (text,))
+    assert not select(sheets, q, {}, [1])[1]
+
+
+def test_slide_identity_requires_unique_lexical_page_and_cover_for_short_titles(sheets):
+    rows = {1: dict(doc_type="presentation", title="Coastal turbines presentation", code="A")}
+    q = "Coastal turbines presentation by Wilson. Compare thermal losses and inlet temperature"
+    sheets.con.execute("UPDATE pages SET text='Wilson' WHERE page=1")
+    sheets.con.execute("UPDATE pages SET text='Thermal losses and inlet temperature' WHERE page=2")
+    assert document_details.select(sheets, q, rows, [1, 2]) == ("slide_detail", [2])
+    assert not document_details.select(sheets, q, rows, [1])[1]
+    assert not document_details.select(sheets, q.replace("Wilson", "Harris"), rows, [2])[1]
+    assert not document_details.select(sheets, q, dict(rows, other=dict(rows[1], code="B")), [1, 2, 3])[1]
+
+
+def test_product_row_requires_specific_number_and_filtered_title(sheets):
+    q = "For Alfa-Star water filtration module give length diameter and pressure at 8500"
+    sheets.con.execute("UPDATE docs SET title='Alfa-Star water filtration module'")
+    sheets.con.execute("UPDATE pages SET text='8500 length diameter pressure' WHERE page=2")
+    assert document_details.select(sheets, q, {}, [1]) == ("product_row", [2])
+    assert not document_details.select(sheets, q, {}, [1, 3])[1]
+    assert not document_details.select(sheets, q.replace("8500", "850"), {}, [1])[1]
+    assert not document_details.select(sheets, q + " REV2", {}, [1])[1]
+
+
+def test_requested_year_conflict_requires_catalog_and_front_to_agree(sheets):
+    row = dict(code="A", doc_type="datasheet", year=2002, title="ALPHA current meter description")
+    q = "ALPHA current meter description 2004. What are frequency accuracy and lifetime?"
+    sheets.con.execute("UPDATE pages SET text='ALPHA authorized 2002' WHERE page=1")
+    sheets.con.execute("UPDATE pages SET text='ALPHA frequency accuracy lifetime' WHERE page=2")
+    assert document_details.select(sheets, q, {1: row}, [1]) == ("source_year_mismatch", [1, 2])
+    for changed in (dict(row, year=2004), dict(row, year=2001), dict(row, doc_type="book")):
+        assert not document_details.select(sheets, q, {1: changed}, [1])[1]
+    sheets.con.execute("UPDATE pages SET text='ALPHA 2002 2004' WHERE page=1")
+    assert not document_details.select(sheets, q, {1: row}, [1])[1]
 
 
 def test_named_block_across_sheets_can_outrank_a_generic_catalog(sheets):

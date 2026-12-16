@@ -174,6 +174,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible)) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
+    if stats.get("primary_cue") == "source_year_mismatch":
+        notes.insert(
+            0,
+            "Year mismatch. Lead with the discrepancy. Check the date and its meaning on PDF 1. "
+            "Do not attribute values from this source to the requested year.",
+        )
+    if stats.get("primary_cue") == "model_rows_uncertain":
+        notes.insert(0, "Possible OCR confusion in the model suffix. Verify each original row before quoting any values.")
     if stats.get("primary_cue") in ("model_mismatch", "revision_mismatch"):
         notes.insert(
             0,
