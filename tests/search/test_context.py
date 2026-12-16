@@ -60,7 +60,17 @@ def test_internal_key_norms_cannot_exceed_the_public_match_budget(lib, monkeypat
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
     extra = lib.search("обводнённости", k=4)
-    monkeypatch.setattr(mcp_server, "find_fragments", lambda *a, **kw: extra)
+
+    def find(*args, bounded=False, **kwargs):
+        assert bounded
+        return extra
+
+    def note(stats, light, query, results):
+        assert results == extra[:2]
+        return ""
+
+    monkeypatch.setattr(mcp_server, "find_fragments", find)
+    monkeypatch.setattr(mcp_server, "search_note", note)
     out = context.build("обводнённости", k=2, pages=1, max_chars=3000)
     assert len(out["matches"]) == 2 and len(out["pages"]) == 1
 

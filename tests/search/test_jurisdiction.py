@@ -118,6 +118,30 @@ def test_a_plain_question_gets_the_foreign_norms_the_reranker_is_sure_of_after_t
     assert lines[-1].endswith("[US]") and not lines[0].endswith("]")
 
 
+def test_bounded_context_only_searches_supplements_when_they_can_reach_the_user(monkeypatch):
+    from assistant_x.server import mcp_server as m
+
+    calls = []
+
+    class Lib:
+        cfg = {"profile": "oil-gas-ru"}
+
+        def search(self, query, k, jurisdictions=None, **kw):
+            assert "bounded" not in kw
+            calls.append(bool(jurisdictions))
+            if jurisdictions:
+                return [hit("N-01887", "ASME B31G", page=2, jurisdiction="US", sure=0.95)]
+            return [hit("N-01285", "ISO 13623", page=19)]
+
+    monkeypatch.setattr(m, "lib", lambda: Lib())
+    monkeypatch.setattr(m, "key_hits", lambda q: [])
+    for k, bounded, expected in [(1, True, [False]), (2, True, [False, True]), (1, False, [False, True])]:
+        calls.clear()
+        found = m.find_fragments("pipe", k, {}, bounded=bounded)
+        assert calls == expected
+        assert [x["code"] for x in found] == ["N-01285", "N-01887"][: len(expected)]
+
+
 def test_a_filter_of_the_caller_holds_for_the_key_norms_and_the_supplement(monkeypatch):
     """jurisdictions=["KZ"]: no Russian key norm and no American supplement; a filter of genres or years: none of
     them; codes: only the documents asked for."""

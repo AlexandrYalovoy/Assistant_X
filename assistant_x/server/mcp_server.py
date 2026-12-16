@@ -808,7 +808,9 @@ def search_library(
     return pending + text
 
 
-def find_fragments(query, k, stats, light=False, sections=None, codes=None, norms=0, scope="all", context=None, **flt):
+def find_fragments(
+    query, k, stats, light=False, sections=None, codes=None, norms=0, scope="all", context=None, *, bounded=False, **flt
+):
     """The hits of search_library (dicts of retrieval.Library.search): the k best, then the norms best of shelf N
     without repeats when the question names no shelf and no document; tests/golden measures them."""
     from assistant_x.search import jurisdiction
@@ -850,7 +852,8 @@ def find_fragments(query, k, stats, light=False, sections=None, codes=None, norm
         jur and not codes and (jur.asked(query) or project_country)
     ):  # "by ASME", "Kazakh norms": its documents before the key norms too
         res = jur.arrange(res, query, len(res), project_country)
-    elif jur and jur.extra and not codes and not narrowed and not wanted:  # the foreign norms in parallel, after it
+    elif jur and jur.extra and not codes and not narrowed and not wanted and (not bounded or len(res) < k):
+        # Supplements are append-only. A full context would discard them after a second search and model pass.
         res = res + supplement(query, jur, res, sections, kw)
     if jur:
         for hit in res:

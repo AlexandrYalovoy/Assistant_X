@@ -56,7 +56,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     policy = {}
     if pages == 2 and k == 4 and env.get("OCR_RERANK") == "selective" and env.get("OCR_SEARCH"):
         policy["selective"] = True
-    res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, **policy)
+    res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, bounded=True, **policy)
     lang = m.answer_lang()
     visible = res[:k]  # key norms and foreign supplements may enlarge the internal pool, never the promised budget
     candidates = []
@@ -172,7 +172,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             "" if (r["code"], r["page"]) in returned_pages else quotes_mod.window(query, r.get("text") or "")[:700]
         )
         matches.append(item)
-    notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, res)) if x]
+    notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible)) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
     if stats.get("primary_cue") in ("model_mismatch", "revision_mismatch"):
         notes.insert(

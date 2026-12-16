@@ -449,6 +449,8 @@ An explicit image request still verifies the actual file and its location inside
 
 For a controlled comparison on a test copy with `AX_OCR_SEARCH`, set `AX_OCR_RERANK=selective` in the server process. Only the primary balanced context (four hits, two pages) can skip a rerank. The default is unchanged. Direct search, supplementary searches, fast and deep contexts keep their existing behavior. The option neither enables a disabled model nor overrides explicit search arguments.
 
+When the context has filled its hit budget, it skips the extra search for foreign standards that would only be appended outside that budget. Explicit country requests still affect ranking. A short result can still receive supplements, and full library search keeps its usual supplements. Context warnings about missing terms use the visible hits.
+
 The secondary server also checks primary page cues in this mode, even while its CPU model is warming up. It does not run the reranker. For a quoted title, a question about the year it came out and a single figure or table can retain the caption and title page together. Verify the year against that edition.
 
 With both word and vector hits, skip when the first two text pages already carry linked source cues on consecutive pages of one document, or when both methods and the fused ranking lead with the same text page and its primary reading shares at least three substantial query terms. Conflicting named documents, flagged leading pages and an unavailable review index keep the normal path. Check `search.rerank_skipped` in the CLI output for `linked_pages` or `page_agreement`. A skip has no model confidence. Verify references, original images and multi-page coverage independently before drawing conclusions from timings.
