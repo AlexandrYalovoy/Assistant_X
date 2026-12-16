@@ -409,8 +409,16 @@ def compare(
     from assistant_x.intake.tools import cell_gpu, unit_ocr
 
     started = time.monotonic()
-    gpu = cell_gpu.inspect(pixels, region, primary, gpu_session) if pixels is not None else {}
-    sheet = sheet_reader(primary) if sheet_reader is not None else {}
+    # Only the selective path needs CPU sheet observations before checking the crop.
+    early_sheet = sheet_reader is not None and gpu_session is not None and gpu_session.selective
+    sheet = sheet_reader(primary) if early_sheet else {}
+    gpu = (
+        cell_gpu.inspect(pixels, region, primary, gpu_session, alternate=alternate, sheet=sheet)
+        if pixels is not None
+        else {}
+    )
+    if sheet_reader is not None and not early_sheet:
+        sheet = sheet_reader(primary)
     primary["comparison"] = "aligned"
     pending = []
     pairs = []

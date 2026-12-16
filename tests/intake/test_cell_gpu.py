@@ -190,6 +190,45 @@ def test_compare_requires_explicit_local_configuration(service, monkeypatch):
     assert not log
 
 
+def test_scope_is_opt_in_and_cannot_start_cuda_in_cpu_mode(service, monkeypatch):
+    call, log = service
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "selective")
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    assert "gpu_check" not in call({})["ocr"] and not log
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0.4, 0.4, 0.6, 0.6, "12")], "eng"))
+    skipped = call({})["ocr"]
+    assert skipped["gpu_check"]["status"] == "skipped_by_scope" and not log
+    assert skipped["grid"][1][1]["text"] == "12"
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "unknown")
+    assert call(response(table()[0][0], "12"))["ocr"]["gpu_check"]["status"] == "checked"
+    assert log == ["start", "closed"]
+
+
+@pytest.mark.parametrize("value", ["MPa", "mPa", "1/MPa", "-3.4", ">=5", "\u226410", "\u22123"])
+def test_selective_comparison_keeps_pressure_and_signed_values(service, monkeypatch, value):
+    call, log = service
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "selective")
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0.4, 0.4, 0.6, 0.6, value)], "eng"))
+    check = call(TimeoutError())["ocr"]
+    assert check["gpu_check"]["reason"] == "sensitive_symbol"
+    assert check["gpu_check"]["status"] == "timeout"
+    assert check["grid"][1][1]["text"] == value and log == ["start", "closed"]
+
+
+def test_selection_uses_the_two_scales_and_ocr_warnings():
+    def data(value, state="candidate"):
+        return {"grid": [[dict(text=value, state=state)]]}
+
+    a = data("7.1")
+    assert cell_gpu._reason(a, a, {}) is None
+    assert cell_gpu._reason(a, data("71"), {}) == "scale_disagreement"
+    assert cell_gpu._reason(a, data("7.1", "uncertain"), {}) == "scale_disagreement"
+    for flag in ("scripts", "uncertain_units"):
+        assert cell_gpu._reason(a, dict(a, **{flag: [1]}), {}) == "unit_or_power"
+    assert cell_gpu._reason(dict(a, sheet_check={"status": "limit"}), a, {}) == "sheet_unavailable"
+
+
 def test_open_border_is_never_evidence():
     pixels = table()[0][0]
     assert not cell_gpu.project(response(pixels, "1"), pixels, [0, 0, 1, 1], [[dict(state="open_border")]])

@@ -64,6 +64,43 @@ def test_single_sheet_read_disputes_matching_crops_and_leaves_original_readings(
     assert log == [205]
 
 
+@pytest.mark.parametrize("agree", [True, False])
+def test_selective_checks_only_disputed_crops_and_reuses_cpu_sheet(source, monkeypatch, tmp_path, agree):
+    full, log = source
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    monkeypatch.setenv("AX_OCR_MODELS", str(tmp_path))
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "selective")
+    sent = []
+    if agree:
+        full[0] = (*full[0][:4], "83")
+
+    class Worker:
+        def __init__(self, folder):
+            assert lock.holder()
+
+        def send(self, pixels, timeout):
+            sent.append(pixels.shape)
+            raise TimeoutError()
+
+        def close(self):
+            sent.append("closed")
+
+    monkeypatch.setattr(cuda_route, "Worker", Worker)
+    data = scan()
+    one, two = [x["ocr"] for x in page_layout.read_scans([job(data), job(data)])]
+    assert log == [205] and two["sheet_check"]["cached"]
+    for result in (one, two):
+        assert result["sheet_check"]["gpu_check"]["reason"] == "cpu_sheet"
+        assert result["grid"][1][1]["sheet"]["cpu"]["text"] == full[0][-1]
+    if agree:
+        assert sent == [] and one["gpu_check"]["reason"] == "no_trigger"
+    else:
+        assert sent == [(150, 200), "closed"]
+        assert one["gpu_check"]["reason"] == "sheet_disagreement" and one["gpu_check"]["status"] == "timeout"
+        assert two["gpu_check"]["status"] == "disabled_after_failure"
+        assert two["grid"][1][1]["text"] is None
+
+
 @pytest.mark.parametrize("failure", ["overlap", "two", "open", "timeout", "limit"])
 def test_ambiguous_sheet_boxes_or_unavailable_sheet_never_replace_the_crop(source, failure):
     full, _ = source

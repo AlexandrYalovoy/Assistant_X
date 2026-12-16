@@ -51,12 +51,39 @@ def enclosed(boxes, rows, *, outside_rule=None):
     return matches
 
 
+def _reason(primary, alternate, sheet):
+    """Select a crop from CPU observations before the optional cell retry."""
+    from assistant_x.intake.tools import unit_ocr
+
+    if any(data.get("scripts") or data.get("uncertain_units") for data in (primary, alternate)):
+        return "unit_or_power"
+    if primary.get("sheet_check", {}).get("status", "checked") != "checked":
+        return "sheet_unavailable"
+    for i, row in enumerate(primary["grid"]):
+        for j, cell in enumerate(row):
+            other = alternate["grid"][i][j]
+            if "open_border" in (cell["state"], other["state"]):
+                continue
+            if cell["state"] != other["state"] or cell["text"] != other["text"]:
+                return "scale_disagreement"
+            if cell["state"] == "uncertain":
+                return "uncertain_cell"
+            full = sheet.get((i, j), {}).get("cpu")
+            if full and full["text"] != cell["text"]:
+                return "sheet_disagreement"
+            text = cell["text"]
+            if unit_ocr.pressure_prefixes(text) or any(c in text for c in "+-<>\u2212\u00b1\u2264\u2265"):
+                return "sensitive_symbol"
+    return None
+
+
 class Session:
     """One lazy worker per locked job. A timed-out pipe must never serve the next region."""
 
     def __init__(self):
         folder = env.get("OCR_MODELS")
         self.enabled = env.get("OCR_ENGINE", "cpu").lower() == "compare"
+        self.selective = self.enabled and env.get("OCR_COMPARE_SCOPE", "full").lower() == "selective"
         self.folder = Path(folder) if folder and Path(folder).is_absolute() else None
         self.worker = None
         self.failed = False
@@ -69,8 +96,17 @@ class Session:
             except (OSError, proc.TimeoutExpired):
                 pass
 
-    def inspect(self, pixels, region, primary):
-        return enclosed(self.boxes(pixels, region, primary), primary["grid"])
+    def inspect(self, pixels, region, primary, alternate=None, sheet=None):
+        reason = None
+        if self.selective and alternate is not None:
+            reason = _reason(primary, alternate, sheet or {})
+            if not reason:
+                primary["gpu_check"] = dict(status="skipped_by_scope", reason="no_trigger")
+                return {}
+        matches = enclosed(self.boxes(pixels, region, primary), primary["grid"])
+        if reason:
+            primary["gpu_check"]["reason"] = reason
+        return matches
 
     def boxes(self, pixels, region, primary):
         if not self.enabled:
@@ -105,9 +141,9 @@ class Session:
         return []
 
 
-def inspect(pixels, region, primary, session=None):
+def inspect(pixels, region, primary, session=None, *, alternate=None, sheet=None):
     """Use only inside a machine lock. Single reads release their own GPU lease immediately."""
     if session is not None:
-        return session.inspect(pixels, region, primary)
+        return session.inspect(pixels, region, primary, alternate, sheet)
     with closing(Session()) as single:
-        return single.inspect(pixels, region, primary)
+        return single.inspect(pixels, region, primary, alternate, sheet)

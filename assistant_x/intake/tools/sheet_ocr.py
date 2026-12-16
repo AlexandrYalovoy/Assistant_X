@@ -134,8 +134,12 @@ class Cache:
             self.key = None
             info = {}
             cpu = _cpu(scan, image_lock, info)
-            gpu = self.session.boxes(pixels, [0, 0, 1, 1], info)
-            if cpu and (not self.session.enabled or gpu):
+            if self.session.selective:
+                info["gpu_check"] = dict(status="skipped_by_scope", reason="cpu_sheet")
+                gpu = []
+            else:
+                gpu = self.session.boxes(pixels, [0, 0, 1, 1], info)
+            if cpu and (not self.session.enabled or self.session.selective or gpu):
                 self.key, self.info, self.cpu, self.gpu = key, info, cpu, gpu
         else:
             info, cpu, gpu = self.info, self.cpu, self.gpu
