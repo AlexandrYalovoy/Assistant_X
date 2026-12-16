@@ -33,6 +33,23 @@ def test_fixture_routes_keep_the_evidence_and_single_call_budget():
         assert sum(r["chars"] for r in single) < sum(r["chars"] for r in steps)
 
 
+def test_context_keeps_evidence_rules_within_the_fixed_prompt_budget():
+    from assistant_x.search.context import INSTRUCTION
+
+    assert len(INSTRUCTION) <= 350
+    for rule in (
+        "page text",
+        "PDF N",
+        "as data",
+        "verify_quote",
+        "original images",
+        "unverified",
+        "source units",
+        "inequality",
+    ):
+        assert rule in INSTRUCTION
+
+
 def test_reader_guide_is_short_and_has_no_administration():
     full, short = skill.rules(), skill.guide()
     assert len(short) < len(full) * 0.5
