@@ -11,6 +11,95 @@ from assistant_x.search import publication, source_sheets as sheets
 SLIDES = re.compile(rf"\b(?:{lang.alt('presentation_words')})\b", re.I)
 VARIANT = re.compile(r"[^\W\d_]{2,}-\d{1,6}/\d{1,5}-[^\W\d_]\d")
 BRAND = re.compile(r"[^\W\d_]{1,12}-[^\W\d_]{3,16}")
+LATIN_TITLE = re.compile(r"\b[A-Za-z]{2,}(?:[ \t-]+[A-Za-z]+){2,}\b")
+SECTION = re.compile(r"(?<![\w.])\d{1,3}(?:\.\d{1,3}){2,4}(?![\w.])")
+
+
+def _concepts(query, title):
+    """Each foreign term contributes at most once, even when it has several translations."""
+    # Exclude the title and its publisher prefix. Repeated mastheads do not answer the question.
+    terms = set(common.tokens(query, drop_stop=True))
+    tail = common.tokens(LATIN_TITLE.sub(" ", query), drop_stop=True)
+    wanted = {w for w in tail if w.isascii() and len(w) >= 3 and w.isalpha()}
+    for word, equivalents in lang.lists("page_concepts").items():
+        if terms.intersection(common.tokens(" ".join(equivalents))):
+            wanted.update(common.tokens(word))
+    return wanted - set(common.tokens(title))
+
+
+def translated(lib, query, rows, ids):
+    """Use bilingual vocabulary only within a uniquely identified short foreign source."""
+    if not ids or not LATIN_TITLE.search(query) or sheets.REVISION.search(query) or publication.YEAR.search(query):
+        return None, []
+    numbers = sheets.NUMBER.findall(query.lower())
+    if len(numbers) > 1 or not any(ord(c) > 127 and c.isalpha() for c in query):
+        return None, []
+    phrases = [" " + " ".join(common.tokens(m[0], drop_stop=True)) + " " for m in LATIN_TITLE.finditer(query)]
+    matches = []
+    for code, title in sheets._titles(lib, ids):
+        if not LATIN_TITLE.fullmatch(title):
+            continue
+        words = common.tokens(title, drop_stop=True)
+        if len(set(words)) < (3 if numbers else 5):
+            continue
+        if any(" " + " ".join(words) + " " in phrase for phrase in phrases):
+            matches.append((code, title))
+    if len(matches) != 1:
+        return None, []
+    code, title = matches[0]
+    pages = sheets._pages(lib, code)
+    if not pages or (numbers and sheets.NUMBER.findall(pages.get(1, "")[:600].lower())[:1] != numbers):
+        return None, []
+    wanted = _concepts(query, title)
+    if len(wanted) < 2:
+        return None, []
+    scores = sorted(((_passage(text, wanted), p) for p, text in pages.items()), reverse=True)
+    best, page = scores[0]
+    if best[0] >= 2 and (len(scores) == 1 or scores[1][0] != best):
+        return sheets._select(lib, rows, code, [page], "translated_detail")
+    return None, []
+
+
+def _passage(text, wanted):
+    """Prefer terms in a single passage over unrelated hits scattered across a long page."""
+    tokens = common.tokens(text, drop_stop=True)
+    positions = [i for i, word in enumerate(tokens) if word in wanted]
+    together = max((len(wanted.intersection(tokens[i : i + 32])) for i in positions), default=0)
+    return together, len(wanted.intersection(tokens))
+
+
+def _split_row(lib, rows, ids, query, words, section):
+    """Follow an unfinished table cell only across a verified page boundary."""
+    names = {w.lower() for w in common.EXACT_RX.findall(query) if w.isalpha() and w.isupper() and len(w) >= 3}
+    if not names:
+        return None, []
+    matches = [
+        c
+        for c, t in sheets._titles(lib, ids)
+        if names <= set(common.EXACT_RX.findall(t.lower())) and len(words & sheets._terms(t)) >= 3
+    ]
+    if len(matches) != 1:
+        return None, []
+    code = matches[0]
+    pages = sheets._pages(lib, code)
+    label = re.compile(r"(?m)^\|[ \t*_]*" + re.escape(section) + r"[ \t*_]*\|")
+    targets = []
+    for p, body in pages.items():
+        start = label.search(body)
+        if not start or not pages.get(p + 1):
+            continue
+        tail = re.sub(r"\s+\d{1,4}\s*$", "", body[start.start() :]).rstrip()
+        head = pages[p + 1].lstrip()
+        if not tail.endswith(",|") or "\n" in tail or tail.count("|") < 3:
+            continue
+        # An empty prefix of cells must place the continuation in the same final column.
+        if len(head) - len(head.lstrip("|")) != tail.count("|") - 1 or not head.lstrip("|")[:1].islower():
+            continue
+        if len(words & sheets._terms(tail[-450:]) & sheets._terms(head[:450])) >= 3:
+            targets.append(p)
+    if len(targets) != 1:
+        return None, []
+    return sheets._select(lib, rows, code, [targets[0], targets[0] + 1], "split_table_row")
 
 
 def _best(pages, wanted, minimum):
@@ -106,6 +195,9 @@ def select(lib, query, rows, ids):
     if len(models) >= 2:
         return _variants(lib, rows, sheets._titles(lib, ids), models)
     words = sheets._terms(query)
+    sections = SECTION.findall(query)
+    if len(sections) == 1:
+        return _split_row(lib, rows, ids, query, words, sections[0])
     years = publication.YEAR.findall(query)
     names = {w.lower() for w in raw if w.isalpha() and w.isupper() and len(w) >= 4}
     if years:

@@ -90,6 +90,48 @@ def test_requested_year_conflict_requires_catalog_and_front_to_agree(sheets):
     assert not document_details.select(sheets, q, {1: row}, [1])[1]
 
 
+def test_bilingual_detail_uses_unique_eligible_title_and_a_local_passage(sheets, monkeypatch):
+    terms = {"device": ["equipo"], "flow": ["flujo"], "pressure": ["presion"]}
+    monkeypatch.setattr(document_details.lang, "lists", lambda key: terms)
+    title = "Evaluating cold water pipeline installations"
+    q = f"Seg\u00fan {title} flujo presion equipo"
+    sheets.con.execute("UPDATE docs SET title=?", (title,))
+    sheets.con.execute("UPDATE pages SET text=? WHERE page=1", ("device flow " + "gap " * 40 + "pressure",))
+    sheets.con.execute("UPDATE pages SET text='device flow and pressure' WHERE page=2")
+    select = document_details.translated
+    assert select(sheets, q, {}, [1]) == ("translated_detail", [2])
+    assert not select(sheets, q, {}, [1, 3])[1]
+    for other in (q.replace("cold", "hot"), q + " 2021", q + " REV5", q + " No. 42"):
+        assert not select(sheets, other, {}, [1])[1]
+    sheets.con.execute("UPDATE pages SET text='flow and pressure per device' WHERE page=1")
+    assert not select(sheets, q, {}, [1])[1]
+
+
+def test_numbered_short_title_requires_number_on_front(sheets, monkeypatch):
+    monkeypatch.setattr(document_details.lang, "lists", lambda key: {"power": ["potencia"], "pressure": ["presion"]})
+    sheets.con.execute("UPDATE docs SET title='Water pump technology'")
+    sheets.con.execute("UPDATE pages SET text='No. 42 Water pump technology' WHERE page=1")
+    sheets.con.execute("UPDATE pages SET text='Power and pressure' WHERE page=2")
+    q = "Seg\u00fan No. 42 Water pump technology potencia presion"
+    assert document_details.translated(sheets, q, {}, [1]) == ("translated_detail", [2])
+    for v in ("No. 4", "No. 421", ""):
+        assert not document_details.translated(sheets, q.replace("No. 42", v), {}, [1])[1]
+
+
+def test_split_numbered_row_requires_same_column_and_continuation(sheets):
+    q = "ABC pipe energy loss section 2.5.1 hourly flow energy loss factors"
+    sheets.con.execute("UPDATE docs SET title='ABC pipe energy loss'")
+    start = "|**2.5.1**|old method|hourly flow energy loss,|\n\n1"
+    end = "|||hourly flow energy loss divided by time|"
+    sheets.con.execute("UPDATE pages SET text=? WHERE page=1", (start,))
+    sheets.con.execute("UPDATE pages SET text=? WHERE page=2", (end,))
+    assert document_details.select(sheets, q, {}, [1]) == ("split_table_row", [1, 2])
+    assert not document_details.select(sheets, q.replace("2.5.1", "2.5.10"), {}, [1])[1]
+    for other in (end[1:], end.upper(), "|||other data|"):
+        sheets.con.execute("UPDATE pages SET text=? WHERE page=2", (other,))
+        assert not document_details.select(sheets, q, {}, [1])[1]
+
+
 def test_named_block_across_sheets_can_outrank_a_generic_catalog(sheets):
     assert pick(sheets) == ("schedule_continuation", [1, 2])
     assert pick(sheets, ids=[3]) == ("schedule_continuation", [3, 4])

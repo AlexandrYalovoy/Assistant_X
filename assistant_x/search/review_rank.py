@@ -182,7 +182,14 @@ def reviewed_table(lib, query, rows, words, genre):
 
 def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False):
     """Find primary evidence in already eligible sources, including pages without a second OCR reading."""
-    from assistant_x.search import datasheet_pages, model_pages, project_pages, project_sheets, source_sheets
+    from assistant_x.search import (
+        datasheet_pages,
+        document_details,
+        model_pages,
+        project_pages,
+        project_sheets,
+        source_sheets,
+    )
 
     quoted = titles(query)
     implicit = bool(word_ids) and not (PAGE_REQUEST.search(query) or ADJACENT.search(query) or any(references(query)))
@@ -194,8 +201,6 @@ def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False
         return None, []
 
     if implicit and not quoted:
-        from assistant_x.search import document_details
-
         if not adjacent and not QUOTED_RX.search(query) and not PAREN_REF.search(query):
             cue, preferred = document_details.select(lib, query, rows, word_ids)
             if preferred:
@@ -224,6 +229,9 @@ def requested_pages(lib, query, rows, word_ids, *, adjacent=False, catalog=False
             return cue, preferred
         if not QUOTED_RX.search(query) and not PAREN_REF.search(query):
             cue, preferred = source_sheets.locate(lib, query, rows, word_ids)
+            if preferred:
+                return cue, preferred
+            cue, preferred = document_details.translated(lib, query, rows, word_ids)
             if preferred:
                 return cue, preferred
             if source_sheets.LOCATE.search(query):

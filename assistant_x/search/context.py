@@ -182,6 +182,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         )
     if stats.get("primary_cue") == "model_rows_uncertain":
         notes.insert(0, "Possible OCR confusion in the model suffix. Verify each original row before quoting any values.")
+    if stats.get("primary_cue") == "split_table_row":
+        notes.append("Check the last column across both pages. Read formulas and subscripts from the original images.")
     if stats.get("primary_cue") in ("model_mismatch", "revision_mismatch"):
         notes.insert(
             0,
