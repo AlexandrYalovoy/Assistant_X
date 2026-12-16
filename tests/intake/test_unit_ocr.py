@@ -309,6 +309,41 @@ def test_uppercase_ratio_and_trailing_punctuation_need_review(monkeypatch):
     assert "candidate" not in entry["retry"]
 
 
+def test_raised_star_gets_a_conflicting_digit_retry_only(monkeypatch):
+    raw = "mg/dm*"
+    image = separate_glyphs(raw)
+    assert "symbol" not in unit_ocr.locate(image, (0, 0, 1, 1, raw))
+    image[:, -24:] = 255
+    image[1:20, -22:-9] = 0
+    entry = inspect(monkeypatch, image, raw, ["3"])
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate="mg/dm3")
+    assert "candidate" not in inspect(monkeypatch, image, raw, ["*"])["retry"]
+    for clean in ("mg/dm3", "mg/dm\u00b3", "mg/dm*5", "ID/dm*", "mg/dm**"):
+        assert not unit_ocr.locate(image, (0, 0, 1, 1, clean))
+
+
+def test_an_untranscribed_period_is_not_the_digit(monkeypatch):
+    raw = BASE + "5"
+    image = separate_glyphs(raw + ".")
+    image[:, -24:] = 255
+    image[32:36, -22:-18] = 0
+    entry = inspect(monkeypatch, image, raw, ["3"])
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate=BASE + "3")
+    assert entry["symbol"][2] < REGION[0] + (REGION[2] - REGION[0]) * 6 / 7
+    for y, x in ((10, -22), (32, -7)):
+        image[:, -24:] = 255
+        image[y : y + 4, x : x + 4] = 0
+        assert "symbol" not in unit_ocr.locate(image, (0, 0, 1, 1, raw))
+
+
+def test_extra_letter_before_unusual_power_has_no_automatic_correction():
+    raw = BASE + "\u04315."
+    image = separate_glyphs(raw)
+    assert unit_ocr.locate(image, (0, 0, 1, 1, raw)) == dict(side="denominator", power_check="required")
+    for label in ("kg/m23", "pump/mA5", "kg/m3", "m/s5"):
+        assert unit_ocr.locate(image, (0, 0, 1, 1, label)) is None
+
+
 def test_light_bridge_must_preserve_the_position_of_the_exponent(monkeypatch):
     image = sample(first=True)
     image[15, 38:41] = 130

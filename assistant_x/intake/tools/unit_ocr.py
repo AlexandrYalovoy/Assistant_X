@@ -12,7 +12,8 @@ RATIO = re.compile(r"([^\W\d_]{1,4})/([^\W\d_]{1,4})([23>\u00ae\u00b0?]?)")
 DAMAGED = re.compile(r"(?:[>\u00ae\u0417\u0437]$|^[a-z]+[A-Z][a-z]*/[A-Z]{1,3}[23]$|^[A-Z]{2,3}/[A-Z]?M[23]$)")
 SUFFIX = re.compile(r"[>\u00ae\u0417\u0437\u00b0?23\u00b2\u00b3]$")
 MISSING = re.compile(r"(?<=[m\u043c])(?:[\u00b0?]\\(?=/)|[\u00b0?\x60%\u2018\u2019\u201c\u201d](?=/|$))")
-UNUSUAL = re.compile(r"(?<=[m\u043c])[014-9]$|(?<=\u043c)[\u0417\u0437](?=/)")
+UNUSUAL = re.compile(r"(?<=[m\u043c])[014-9*]$|(?<=\u043c)[\u0417\u0437](?=/)")
+EXTRA_LETTER = re.compile(r"(?<=[m\u043c])[^\W\d_][014-9]$")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
 OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
 DAMAGED_POWER = re.compile(r"(?<=[m\u043c])[\u00b0\u00ae?*](?=[/:\u00b7\u22c5*-]|\))")
@@ -167,11 +168,21 @@ def _unusual(pixels, word, raw, match):
     if not (0 <= x < u <= w and 0 <= y < v <= h and 14 <= v - y <= 180 and u - x <= 640):
         return review
     boxes = script_ocr._glyphs(pixels[y:v, x:u] < 155)
-    if len(boxes) == len(raw) + 1 and word[4] != raw and boxes[-1][1] > 0.6 * (v - y):
-        boxes.pop()
+    if len(boxes) == len(raw) + 1:
+        # Sometimes the OCR word box includes a period that was omitted from the text.
+        left, top, right, bottom = boxes[-1]
+        size = v - y
+        period = top >= 0.72 * size and max(right - left, bottom - top) <= 0.13 * size and left - boxes[-2][2] <= 0.26 * size
+        if (word[4] != raw and top > 0.6 * size) or period:
+            boxes.pop()
     if len(boxes) != len(raw):
         return review
     a, b, c, d = boxes[match.start()]
+    if raw.endswith("*"):
+        # A baseline star can be an operator. Even a raised one could be a footnote.
+        prev = boxes[-2]
+        if b > 0.16 * (v - y) or prev[3] - d < 0.23 * (v - y) or a - prev[2] > 0.32 * (v - y):
+            return review
     if 0.35 * (v - y) <= d - b and 0.25 * (d - b) <= c - a <= 0.95 * (d - b):
         review.update(reread_letters=False, symbol=[(x + a) / w, (y + b) / h, (x + c) / w, (y + d) / h])
     return review
@@ -188,6 +199,8 @@ def locate(pixels, word, neighbors=()):
         return _compound(pixels, word, raw)
     if suspect := UNUSUAL.search(raw):
         return _unusual(pixels, word, raw, suspect)
+    if EXTRA_LETTER.search(raw) and UNIT_RATIO.fullmatch(raw[:-2]):
+        return dict(side="denominator", power_check="required")
     stripped = MISSING.sub("", raw)
     known = UNIT_RATIO.fullmatch(stripped)
     broken = not known and BROKEN.fullmatch(raw)
