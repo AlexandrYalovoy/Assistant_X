@@ -115,6 +115,7 @@ EXPRESSION = re.compile(
     re.I,
 )
 LETTER_EQUATION = re.compile(r"\([^\W\d_]\.\d{1,3}(?:\.\d{1,3})?\)(?:<br>)?[ \t]*$", re.M)
+PRESSURE = re.compile(r"(?<![^\W\d])(?:([Mm])Pa|([\u041c\u043c])\u041f\u0430)(?![^\W\d])")
 _LENGTH = r"(?:N?m|[cdm]m|[\u0434\u0441\u043c]?\u043c)[23\u00b2\u00b3]?"
 _MASS = r"(?:[km\u00b5\u03bc]?g|(?:\u043c\u043a|[\u043a\u043c])?\u0433)"
 _TIME = r"(?:s|h|min|day|\u0441|\u0447(?:\u0430\u0441)?|\u043c\u0438\u043d|\u0441\u0443\u0442)"

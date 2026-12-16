@@ -5,7 +5,9 @@
 import re
 
 from assistant_x.core.common import skeleton
-from assistant_x.core.textmap import has_formula, UNCERTAIN_UNIT
+from assistant_x.core.textmap import has_formula, PRESSURE, UNCERTAIN_UNIT
+
+PRESSURE_TOKEN = re.compile(PRESSURE.pattern, re.I)
 
 
 def _units(text):
@@ -19,7 +21,8 @@ def exact_parts(page, parts):
     if not page or not parts:
         return False
     numeric = any(c.isdigit() for s in parts for c in s)
-    norm = _units if numeric else skeleton
+    # Even a standalone column header must distinguish milli from mega.
+    norm = _units if numeric or any(PRESSURE_TOKEN.search(s) for s in parts) else skeleton
     # A prose paragraph can wrap. A line inside a Markdown table cannot join another row.
     rows = page.splitlines() if "|" in page else [page]
     body = "\n".join(norm(line) for line in rows)

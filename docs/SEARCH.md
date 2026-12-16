@@ -455,6 +455,8 @@ For a single model, a question that specifies a type description or a passport n
 
 The agent context retains only the trailing section headings visible as complete lines in the returned text. Index headings can carry over from earlier pages. Check the caption and row on the cited PDF page and omit unsupported section or table numbers. Preserve inequalities when repeating or converting units.
 
+`verify_quote` keeps the pressure prefix case-sensitive even in column headers without numbers. A missing or conflicting prefix cannot count as a near match. If a neighboring page contains the requested unit, check its page number and column before citing it.
+
 In selective mode, a uniquely matched product row, a comparison of multiple model identifiers or a slide matched to its presentation can keep a detail page ahead of general topic references. A possible OCR substitution in model suffixes requires image verification. When a short data sheet and its catalog agree on a year different from the question, check the cover before attributing any figures. The date may mark approval rather than publication.
 
 When the context has filled its hit budget, it skips the extra search for foreign standards that would only be appended outside that budget. Explicit country requests still affect ranking. A short result can still receive supplements, and full library search keeps its usual supplements. Context warnings about missing terms use the visible hits.

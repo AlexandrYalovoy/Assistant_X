@@ -5,7 +5,7 @@
 
 import re
 
-from assistant_x.core.textmap import UNIT_RATIO
+from assistant_x.core.textmap import PRESSURE, UNIT_RATIO
 from assistant_x.intake.tools import cell_ocr, script_ocr
 
 RATIO = re.compile(r"([^\W\d_]{1,4})/([^\W\d_]{1,4})([23>\u00ae\u00b0?]?)")
@@ -17,7 +17,6 @@ EXTRA_LETTER = re.compile(r"(?<=[m\u043c])[^\W\d_][014-9]$")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
 OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
 DAMAGED_POWER = re.compile(r"(?<=[m\u043c])[\u00b0\u00ae?*](?=[/:\u00b7\u22c5*-]|\))")
-PRESSURE = re.compile(r"(?<![^\W\d])(?:([Mm])Pa|([\u041c\u043c])\u041f\u0430)(?![^\W\d])")
 
 
 def pressure_prefixes(text):

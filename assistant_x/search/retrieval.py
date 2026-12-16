@@ -14,7 +14,7 @@ Usage: assistant-x search "question" [--k 10] [--section Standards] [--code L-00
 import argparse, difflib, json, os, re, threading
 from assistant_x.core import card as C
 from assistant_x.core import debuglog, env, lang
-from assistant_x.search.evidence import exact_parts, risks
+from assistant_x.search.evidence import exact_parts, PRESSURE_TOKEN, risks
 from assistant_x.core.common import (
     load_config,
     connect,
@@ -897,6 +897,10 @@ class Library:
             (closest_window(t, text) + (p,) for p, t in texts), key=lambda x: (x[0], x[3] == page)
         )
         status = "not_found" if ratio < QUOTE_RATIO else "found" if at == page else "found_nearby"
+        wanted = PRESSURE_TOKEN.findall(text)
+        if wanted and wanted != PRESSURE_TOKEN.findall(closest):
+            status = "not_found"
+            diff = "pressure prefix missing or different. Check the original unit before using this value"
         return result(status, at, False, ratio, closest, diff)
 
     def printed(self, code):
@@ -1139,11 +1143,14 @@ def page_note(score, flags, text=""):
     return "; ".join(out)
 
 
-def _word_skeletons(text):
+def _word_skeletons(text, preserve_pressure=False):
     """[(start, end, skeleton)] of the words of a text (a Markdown mark alone is no word)."""
     out = []
     for m in re.finditer(r"\S+", text):
         s = "" if re.fullmatch(r"#{1,6}", m.group(0)) else skeleton(m.group(0))
+        if preserve_pressure and PRESSURE_TOKEN.search(m[0]):
+            # A folded comparison could prefer the wrong column on the same sheet.
+            s = m[0].strip("|*_.,;:")
         if s:
             out.append((m.start(), m.end(), s))
     return out
@@ -1152,7 +1159,9 @@ def _word_skeletons(text):
 def closest_window(page, quote):
     """(ratio, the closest run of words of the page, how the quote differs from it): windows of the words of the page
     as long as the quote (one word more or less), compared by their skeleton with difflib.SequenceMatcher."""
-    words, want = _word_skeletons(page), skeleton(quote)
+    pressure = bool(PRESSURE_TOKEN.search(quote))
+    words = _word_skeletons(page, pressure)
+    want = " ".join(w[2] for w in _word_skeletons(quote, True)) if pressure else skeleton(quote)
     n = len(want.split())
     if not words or not want:
         return 0.0, "", ""

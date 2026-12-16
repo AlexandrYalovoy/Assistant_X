@@ -132,3 +132,31 @@ def test_quantities_keep_token_boundaries_sign_and_unit_case(pages, monkeypatch)
         assert not pages.verify_quote("L-00009", 4, wrong)["exact"], wrong
     for right in ("15 mm", "-8 kPa", "0.7 MPa", "6 MW", "Limits are … 15 mm"):
         assert pages.verify_quote("L-00009", 4, right)["exact"], right
+
+
+@pytest.mark.parametrize(
+    "source,wrong",
+    [
+        ("Pressure MPa", "Pressure mPa"),
+        ("mPa", "MPa"),
+        ("\u041c\u041f\u0430", "\u043c\u041f\u0430"),
+        ("Pressures at the separator outlet in MPa", "Pressures at the separator outlet in mPa"),
+        ("1/MPa", "1/mPa"),
+    ],
+)
+def test_pressure_prefix_change_is_not_a_near_match(pages, monkeypatch, source, wrong):
+    monkeypatch.setattr(pages, "page_text", lambda code, number: source if number == 4 else None)
+    check = pages.verify_quote("L-00009", 4, wrong)
+    assert check["status"] == "not_found" and not check["exact"]
+    assert "pressure prefix" in check["diff"]
+    assert pages.verify_quote("L-00009", 4, source)["exact"]
+
+
+def test_same_page_and_nearby_candidates_keep_pressure_case(pages, monkeypatch):
+    data = {4: "| MPa | mPa |", 5: "Pressure MPa", 6: "Pressure mPa"}
+    monkeypatch.setattr(pages, "page_text", lambda code, number: data.get(number))
+    result = pages.verify_quote("L-00009", 4, "mPa")
+    assert result["exact"] and result["closest"] == "mPa"
+    result = pages.verify_quote("L-00009", 5, "Pressure mPa")
+    assert result["exact"] and result["status"] == "found_nearby" and result["page"] == 6
+    assert pages.verify_quote("L-00009", 5, "PRESSURE")["exact"]
