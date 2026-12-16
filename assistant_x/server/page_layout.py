@@ -516,6 +516,7 @@ def _read_region(code, page, region, load_page, header_rows, image_lock, sheets)
             region_ocr.read(*secondary, region, image_lock),
             header_rows,
             pixels=primary[0],
+            comparison_pixels=secondary[0],
             region=region,
             image_lock=image_lock,
             gpu_session=sheets.session,

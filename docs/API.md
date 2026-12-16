@@ -300,6 +300,8 @@ For PDFs up to 64 MiB, `inspect_page` hashes the exact bytes it reads. Pass `pdf
 
 For a scan, request a tight crop with `inspect_page` and `read_scan=true`. This explicit operation uses the machine lock and Tesseract. It never edits the index. For simple ruled grids, the service compares two scales. A missing reading cannot establish a blank field. A conflict suppresses the selected cell value. Check both readings, the header and the original before using a number. Responses such as `busy`, `image_required`, `review_required`, `ocr_unavailable` or `limit` cannot support a confirmed value by themselves.
 
+A numeric cell may have `separator_check` when a whole number conflicts with a low mark in both original renderings. `mark`, `after_digits` and `region` locate the punctuation on the page. A `candidate` must already be among the readings. When both readings omit the mark, the cell can be withheld without a proposed value. Check the row, units and decimal convention on the original. The two scales share one source.
+
 A displaced numeric suffix triggers `review_required`. Look for the original `text`, word `region` and `symbol` box in `ocr.scripts`, and the second scale in `ocr.comparison_scripts` when available. For a raised single digit after 10, `retry.text` is a reading from a temporary baseline. `retry.candidate` such as `10^3` is a possible transcription only. Inspect the original for degree signs, negative powers and units before calculating.
 
 For `sign_hint=minus`, the sign comes from the original pixels. Treat `retry.candidate` as a proposed power only. Preserve any multiplier and check the sign, digit and units on the image, including when the retry reports `conflict`.

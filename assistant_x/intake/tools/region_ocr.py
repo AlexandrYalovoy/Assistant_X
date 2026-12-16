@@ -300,6 +300,17 @@ def recheck(pixels, region, ocr, image_lock=None):
     ocr["seconds"] = round(ocr["seconds"] + time.monotonic() - start, 3)
 
 
+def _cell_pixels(pixels, region, cell):
+    left, top, right, bottom = region
+    h, w = pixels.shape
+    x, y, u, v = cell["region"]
+    x, u = (round((n - left) * w / (right - left)) for n in (x, u))
+    y, v = (round((n - top) * h / (bottom - top)) for n in (y, v))
+    if not (0 <= x < u <= w and 0 <= y < v <= h):
+        return None
+    return pixels[y:v, x:u]
+
+
 def _cell_tile(pixels, region, cell, other):
     from assistant_x.intake.tools import cell_ocr
 
@@ -308,14 +319,8 @@ def _cell_tile(pixels, region, cell, other):
     texts = (cell["text"], other["text"])
     if max(map(len, texts)) > 24 or not any(ch.isdecimal() for text in texts for ch in text):
         return None
-    left, top, right, bottom = region
-    h, w = pixels.shape
-    x, y, u, v = cell["region"]
-    x, u = (round((n - left) * w / (right - left)) for n in (x, u))
-    y, v = (round((n - top) * h / (bottom - top)) for n in (y, v))
-    if not (0 <= x < u <= w and 0 <= y < v <= h):
-        return None
-    return cell_ocr.interior(pixels[y:v, x:u])
+    crop = _cell_pixels(pixels, region, cell)
+    return cell_ocr.interior(crop) if crop is not None else None
 
 
 def _recheck(pending, image_lock):
@@ -339,7 +344,37 @@ def _recheck(pending, image_lock):
     return conflict
 
 
-def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=None, gpu_session=None, sheet_reader=None):
+def _check_marks(pairs, pixels, comparison_pixels, region):
+    from assistant_x.intake.tools import cell_marks
+
+    review = False
+    for cell, alternate in pairs:
+        first = _cell_pixels(pixels, region, cell)
+        last = _cell_pixels(comparison_pixels, region, alternate)
+        if first is None or last is None:
+            continue
+        evidence = cell_marks.separator(cell, first, last)
+        if evidence:
+            result, box = evidence
+            cell["separator_check"] = dict(result, region=_rect(cell["region"], box))
+            if cell["text"] is not None:
+                cell.update(state="conflict", readings=[cell["text"], alternate["text"]], text=None)
+            review = True
+    return review
+
+
+def compare(
+    first,
+    second,
+    header_rows,
+    *,
+    pixels=None,
+    region=None,
+    image_lock=None,
+    gpu_session=None,
+    sheet_reader=None,
+    comparison_pixels=None,
+):
     """Only compare the same grid coordinates. Equal readings are still candidates, never ground truth."""
     primary = first["ocr"]
     alternate = second.get("ocr", {})
@@ -374,10 +409,18 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
     sheet = sheet_reader(primary) if sheet_reader is not None else {}
     primary["comparison"] = "aligned"
     pending = []
+    pairs = []
     review = any(result.get("scripts") or result.get("uncertain_units") for result in (primary, alternate))
     for i, row in enumerate(rows):
         for j, cell in enumerate(row):
             c = other[i][j]
+            if (
+                comparison_pixels is not None
+                and i >= header_rows
+                and not cell.get("header_check")
+                and "open_border" not in (cell["state"], c["state"])
+            ):
+                pairs.append((cell, c))
             retry = _cell_tile(pixels, region, cell, c) if pixels is not None and i >= header_rows else None
             conflict = cell["text"] != c["text"] or cell["state"] != c["state"]
             match = gpu.get((i, j)) if c["state"] != "open_border" else None
@@ -415,6 +458,8 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
                 for dependent in rows[header_rows:]:
                     dependent[j]["header_check"] = "required"
     if pending and _recheck(pending, image_lock):
+        review = True
+    if pixels is not None and pairs and _check_marks(pairs, pixels, comparison_pixels, region):
         review = True
     if "gpu_check" in primary:
         primary["gpu_check"]["matched_cells"] = sum("gpu" in cell for row in rows for cell in row)
