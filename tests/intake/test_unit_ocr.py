@@ -11,6 +11,76 @@ REGION = [0.15, 0.25, 0.65, 0.75]
 BASE = "\u043c\u0433/\u0434\u043c"
 
 
+def pressure_sample(upper, inverse=False):
+    p = np.full((40, 140 if inverse else 51), 255, dtype=np.uint8)
+    x = 20 if inverse else 0
+    p[12 if upper else 20 : 36, x : x + 20] = 0
+    p[12:36, x + 22 : x + 38] = 0
+    p[20:36, x + 40 : x + 51] = 0
+    if inverse:
+        p[12:36, :5] = p[10:37, 9:17] = 0
+        p[25:28, 74:78] = 0
+        p[12:36, 81:88] = p[12:36, 91:107] = 0
+        p[16:32, 95:103] = 255
+        p[9:11, 110:118] = p[1:20, 120:133] = 0
+    return p
+
+
+@pytest.mark.parametrize("letters", ["MPa", "mPa", "\u041c\u041f\u0430", "\u043c\u041f\u0430"])
+def test_case_retry_never_confirms_the_unit_automatically(letters):
+    upper = letters[0].isupper()
+    word = (0, 0, 1, 1, letters)
+    assert unit_ocr.locate(pressure_sample(upper), word) is None
+    image = pressure_sample(not upper)
+    entry = unit_ocr.locate(image, word)
+    assert entry["case_check"] == "required"
+    images, pending = unit_ocr.prepare(image, [0, 0, 1, 1], [entry])
+    assert len(images) == 1 and images[0].shape[0] == 40
+    unit_ocr.apply_retry(pending, "checked", [letters])
+    assert entry["retry"] == {"status": "conflict", "text": letters}
+    unit_ocr.apply_retry(pending, "ocr_timeout", [None])
+    assert entry["retry"] == {"status": "ocr_timeout"}
+    image[:, 18:24] = 0
+    assert unit_ocr.locate(image, word) is None
+
+
+def test_inverse_pressure_case_check_does_not_suppress_signed_power(monkeypatch):
+    pixels = pressure_sample(True, inverse=True)
+    original = pixels.copy()
+    raw = "1/mPa:10-4"
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0, 0, 1, 1, raw)], "eng"))
+    calls = []
+
+    def batch(images, lock, *, numeric):
+        assert len(images) == 1
+        calls.append(numeric)
+        return "checked", ["104" if numeric else "MPa"]
+
+    monkeypatch.setattr(cell_ocr, "batch", batch)
+    out = page_layout._read_region("test", 1, REGION, lambda: ((pixels, 360), None, 0), 0, None, None)
+    assert calls == [True, False]
+    assert out["status"] == "review_required"
+    assert out["ocr"]["scripts"][0]["retry"]["candidate"] == "10^-4"
+    entry = out["ocr"]["uncertain_units"][0]
+    assert entry["case_region"] == pytest.approx([0.15 + 10 / 140, 0.4, 0.15 + 35.5 / 140, 0.7], abs=1e-6)
+    assert entry["retry"] == dict(status="conflict", text="MPa")
+    assert entry["text"] == out["ocr"]["words"][0]["text"] == raw
+    assert np.array_equal(pixels, original)
+
+
+def test_case_review_keeps_the_retry_limit_and_skips_ambiguous_shapes():
+    p = pressure_sample(False)
+    entry = unit_ocr.locate(p, (0, 0, 1, 1, "MPa"))
+    entries = [entry.copy() for _ in range(cell_ocr.MAX_CELLS + 1)]
+    images, pending = unit_ocr.prepare(p, (0, 0, 1, 1), entries)
+    assert len(images) == len(pending) == cell_ocr.MAX_CELLS
+    assert entries[-1]["retry"] == dict(status="limit")
+    for text in ("kPa", "MPaPump", "x/MPa", "MPA", "Mila"):
+        assert unit_ocr.locate(p, (0, 0, 1, 1, text)) is None
+    p[16:20, :20] = 0
+    assert unit_ocr.locate(p, (0, 0, 1, 1, "MPa")) is None
+
+
 def sample(first=False, flat=False):
     pixels = np.full((40, 90), 255, dtype=np.uint8)
     pixels[15:38, 1:23] = 0

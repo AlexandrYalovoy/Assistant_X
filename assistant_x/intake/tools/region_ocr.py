@@ -251,13 +251,15 @@ def read(pixels, dpi, region, image_lock=None):
         if mark:
             mark["symbol"] = _rect(region, mark["symbol"])
             scripts.append(dict(entry, **mark))
-        elif unit:
+        if unit and (not mark or "case_region" in unit):
             if "symbol" in unit:
                 unit["symbol"] = _rect(region, unit["symbol"])
+            if "case_region" in unit:
+                unit["case_region"] = _rect(region, unit["case_region"])
             units.append(dict(entry, **unit))
-        elif UNCERTAIN_UNIT.search(entry["text"]):
+        elif not mark and UNCERTAIN_UNIT.search(entry["text"]):
             units.append(entry.copy())
-        else:
+        elif not mark:
             continue
         x, y, u, v = entry["region"]
         for row in cells:

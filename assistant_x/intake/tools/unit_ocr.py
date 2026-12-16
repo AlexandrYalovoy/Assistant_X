@@ -24,6 +24,40 @@ def pressure_prefixes(text):
     return tuple("mega" if (latin or cyrillic).isupper() else "milli" for latin, cyrillic in PRESSURE.findall(text))
 
 
+def _pressure_case(pixels, word, prefix):
+    """Request a separate reading only when the three aligned letters contradict the OCR prefix."""
+    h, w = pixels.shape
+    x, y, u, v = (round(n * size) for n, size in zip(word[:4], (w, h, w, h)))
+    if not (0 <= x < u <= w and 0 <= y < v <= h and 14 <= v - y <= 180 and u - x <= 640):
+        return None
+    boxes = script_ocr._glyphs(pixels[y:v, x:u] < 155)
+    i = prefix.start()
+    if len(boxes) < i + 3 or (i and (i != 2 or word[4][:i] != "1/")):
+        return None
+    left, cap, end = boxes[i : i + 3]
+    height = cap[3] - cap[1]
+    if height < 13 or not 0.5 * height <= end[3] - end[1] <= 0.86 * height:
+        return None
+    if max(abs(g[3] - cap[3]) for g in (left, end)) > 0.1 * height:
+        return None
+    if max(cap[0] - left[2], end[0] - cap[2]) > 0.3 * height:
+        return None
+    if any(not 0.22 * height <= g[2] - g[0] <= 1.5 * height for g in (left, cap, end)):
+        return None
+    # Compare against both a capital and a lowercase letter in the same word, never the whole formula.
+    low = abs(left[1] - end[1]) <= 0.07 * height and left[1] - cap[1] >= 0.18 * height
+    high = abs(left[1] - cap[1]) <= 0.07 * height and end[1] - left[1] >= 0.18 * height
+    if not (low if prefix[0][0].isupper() else high):
+        return None
+    top = min(g[1] for g in (left, cap, end))
+    bottom = max(g[3] for g in (left, cap, end))
+    return dict(
+        case_check="required",
+        case_region=[(x + left[0]) / w, (y + top) / h, (x + end[2]) / w, (y + bottom) / h],
+        reread_letters=True,
+    )
+
+
 def joined(left, right, shape):
     """Consider two close pieces of a damaged ratio on the same line. Keep the source words separate."""
     if not re.fullmatch(r"[m\u043c][23]", left[4]) or not re.fullmatch(r"/[^\W\d_]{1,4}", right[4]):
@@ -144,8 +178,10 @@ def _unusual(pixels, word, raw, match):
 
 
 def locate(pixels, word, neighbors=()):
-    """Only inspect a short, unnumbered ratio or a suspect script mix with a separate last glyph."""
+    """Check a pressure prefix or a short ratio. Never change an OCR word."""
     raw = word[4].rstrip(".,;")
+    if prefix := PRESSURE.search(raw):
+        return _pressure_case(pixels, word, prefix)
     if "/" not in raw:
         return None
     if "/(" in raw:
@@ -279,6 +315,13 @@ def prepare(pixels, region, entries):
     images = []
     pending = []
     for entry in entries:
+        if "case_region" in entry:
+            if len(images) >= cell_ocr.MAX_CELLS:
+                entry["retry"] = dict(status="limit")
+            elif (tile := _resize(_crop(pixels, region, entry["case_region"]), 40)) is not None:
+                pending.append((entry, len(images)))
+                images.append(tile)
+            continue
         if "symbol" not in entry or "operator_check" in entry:
             continue
         if len(images) + 1 + int(entry["reread_letters"]) > cell_ocr.MAX_CELLS:
@@ -299,5 +342,7 @@ def apply_retry(pending, status, values):
     for entry, i in pending:
         if status != "checked" or not values[i]:
             entry["retry"] = dict(status=status if status != "checked" else "unread")
+        elif "case_region" in entry:
+            entry["retry"] = dict(status="conflict", text=values[i])
         else:
             entry["retry"] = _result(entry, values[i], values[i - 1] if entry["reread_letters"] else None)
