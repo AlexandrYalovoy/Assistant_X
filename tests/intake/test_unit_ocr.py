@@ -336,6 +336,19 @@ def test_an_untranscribed_period_is_not_the_digit(monkeypatch):
         assert "symbol" not in unit_ocr.locate(image, (0, 0, 1, 1, raw))
 
 
+def test_cyrillic_be_at_the_end_of_a_length_ratio_is_not_a_verified_digit(monkeypatch):
+    raw = BASE + "\u0431."
+    image = separate_glyphs(raw)
+    image[:, -24:] = 255
+    image[32:36, -22:-18] = 0
+    entry = inspect(monkeypatch, image, raw, ["3"])
+    assert entry["text"] == raw and entry["power_check"] == "required"
+    assert entry["retry"] == dict(status="conflict", digit="3", candidate=BASE + "3")
+    assert "candidate" not in inspect(monkeypatch, image, raw, ["6"])["retry"]
+    for label in (BASE + "3", BASE + "\u00b3", BASE + "\u0431\u0430", "tag/\u043c\u0431", "kg/mb"):
+        assert unit_ocr.locate(image, (0, 0, 1, 1, label)) is None
+
+
 def test_extra_letter_before_unusual_power_has_no_automatic_correction():
     raw = BASE + "\u04315."
     image = separate_glyphs(raw)
