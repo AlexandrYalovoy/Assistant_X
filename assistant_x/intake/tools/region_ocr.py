@@ -365,7 +365,7 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
             note="No aligned second reading. Check the selected region on the original.",
         )
         return first
-    from assistant_x.intake.tools import cell_gpu
+    from assistant_x.intake.tools import cell_gpu, unit_ocr
 
     started = time.monotonic()
     gpu = cell_gpu.inspect(pixels, region, primary, gpu_session) if pixels is not None else {}
@@ -379,15 +379,22 @@ def compare(first, second, header_rows, *, pixels=None, region=None, image_lock=
             retry = _cell_tile(pixels, region, cell, c) if pixels is not None and i >= header_rows else None
             conflict = cell["text"] != c["text"] or cell["state"] != c["state"]
             match = gpu.get((i, j)) if c["state"] != "open_border" else None
-            if match and any(ch.isdecimal() for ch in cell["text"] + c["text"] + match["text"]):
+            full = sheet.get((i, j)) if c["state"] != "open_border" else None
+            values = [box["text"] for box in full.values()] if full else []
+            # Pressure headers often contain no digits. A prefix error changes the scale by a billion.
+            texts = [cell["text"], c["text"], *values]
+            if match:
+                texts.append(match["text"])
+            prefixes = {unit_ocr.pressure_prefixes(text) for text in texts}
+            pressure = any(prefixes)
+            if pressure and len(prefixes) > 1:
+                cell["case_check"] = "required"
+            if match and (pressure or any(ch.isdecimal() for ch in cell["text"] + c["text"] + match["text"])):
                 cell["gpu"] = match
                 conflict = conflict or cell["text"] != match["text"]
-            full = sheet.get((i, j)) if c["state"] != "open_border" else None
-            if full:
-                values = [box["text"] for box in full.values()]
-                if any(ch.isdecimal() for text in [cell["text"], c["text"], *values] for ch in text):
-                    cell["sheet"] = full
-                    conflict = conflict or any(cell["text"] != text for text in values)
+            if full and (pressure or any(ch.isdecimal() for text in [cell["text"], c["text"], *values] for ch in text)):
+                cell["sheet"] = full
+                conflict = conflict or any(cell["text"] != text for text in values)
             if conflict:
                 cell.update(state="conflict", readings=[cell["text"], c["text"]], text=None)
             elif cell["state"] in ("uncertain", "open_border") and any(ch.isdecimal() for ch in cell["text"]):

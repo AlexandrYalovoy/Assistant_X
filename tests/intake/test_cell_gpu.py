@@ -84,6 +84,57 @@ def test_same_cell_agreement_is_only_a_candidate(service):
     assert cell["state"] == "candidate" and cell["text"] == cell["gpu"]["text"]
 
 
+@pytest.mark.parametrize(
+    "first,second",
+    [
+        ("MPa", "mPa"),
+        ("\u041c\u041f\u0430", "\u043c\u041f\u0430"),
+        ("1/MPa", "1/mPa"),
+        ("mPa\u00b7s", "MPa\u00b7s"),
+        ("Pressure (MPa)", "Pressure (Pa)"),
+        ("Mila", "mPa"),
+    ],
+)
+def test_pressure_header_disputes_propagate_even_without_digits(service, monkeypatch, first, second):
+    call, _ = service
+    words = [(0.05, 0.06, 0.2, 0.22, "Name"), (0.35, 0.06, 0.55, 0.22, first), (0.4, 0.4, 0.6, 0.6, "2")]
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: (words, "eng"))
+    out = call(response(table()[0][0], second, (60, 7, 110, 35)))
+    header, body = (row[1] for row in out["ocr"]["grid"][:2])
+    assert out["status"] == "review_required"
+    assert header["text"] is None and header["state"] == "conflict"
+    assert header["readings"] == [first, first] and header["gpu"]["text"] == second
+    assert header["case_check"] == body["header_check"] == "required"
+    assert body["text"] == "2" and "header_check" not in out["ocr"]["grid"][1][0]
+
+
+@pytest.mark.parametrize("source", ["cpu", "gpu"])
+def test_aligned_sheet_checks_the_unit_even_when_both_crops_agree(source):
+    def grid():
+        cells = [[dict(region=[0, 0, 1, 1], state="candidate", text="MPa")]]
+        return dict(status="ocr_candidates", ocr=dict(grid=cells, seconds=0))
+
+    def sheet(_):
+        return {(0, 0): {source: dict(text="mPa", region=[0.1, 0.1, 0.9, 0.9])}}
+
+    out = region_ocr.compare(grid(), grid(), 0, sheet_reader=sheet)
+    cell = out["ocr"]["grid"][0][0]
+    assert cell["sheet"][source]["text"] == "mPa"
+    assert cell["case_check"] == "required" and cell["text"] is None
+    assert out["status"] == "review_required"
+
+
+@pytest.mark.parametrize("text", ["MPa", "mPa", "Name", "MPaLabel", "XMpa", "MPa_sensor"])
+def test_pressure_comparison_preserves_agreement_and_ignores_partial_names(service, monkeypatch, text):
+    call, _ = service
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *_: ([(0.4, 0.4, 0.6, 0.6, text)], "eng"))
+    recognized = text in ("MPa", "mPa")
+    out = call(response(table()[0][0], text if recognized else "Title"))
+    cell = out["ocr"]["grid"][1][1]
+    assert cell["text"] == text and cell["state"] == "candidate" and "case_check" not in cell
+    assert ("gpu" in cell) == recognized
+
+
 @pytest.mark.parametrize("cause", ["cross", "merged", "multiple", "other_row", "outside"])
 def test_never_assign_one_number_from_another_cell_or_crossing_boxes(service, cause):
     call, _ = service

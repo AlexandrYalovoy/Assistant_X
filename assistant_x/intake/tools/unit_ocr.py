@@ -16,6 +16,12 @@ UNUSUAL = re.compile(r"(?<=[m\u043c])[014-9]$|(?<=\u043c)[\u0417\u0437](?=/)")
 BROKEN = re.compile(r"[mM\u043c\u041c][iI23?\u00b0]/[^\W_]{1,4}")
 OPERATOR = re.compile(r"(?<=[23\u00b2\u00b3])[:-](?=[^\W\d_])")
 DAMAGED_POWER = re.compile(r"(?<=[m\u043c])[\u00b0\u00ae?*](?=[/:\u00b7\u22c5*-]|\))")
+PRESSURE = re.compile(r"(?<![^\W\d])(?:([Mm])Pa|([\u041c\u043c])\u041f\u0430)(?![^\W\d])")
+
+
+def pressure_prefixes(text):
+    """Keep order and case. A missing prefix in another reading is also a reason to check the image."""
+    return tuple("mega" if (latin or cyrillic).isupper() else "milli" for latin, cyrillic in PRESSURE.findall(text))
 
 
 def joined(left, right, shape):
