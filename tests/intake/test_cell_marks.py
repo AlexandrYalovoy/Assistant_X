@@ -115,3 +115,68 @@ def test_service_uses_the_other_grid_and_does_not_cross_uncertain_headers(monkey
     assert run("MPa")["separator_check"]["mark"] == ","
     guarded = run("mPa")
     assert guarded["header_check"] == "required" and "separator_check" not in guarded
+
+
+def glyphs(text, scale=1):
+    """A fixed-width sample with a closed loop, an open crossbar or a curved terminal."""
+    p = np.full((40, 16 * len(text) + 16), 255, dtype=np.uint8)
+    for i, ch in enumerate(text):
+        x = 8 + 16 * i
+        digit = p[6:34, x : x + 14]
+        digit[:, -3:] = 0
+        if ch == "4":
+            digit[:18, :3] = 0
+            digit[15:18, :] = 0
+        elif ch == "0":
+            digit[:, :3] = digit[:4, :] = digit[-4:, :] = 0
+        elif ch == "9":
+            digit[:14, :3] = digit[:4, :] = digit[11:15, :] = digit[-4:, 2:] = 0
+    return p.repeat(scale, axis=0).repeat(scale, axis=1)
+
+
+@pytest.mark.parametrize(
+    "number,wrong,shape,position",
+    [("918", "418", "upper_opening_and_return", 1), ("1740", "1744", "tall_opening", 4)],
+)
+def test_shape_only_supports_an_observed_alternative(number, wrong, shape, position):
+    source = dict(state="conflict", readings=[wrong, number], text=None)
+    before = deepcopy(source)
+    hint, box = cell_marks.edge_digit(source, glyphs(number), glyphs(number, 2))
+    assert source == before
+    assert hint == dict(candidate=number, position=position, status="review_required", shape=shape)
+    assert 0 < box[0] < box[2] < 1 and 0 < box[1] < box[3] < 1
+    assert cell_marks.edge_digit(source, glyphs(wrong), glyphs(wrong, 2)) is None
+    assert cell_marks.edge_digit(source, glyphs(number), glyphs(wrong, 2)) is None
+    assert cell_marks.edge_digit(dict(source, state="candidate"), glyphs(number), glyphs(number, 2)) is None
+
+
+@pytest.mark.parametrize("value", ["419", "498", "18", "9180", "418.0", "-418", "418%", "518", ">418"])
+def test_bad_digit_pairs_are_not_resolved(value):
+    data = dict(state="conflict", readings=["918", value])
+    assert cell_marks.edge_digit(data, glyphs("918"), glyphs("918", 2)) is None
+
+
+def test_partial_readings_are_retained_and_cannot_replace_a_missing_alternative(monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    monkeypatch.setattr(cell_ocr, "batch", lambda *_: ("checked", ["418"]))
+
+    def grid(s):
+        return dict(status="ocr_candidates", ocr=dict(seconds=0, grid=[[cell(s)]]))
+
+    result = region_ocr.compare(
+        grid("8"),
+        grid("?18"),
+        0,
+        pixels=glyphs("918", 2),
+        region=AREA,
+        comparison_pixels=glyphs("918"),
+        sheet_reader=lambda _: {(0, 0): {"cpu": dict(text="918")}},
+    )
+    data = result["ocr"]["grid"][0][0]
+    assert data["readings"] == ["8", "?18"] and data["text"] is None
+    assert data["digit_check"]["partial_readings"] and data["digit_check"]["candidate"] == "918"
+    assert data["state"] == "conflict" and result["status"] == "review_required"
+    assert data["retry"]["text"] == "418" and data["sheet"]["cpu"]["text"] == "918"
+    assert cell_marks.edge_digit(dict(data, sheet={}), glyphs("918"), glyphs("918", 2)) is None
+    for extra in ["-18", "3", "++8", "7.8", "318", "8,1"]:
+        assert cell_marks.edge_digit(dict(data, readings=[extra]), glyphs("918"), glyphs("918", 2)) is None

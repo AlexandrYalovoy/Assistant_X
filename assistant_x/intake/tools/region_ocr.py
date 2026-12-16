@@ -353,13 +353,17 @@ def _check_marks(pairs, pixels, comparison_pixels, region):
         last = _cell_pixels(comparison_pixels, region, alternate)
         if first is None or last is None:
             continue
-        evidence = cell_marks.separator(cell, first, last)
-        if evidence:
-            result, box = evidence
-            cell["separator_check"] = dict(result, region=_rect(cell["region"], box))
-            if cell["text"] is not None:
-                cell.update(state="conflict", readings=[cell["text"], alternate["text"]], text=None)
-            review = True
+        if evidence := cell_marks.separator(cell, first, last):
+            key = "separator_check"
+        elif evidence := cell_marks.edge_digit(cell, first, last):
+            key = "digit_check"
+        else:
+            continue
+        result, box = evidence
+        cell[key] = dict(result, region=_rect(cell["region"], box))
+        if cell["text"] is not None:
+            cell.update(state="conflict", readings=[cell["text"], alternate["text"]], text=None)
+        review = True
     return review
 
 

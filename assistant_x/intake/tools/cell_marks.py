@@ -94,3 +94,94 @@ def separator(cell, primary, alternate):
     if reading in values:
         result["candidate"] = reading
     return result, box
+
+
+def _edge_shape(pixels, count, last):
+    """Inspect an end digit of a short printed number. Never split touching glyphs in the source."""
+    import numpy as np
+
+    h, w = pixels.shape
+    if not (16 <= h <= 192 and 12 <= w <= 1200):
+        return None
+    mask = _ink(pixels)
+    ys, xs = np.nonzero(mask)
+    if not len(xs):
+        return None
+    x, y, u, v = int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1
+    width = round((u - x) / count)
+    if x == 0 or u == w or y == 0 or v == h or v - y < 18 or not 0.36 <= width / (v - y) <= 0.86:
+        return None
+    if last:
+        x = u - width
+    else:
+        u = x + width
+    occupied = np.flatnonzero(mask[y:v, x:u].any(axis=1))
+    if not len(occupied):
+        return None
+    y, v = y + int(occupied[0]), y + int(occupied[-1]) + 1
+    glyph = mask[y:v, x:u]
+    height = v - y
+    if height < 18 or not glyph.any(axis=1).all():
+        return None
+    # Look for white space bounded by ink on all four sides. A crossbar interrupts a tall opening.
+    inside = ~glyph
+    for axis in (0, 1):
+        inside &= np.maximum.accumulate(glyph, axis=axis)
+        inside &= np.flip(np.maximum.accumulate(np.flip(glyph, axis=axis), axis=axis), axis=axis)
+    rows = np.flatnonzero(inside.sum(axis=1) >= max(2, 0.10 * width))
+    if not len(rows):
+        return None
+    # A curved terminal can bound a second band of white space below the upper loop.
+    breaks = np.flatnonzero(np.diff(rows) > 1)
+    if len(breaks):
+        rows = rows[: breaks[0] + 1]
+    top, bottom = rows[0] / height, (rows[-1] + 1) / height
+    if top <= 0.26 and bottom >= 0.74 and bottom - top >= 0.56:
+        shape = "tall_opening"
+    elif 0.04 <= top <= 0.26 and 0.34 <= bottom <= 0.66 and bottom - top >= 0.19:
+        # A nine curves back to the left below the loop. A four has a crossbar and a straight stem.
+        lower = glyph[round(height * 0.65) :, : round(width * 0.45)]
+        if lower[: len(lower) // 2].mean() > 0.28 or lower[len(lower) // 2 :].mean() < 0.20:
+            return None
+        shape = "upper_opening_and_return"
+    else:
+        return None
+    return shape, (x / w, y / h, u / w, v / h)
+
+
+def edge_digit(cell, primary, alternate):
+    """Offer a shape hint only for two complete readings differing at one end."""
+    if cell["state"] != "conflict":
+        return None
+    values = readings(cell)
+    full = [s for s in values if re.fullmatch("[0-9]{2,6}", s)]
+    if len(full) != 2 or len(full[0]) != len(full[1]):
+        return None
+    a, b = full
+    if a[1:] == b[1:]:
+        index = 0
+    elif a[:-1] == b[:-1]:
+        index = len(a) - 1
+    else:
+        return None
+    # A clipped suffix can locate a leading conflict but cannot support a complete value.
+    partial = values.difference(full)
+    for s in partial:
+        # Preserve an unread leading glyph as uncertainty. Never remove signs or decimal marks.
+        suffix = s[1:] if s.startswith(("$", "?")) else s
+        if index or not suffix.isascii() or not suffix.isdigit() or not a[1:].endswith(suffix):
+            return None
+    options = {s[index]: s for s in full}
+    if set(options) not in ({"4", "9"}, {"4", "0"}):
+        return None
+    first = _edge_shape(primary, len(a), index != 0)
+    second = _edge_shape(alternate, len(a), index != 0)
+    if not first or not second or first[0] != second[0] or max(abs(x - y) for x, y in zip(first[1], second[1])) > 0.06:
+        return None
+    digit = "0" if first[0] == "tall_opening" else "9"
+    if digit not in options:
+        return None
+    result = dict(status="review_required", position=index + 1, shape=first[0], candidate=options[digit])
+    if partial:
+        result["partial_readings"] = True
+    return result, first[1]
