@@ -23,6 +23,7 @@ NUMBER = re.compile(r"(?:\u2116|#|\bno\.)\s*(\d\w*(?:[./-]\w+)*)", re.I)
 SPLIT_LETTER = re.compile(r"(?<=[^\W\d_])[ \t]*~~([^\W\d_])~~[ \t]*(?=[^\W\d_])")
 # Compact product identifiers only. Leave hyphenated equipment tags to the site lookup.
 MODEL_ID = re.compile(r"\b[^\W\d_]{2,}(?:\d{2,}|-\d+[^\W\d_]{2,})[\w./-]*")
+MODEL_KINDS = {k: re.compile(r"\b(?:" + "|".join(v) + r")\b", re.I) for k, v in lang.lists("model_document_kinds").items()}
 
 
 def _titles(lib, word_ids):
@@ -134,7 +135,15 @@ def locate(lib, query, rows, word_ids):
     implicit_model = not LOCATE.search(query)
     if implicit_model and (len(MODEL_ID.findall(query)) != 1 or NUMBER.search(query)):
         return None, []
-    matched = _source_terms(query, _titles(lib, word_ids))
+    titles = _titles(lib, word_ids)
+    if implicit_model:
+        # A passport and a type description may share every product term.
+        kinds = [pattern for pattern in MODEL_KINDS.values() if pattern.search(query)]
+        if len(kinds) > 1:
+            return None, []
+        if kinds:
+            titles = [(code, title) for code, title in titles if kinds[0].search(title)]
+    matched = _source_terms(query, titles)
     if not 1 <= len(matched) <= 4 or any(len(terms) < 3 for terms, _ in matched.values()):
         return None, []
     # A manual and a type description can share a model. Require two more

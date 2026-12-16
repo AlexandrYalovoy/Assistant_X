@@ -451,6 +451,8 @@ For a controlled comparison on a test copy with `AX_OCR_SEARCH`, set `AX_OCR_RER
 
 For a short English source named in a question in another language, selective search checks the title against eligible lexical hits. The oil and gas profile can match Russian concepts in a short English passage. A numbered sheet must show the requested number on its first page. Ambiguous titles or tied pages receive no promotion. For a numbered table row split across pages, verify the same column and read any formulas on the images. These checks do not change source text or rebuild the index.
 
+For a single model, a question that specifies a type description or a passport narrows detail matching to titles of that kind. The model still has to match. The search can consider linked parts of one source and checks for competing evidence before selecting a page. A request for both kinds cannot use this shortcut.
+
 In selective mode, a uniquely matched product row, a comparison of multiple model identifiers or a slide matched to its presentation can keep a detail page ahead of general topic references. A possible OCR substitution in model suffixes requires image verification. When a short data sheet and its catalog agree on a year different from the question, check the cover before attributing any figures. The date may mark approval rather than publication.
 
 When the context has filled its hit budget, it skips the extra search for foreign standards that would only be appended outside that budget. Explicit country requests still affect ranking. A short result can still receive supplements, and full library search keeps its usual supplements. Context warnings about missing terms use the visible hits.

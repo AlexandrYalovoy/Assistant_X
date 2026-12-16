@@ -12,6 +12,10 @@
   "maximum_labels": ["max", "maximum"],
   "minimum_labels": ["min", "minimum"],
   "presentation_words": ["presentations?", "slides?"],
+  "model_document_kinds": {
+    "type_description": ["type descriptions?"],
+    "passport": ["passports?"]
+  },
   "model_digit_confusions": {},
   "volume_words": ["volume", "vol\\.?"],
   "source_genres": ["lecture[s]?", "program(?:me)?s?", "manuals?", "protocols?", "handbooks?", "textbooks?"],

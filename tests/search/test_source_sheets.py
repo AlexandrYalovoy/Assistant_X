@@ -372,6 +372,25 @@ def test_numbered_document_can_name_the_acronym_only_on_the_target_page(sheets):
         assert not choose(sheets, q)[1]
 
 
+def test_named_kind_distinguishes_equal_model_titles_but_never_replaces_the_model(sheets):
+    sheets.con.execute("ALTER TABLE docs ADD COLUMN parent TEXT")
+    body = "maximum mass rated current frequency and service life"
+    replace_source(sheets, "A", "Meter AB6811 type description", "Other", body)
+    replace_source(sheets, "B", "Reactive energy meter AB6811 passport", body, "Other")
+    q = "In the type description of reactive energy meter AB6811 give maximum mass rated current frequency and service life"
+    assert choose(sheets, q) == ("source_detail", [2])
+    assert choose(sheets, q.replace("type description", "passport")) == ("source_detail", [3])
+    assert not choose(sheets, q, (3,))[1]
+    assert not choose(sheets, q.replace("AB6811", "AB68110"))[1]
+    assert not choose(sheets, q.replace("type description", "passport and type description"))[1]
+    replace_source(sheets, "B", "Meter AB6811 type description", body, "Other")
+    assert not choose(sheets, q)[1]
+    sheets.con.execute("UPDATE docs SET parent='A' WHERE code='B'")
+    assert not choose(sheets, q)[1]
+    replace_source(sheets, "B", "Meter AB6811 type description", "Certificate", "Other")
+    assert choose(sheets, q) == ("source_detail", [2])
+
+
 def test_model_description_needs_clear_title_and_an_unfinished_passage(sheets):
     name = "Valley meter AB-2ZX.05"
     q = f"In the {name} product type description, give tariff periods daily interval duration and holiday schedule."
