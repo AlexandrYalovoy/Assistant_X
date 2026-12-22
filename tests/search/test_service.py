@@ -212,3 +212,71 @@ def test_the_service_files_are_per_workspace(tmp_path, monkeypatch):
     a, b = service.files(tmp_path / "one"), service.files(tmp_path / "two")
     assert a["info"] != b["info"] and os.path.dirname(a["lock"]) == str(tmp_path)
     assert service.key(tmp_path / "One") == service.key(tmp_path / "one") or os.name != "nt"
+
+
+@pytest.mark.slow
+def test_concurrent_reader_recovery_under_load(place, mini):
+    """Keep six real clients open across three losses of their shared temporary service."""
+    from concurrent.futures import ThreadPoolExecutor
+    from tests.search.conftest import TEXTS
+
+    since = time.time()
+    clients = 6
+    for _ in range(clients):
+        place.append(App("--tools", "reader"))
+    request = {"name": "read_pages", "arguments": {"code": "N-00001", "start_page": 1, "end_page": 1}}
+
+    def burst(pool, count):
+        barrier = threading.Barrier(clients, timeout=30)
+
+        def run(app):
+            barrier.wait()
+            results = []
+            for _ in range(count):
+                start = time.monotonic()
+                reply = app.ask("tools/call", request)
+                elapsed = time.monotonic() - start
+                assert "result" in reply and not reply["result"].get("isError"), reply
+                content = reply["result"]["content"]
+                assert content and content[0]["text"]
+                results.append((elapsed, content))
+            return results
+
+        return list(pool.map(run, place))
+
+    with ThreadPoolExecutor(max_workers=clients) as pool:
+        list(pool.map(lambda app: app.hello(), place))
+        initial = burst(pool, 1)
+        expected = initial[0][0][1]
+        assert TEXTS["N-00001"][0].splitlines()[2][:35] in expected[0]["text"]
+        assert all(batch[0][1] == expected for batch in initial)
+        for cycle in range(3):
+            info = service.read_info(mini["root"])
+            assert info and info["workspace"] == mini["root"] and services(since) == [info["pid"]]
+            process = psutil.Process(info["pid"])
+            assert process.environ().get("AX_MACHINE_DIR") == os.environ["AX_MACHINE_DIR"]
+            process.kill()
+            gone(info["pid"])
+            reads = burst(pool, 10)
+            after = service.read_info(mini["root"])
+            assert after and after["pid"] != info["pid"] and services(since) == [after["pid"]]
+            assert all(body == expected for batch in reads for _, body in batch)
+            assert all(app.lines.empty() for app in place)
+            print(
+                "reader recovery",
+                json.dumps(
+                    dict(
+                        cycle=cycle + 1,
+                        first=[round(batch[0][0], 3) for batch in reads],
+                        requests=sum(len(batch) for batch in reads),
+                        max_warm=round(max(elapsed for batch in reads for elapsed, _ in batch[1:]), 3),
+                    )
+                ),
+            )
+
+        # Losing a client process requires the host to reconnect. The surviving readers keep their service.
+        place.pop().close()
+        place.append(App("--tools", "reader"))
+        place[-1].hello()
+        assert all(batch[0][1] == expected for batch in burst(pool, 1))
+        assert service.read_info(mini["root"])["pid"] == after["pid"]
