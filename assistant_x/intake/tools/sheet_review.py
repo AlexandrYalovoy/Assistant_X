@@ -8,7 +8,7 @@ import hashlib
 import math
 import re
 
-from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_numbers, sheet_ocr
+from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_numbers, sheet_ocr
 
 
 def title_block(rect):
@@ -141,6 +141,12 @@ def review(page, digest, *, region=None, session=None, turn=0):
         result["detail"] = _read(focus, session, detail=True, turn=turn) if focus else dict(status="limit")
     except (OSError, RuntimeError, ValueError, MemoryError):
         result["detail"] = dict(status="unavailable")
+    if not turn and "boxes" in result["detail"]:
+        try:
+            expanded = _focus(page, replace(scan, region=sheet_grid.context(region)))
+            result["cell_map"] = sheet_grid.locate(expanded, result) if expanded else dict(status="limit")
+        except (OSError, RuntimeError, ValueError, MemoryError):
+            result["cell_map"] = dict(status="unavailable")
     result["designation_candidates"] = _designations(result)
     return result
 
