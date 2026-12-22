@@ -8,7 +8,7 @@ import hashlib
 import math
 import re
 
-from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_numbers, sheet_ocr
+from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_numbers, sheet_ocr, sheet_stamp
 
 
 def title_block(rect):
@@ -118,6 +118,7 @@ def review(page, digest, *, region=None, session=None, turn=0):
     """Call inside heavy_task with a bound PDF. Supply a full comparison session for a separate GPU run."""
     if type(turn) is not int or turn not in (0, 90, 180, 270):
         raise ValueError("Expected a quarter turn in degrees")
+    automatic = region is None and not turn
     if region is None:
         region = title_block(page.rect)
     x, y, u, v = region
@@ -128,7 +129,23 @@ def review(page, digest, *, region=None, session=None, turn=0):
     scan = sheet_ocr.capture(page, region, (), digest)
     if scan.status != "ready":
         return dict(status=scan.status)
+    method = "selected"
+    frame = None
+    if automatic:
+        frame = sheet_stamp.find(scan.pixels)
+        method = "estimated_corner"
+        if frame:
+            left, top, right, bottom = frame["frame"]
+            # Preserve the full standard block when only its revision panel was detected.
+            if (left + right) / 2 >= x and (top + bottom) / 2 >= y:
+                method = "corner_with_rules"
+            else:
+                region = frame["region"]
+                turn = frame["turn"]
+                scan = replace(scan, region=tuple(region))
+                method = "located_frame"
     result = dict(
+        selection=dict(method=method, frame=frame),
         status="review_required",
         pdf_sha256=digest,
         page=scan.page,
