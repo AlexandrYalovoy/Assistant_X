@@ -6,6 +6,7 @@ import re
 from decimal import ROUND_HALF_UP, Decimal
 
 from assistant_x.core import common
+from assistant_x.search.source_identity import asset_tags, near_asset
 
 DATE = re.compile(r"\b(\d{1,2})\.(\d{1,2})\.((?:19|20)\d{2})\b")
 PART = re.compile(
@@ -185,17 +186,36 @@ def _catalog_lead(lib, query, rows, filters, lexical, words):
     ).fetchone()
     if not doc:
         return []
+    asked = asset_tags(query)
+    allow_variant = 2 <= len(asked) == len(compounds) and ids <= title_words | {num for _, num in asked}
+    variants = []
+    exact = False
     scored = []
     for page in range(1, doc[0] + 1):
         text = (lib.page_text(code, page) or "")[:12000]
         if not ids.issubset(title_words | {t.casefold() for t in WORD.findall(text)}):
             continue
+        if allow_variant:
+            found = asset_tags(text)
+            exact |= asked.keys() <= found.keys()
+            if near_asset(asked, found):
+                variants.append((page, text))
         if compounds and not compounds.issubset({t.casefold() for t in TAG.findall(title + " " + text)}):
             continue
         extra = _support(words - match, text)
         if len(extra) >= 3:
             scored.append((len(extra), page))
     scored.sort(reverse=True)
+    if not scored and not exact and len(variants) == 1:
+        page, text = variants[0]
+        for row in rows.values():
+            if row["code"] != code:
+                other = asset_tags((row.get("title") or "")[:600] + " " + (row.get("text") or "")[:4000])
+                if asked.keys() <= other.keys() or near_asset(asked, other):
+                    return []
+        extra = _support(words - match - _words(" ".join(asked.values())), text)
+        if len(extra) >= 3:
+            scored.append((len(extra), page))
     if not scored or (len(scored) > 1 and scored[0][0] == scored[1][0]):
         return []
     row = lib.con.execute(

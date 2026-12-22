@@ -599,3 +599,5 @@ For selected sheets during a guarded rebuild, CPU review opens no GPU session. C
 With `AX_LOG_LEVEL=DEBUG`, bridges serialize writes to their shared trace. If the trace lock stays busy for 200 ms, the bridge skips that entry. Match reconnects to completed calls by process and request ID. Check the returned content separately.
 
 The agent context includes an `identity_check` when a number shared by the question and catalog is missing on the returned sheet, or when a supplier field or article title needs verification. Check the relevant original before attributing a number, company or title. Missing OCR text alone does not establish a conflict.
+
+With two or more equipment tags, a short project sheet matching one tag exactly and another approximately can be a lead if the digits, independent title and page evidence agree. Competing variants, changed digits and suffixes do not qualify. Check both spellings on the original. The lead does not establish that two assets are identical.

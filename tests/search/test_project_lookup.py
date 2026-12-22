@@ -153,3 +153,27 @@ def test_named_document_with_short_title_match_can_resolve_explicit_appendix(pro
     assert find(q, ["N-00004"]) == [2]
     assert not find(q.replace("AB-12-99", "XY-12-99"), ["N-00004"])
     assert not find(q.replace("8", "9"), ["N-00004"])
+
+
+def test_disputed_asset_needs_independent_evidence_and_no_rival(project):
+    put, find = project
+    title = "Boreal North pumping station MFS report"
+    put("P-00001", title, "KLP-3 HAGT-5 continuous operation period inspection")
+    q = "MFS North pumping station report Boreal continuous operation period inspection KLP-3 HAGH-5"
+    lead = ["P-00001"]
+    assert find(q, lexical=lead) == [1]
+    assert not find(q, lexical=lead, year=2020)
+    for replacement in ("HAGH-6", "HAGH-5B", "HAGH-5.2"):
+        assert not find(q.replace("HAGH-5", replacement), lexical=lead)
+    assert not find(q.replace("KLP-3", "KLP-4"), lexical=lead)
+    assert not find(q.replace("period inspection", ""), lexical=lead)
+    assert not find(q + " on 13.02.2024", lexical=lead)
+    put("P-00002", "Another KLP-3 HAGH-5", "continuous operation")
+    assert not find(q, lexical=lead)
+
+
+def test_two_similar_assets_do_not_resolve_an_ambiguous_request(project):
+    put, find = project
+    put("P-00001", "Northern supply station MFS report", "JET-1 PIPE-5 PIPS-5 motor cable voltage rating")
+    q = "MFS Northern supply station report JET-1 PIPT-5 motor cable voltage rating"
+    assert not find(q, lexical=["P-00001"])

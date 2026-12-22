@@ -42,3 +42,13 @@ def test_an_article_title_is_not_verified_by_a_catalog_entry():
     assert "opening page" in identity_check(title, page)
     assert not identity_check("emulsion", page)
     assert not identity_check(title, dict(page, text=title))
+
+
+def test_nearby_identifiers_never_become_silent_corrections():
+    q = "STN-12 ABBB-5"
+    page = dict(code="P-00001", pdf_page=1, text="STN-12 ABBC-5")
+    warning = identity_check(q, page)
+    assert "ABBB-5" in warning and "ABBC-5" in warning and "Do not transfer" in warning
+    assert not identity_check("ABBB-5", page)
+    assert not identity_check(q, dict(page, text=page["text"] + " ABBB-5"))
+    assert not identity_check(q, dict(page, text=page["text"] + " ABBD-5"))
