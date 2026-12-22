@@ -8,7 +8,16 @@ import hashlib
 import math
 import re
 
-from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_links, sheet_numbers, sheet_ocr, sheet_stamp
+from assistant_x.intake.tools import (
+    cell_gpu,
+    region_ocr,
+    sheet_grid,
+    sheet_links,
+    sheet_numbers,
+    sheet_ocr,
+    sheet_spans,
+    sheet_stamp,
+)
 
 
 def title_block(rect):
@@ -162,6 +171,8 @@ def review(page, digest, *, region=None, session=None, turn=0):
         try:
             expanded = _focus(page, replace(scan, region=sheet_grid.context(region)))
             result["cell_map"] = sheet_grid.locate(expanded, result) if expanded else dict(status="limit")
+            if expanded:
+                result["spans"] = sheet_spans.locate(expanded, result)
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["cell_map"] = dict(status="unavailable")
         result["links"] = {view: sheet_links.links(result, view) for view in ("detail", "sheet")}

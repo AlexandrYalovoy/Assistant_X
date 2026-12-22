@@ -7,6 +7,7 @@ from dataclasses import dataclass
 import re
 
 from assistant_x.core.textmap import UNIT_RATIO
+from assistant_x.intake.tools import sheet_spans
 
 NUMBER = re.compile(
     r"[+\-\u2212\u2013\u00b1]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)"
@@ -244,6 +245,103 @@ def corroborate(page, result):
             sign["pdf_word_agrees"] = words[0] == sign["suggestion"]
 
 
+def _structure(path, tokens, view):
+    """Use the enclosing row and search upward through a continuous run of values."""
+    if not path:
+        return {}
+    target, left, above = path
+
+    def words(cell):
+        ids = cell[view]
+        return [tokens[i] for i in ids] if all(i in tokens for i in ids) else []
+
+    def numeric(cell):
+        group = words(cell)
+        return len(group) == 1 and _numeric(group[0])
+
+    if len(words(target)) != 1:
+        return {}
+    labels, keys, heads = [], [], []
+    for n, cell in enumerate(left):
+        group = words(cell)
+        if numeric(cell):
+            # Only a leading key, never an intermediate reading or a shared measurement.
+            if n == 0 and cell["bounds"][::2] == target["bounds"][::2]:
+                keys.append(group[0].index)
+        elif group and any(any(c.isalpha() for c in t.text) or _units(t.text) for t in group):
+            labels.append(cell)
+    cursor = target["bounds"][0]
+    section = max((c["bounds"][0] for c in labels if c["bounds"][2] > target["bounds"][2]), default=0)
+    for cell in reversed(above):
+        i, j, k, l = cell["bounds"]
+        if k + 1 != cursor or not words(cell):
+            break
+        if numeric(cell) and j == l and not heads:
+            cursor = i
+            continue
+        if section and i >= section:
+            break
+        if (
+            any(re.search(r"\d", t.text) for t in words(cell))
+            and not any(_units(t.text) or "/" in t.text for t in words(cell))
+            and j == l
+        ):
+            break
+        if heads and (numeric(cell) or not (j <= heads[0]["bounds"][1] and l >= heads[0]["bounds"][3])):
+            break
+        if not numeric(cell) or j < l:
+            if not heads and j < l and cursor < target["bounds"][0]:
+                # Distinguish a numeric child heading from the repeated body column.
+                child = next((c for c in above if c["bounds"][0] == cursor), None)
+                if (
+                    child
+                    and numeric(child)
+                    and not numeric(cell)
+                    and (child["region"][3] - child["region"][1] > 1.4 * (target["region"][3] - target["region"][1]))
+                ):
+                    heads.append(child)
+            heads.insert(0, cell)
+        if len(heads) >= 3:
+            break
+        cursor = i
+
+    def pack(cells):
+        return [dict(bounds=c["bounds"], words=c[view]) for c in cells]
+
+    return dict(bounds=target["bounds"], row_path=pack(labels[:6]), header_path=pack(heads), row_keys=keys)
+
+
+def _context(structure, tokens, label, headers):
+    """Preserve unit scope separately from the larger set of descriptive words."""
+    if not structure:
+        return label, headers, label + headers
+    rows = [[tokens[i] for i in part["words"]] for part in structure["row_path"]]
+    levels = [[tokens[i] for i in part["words"]] for part in structure["header_path"]]
+    if rows:
+        label = [a for group in rows for a in group]
+    if rows and any(part["bounds"][2] > structure["bounds"][2] for part in structure["row_path"]):
+        headers = []
+    if levels:
+        headers = [a for group in levels for a in group]
+    unit_rows = label
+    if rows and len(rows[-1]) == 1 and UNIT.fullmatch(rows[-1][0].text.rstrip(".")):
+        # A dedicated unit cell supersedes dimensions embedded in product descriptions.
+        unit_rows = rows[-1]
+    elif rows and any(_units(t.text) for t in headers):
+        # Do not project embedded ratings in a different product column onto this measurement.
+        unit_rows = [
+            a
+            for group in rows
+            if not any(re.search(r"\d", UNIT_RATIO.sub("", UNIT.sub("", t.text))) for t in group)
+            for a in group
+        ]
+    unit_headers = next((level for level in reversed(levels) if any(_units(t.text) for t in level)), headers)
+    if rows and re.fullmatch(r"[^\W\d_]{1,8}\s*=", rows[-1][-1].text) and any(_units(t.text) for t in label):
+        # A printed assignment starts its own measurement, even under a previous section.
+        unit_headers = []
+    return label, headers, unit_rows + unit_headers
+
+
 def links(result, view):
     """Indices always refer to the original boxes of this view, including all possible sign corrections."""
     raw = result[view].get("boxes", [])
@@ -257,6 +355,8 @@ def links(result, view):
         return dict(status="limit", values=[], titles=[])
     signs = {tuple(s["region"]): i for i, s in enumerate(result[view].get("sign_review", []))}
     rows = _lines(tokens)
+    path = sheet_spans.paths(result, view)
+    indexed = {t.index: t for t in tokens}
     values = []
     for i, row in enumerate(rows):
         for t in row:
@@ -269,22 +369,30 @@ def links(result, view):
             support, headers = _axis(rows, i, t)
             label = [] if tolerance else (_label(row, t) or _slanted_label(rows, i, t))
             extra = _continuation(rows, i, t, label)
+            structure = _structure(path(t.index), indexed, view)
+            label, headers, context = _context(structure, indexed, label + extra, headers)
             inline = _units(t.text)
-            direct = (inline or any(_units(a.text) for a in label + extra)) and any(
+            direct = (inline or any(_units(a.text) for a in label)) and any(
                 sum(c.isalpha() for c in a.text) >= 4 for a in label
             )
-            if not support and not (direct or (tolerance and any(_units(a.text) for a in headers))):
+            scoped = structure and (
+                structure["header_path"] or any(c["bounds"][0] < structure["bounds"][0] for c in structure["row_path"])
+            )
+            if not support and not (
+                direct or scoped and label and not tolerance or (tolerance and any(_units(a.text) for a in headers))
+            ):
                 continue
-            sources = [t] if inline else [*label, *extra, *headers]
+            sources = [t] if inline else context
             units = [dict(source=a.index, text=unit) for a in sources for unit in _units(a.text)]
             link = dict(
                 source=t.index,
-                basis="column" if support else "label_unit",
+                basis="column" if support else "span" if scoped else "label_unit",
                 kind="tag" if tag else "tolerance" if tolerance else "number",
                 line=i + 1,
                 peers=support[:4],
-                left=[a.index for a in label + extra],
-                continuation=[a.index for a in extra],
+                left=[a.index for a in label],
+                **structure,
+                continuation=[a.index for a in extra if a in label],
                 above=[a.index for a in headers],
                 units=units,
                 unit_conflict=len({a["text"] for a in units}) > 1,

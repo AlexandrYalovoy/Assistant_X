@@ -68,6 +68,11 @@ def _point(reading, view, x, y):
         item = dict(link, target=boxes[link["source"]])
         for key in ("left", "above", "continuation", "peers"):
             item[key] = [boxes[i] for i in link.get(key, ())]
+        for key in ("row_path", "header_path"):
+            if key in link:
+                item[key] = [dict(c, words=[boxes[i] for i in c["words"]]) for c in link[key]]
+        if "row_keys" in link:
+            item["row_keys"] = [boxes[i] for i in link["row_keys"]]
         if "sign_review" in link:
             item["sign_review"] = reading[view]["sign_review"][link["sign_review"]]
         matches.append(item)

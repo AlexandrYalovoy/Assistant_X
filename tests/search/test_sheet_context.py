@@ -72,6 +72,16 @@ def test_command_checks_source_before_display(record, capsys, monkeypatch):
     assert not capsys.readouterr().out
 
 
+def test_point_expands_local_paths_without_mutating_the_grid(record):
+    reading = record["readings"]["cpu"]
+    link = dict(source=4, row_keys=[5], header_path=[dict(bounds=[1, 3, 1, 4], words=[2])])
+    reading["links"] = dict(detail=dict(values=[link]))
+    item = sheet_context.at_point(record, 0.5, 0.5)["readings"]["cpu"]["detail"]
+    assert item["header_path"][0]["words"][0][1] == "Outlet"
+    assert item["row_keys"][0][1] == "15"
+    assert link["header_path"][0]["words"] == [2]
+
+
 def test_interpretations_at_point_keep_scale_and_ambiguous_sign_separate(record):
     cpu = record["readings"]["cpu"]
     link = dict(source=4, left=[0, 1], above=[2], peers=[5], sign_review=0)

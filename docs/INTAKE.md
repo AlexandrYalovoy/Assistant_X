@@ -763,3 +763,9 @@ For a paired reading such as `44 lb [20 kg]`, `secondary` keeps the bracketed va
 A possible skewed label must overlap the baseline and carry a unit. Earlier aligned readings can block that association. Lettered variants such as `type A` do not establish an electrical unit. A broken thousands group cannot support an adjacent number.
 
 An equipment abbreviation beside a voltage rating can identify the row. In `MCC 6kV` the rating belongs to the panel name. Verify the unit of the measured quantity independently.
+
+### Spanning cells in sheet review
+
+The optional review result keeps a separate `spans` map. Inclusive one-based bounds run from the top left to the bottom right of a closed rectangle in the expanded crop. Local rules must support all four edges. Open, interrupted and nonrectangular joins can leave gaps. OCR padding may touch a rule, but a word whose core crosses it cannot supply a label.
+
+Point review can expose `row_path`, `header_path` and `row_keys` for the selected engine and scale. A group must cover the entire target range. Numeric row keys remain separate from descriptors. A dedicated unit cell can identify a quantity even when the equipment description mentions other units. These are inspection aids. They never replace printed values, participate in automatic acceptance or change the search index.
