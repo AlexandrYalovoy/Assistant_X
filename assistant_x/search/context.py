@@ -176,6 +176,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible)) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
+    if stats.get("primary_cue") == "catalog_lead":
+        notes.insert(0, "Partial catalog name. Check the manufacturer on the cover. Do not infer a date from metadata.")
+    if stats.get("primary_cue") == "folio_sheet":
+        notes.insert(0, "Printed number inferred from consecutive footers. Verify on the original before citing.")
+    if stats.get("primary_cue") == "drawing_sheet":
+        notes.insert(
+            0, "Check tag spelling, both rows and the lower right title block on the original. OCR may mix scripts."
+        )
     if (limits := stats.get("limit_pages")) and any(p["code"] == limits["code"] for p in page_rows):
         notes.insert(
             0,

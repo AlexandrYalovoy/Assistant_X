@@ -1,0 +1,176 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""Locate a sheet in a bounded, already eligible volume. Treat OCR as a locator only."""
+
+import re
+
+from assistant_x.core.lang import homoglyphs
+from assistant_x.search.project_lookup import DATE, PART, _support, _words
+from assistant_x.search.source_identity import QUOTED
+
+PRINTED = re.compile(
+    r"\b(?:printed\s+(?:page|p\.?)|\u043f\u0435\u0447\u0430\u0442\u043d\w*\s+\u0441\u0442\u0440\w*\.?)\s*(\d{1,5})\b", re.I
+)
+TABLE = re.compile(
+    r"\b(?:table|\u0442\u0430\u0431\u043b\u0438\u0446[\u0430\u0435\u044b\u0443])\s+([^\W\d_]?[.]?\d+(?:\.\d+)*)\b", re.I
+)
+TABULAR = re.compile(r"\b(?:tabulat\w+|tabular|\u0442\u0430\u0431\u043b\u0438\u0447\u043d\w*)\b", re.I)
+ALARMS = re.compile(
+    r"\b(?:alarm\w*|shutdown|\u0430\u0432\u0430\u0440\u0438\w*|\u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\w*)\b",
+    re.I,
+)
+BOUND = re.compile(r"[<>\u2264\u2265]=?\s*[-+]?\d")
+DRAWING = re.compile(
+    r"\b(?:graphic(?:al)?\s+part|\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043a\w*\s+\u0447\u0430\u0441\u0442\w*)\s*(\d{1,3})\b",
+    re.I,
+)
+PART_CODE = re.compile(r"(?<!\w)[^\W\d_]{2,6}\.\d{2}(?:\.\d{2})+(?!\w|\.\d)", re.I)
+TAG = re.compile(r"(?<![\w-])[^\W\d_]{2,6}\d{2,6}(?![\w-]|\.\d)")
+NUMBER = re.compile(r"(?<![\w.,/-])\d{2,6}(?!\w|[.,/-]\d)")
+CATALOG = re.compile(r"\b(?:catalog\w*|\u043a\u0430\u0442\u0430\u043b\u043e\u0433\w*)\b", re.I)
+
+
+def _drawing_title(lib, query, ids, filters):
+    parts = DRAWING.findall(query)
+    keys = PART_CODE.findall(query.casefold())
+    tags = {homoglyphs(v.casefold()) for v in TAG.findall(query)}
+    if len(parts) != 1 or len(keys) != 1 or not 2 <= len(tags) <= 6:
+        return None
+    clause, args = lib._filter_sql(**filters)
+    candidates = lib.con.execute(
+        f"""SELECT DISTINCT d.code,d.title FROM chunks c JOIN docs d ON c.code=d.code
+        WHERE c.id IN ({",".join("?" * len(ids))}) {clause}""",
+        [*ids, *args],
+    )
+    matches = []
+    for code, title in candidates:
+        title = title or ""
+        if parts != DRAWING.findall(title) or keys[0] not in PART_CODE.findall(title.casefold()):
+            continue
+        if not all(name.casefold() in title.casefold() for name in QUOTED.findall(query)):
+            continue
+        if not set(re.findall(r"\b[^\W\d_]{2,8}-\d+\b", query.casefold())) <= set(
+            re.findall(r"\b[^\W\d_]{2,8}-\d+\b", title.casefold())
+        ):
+            continue
+        matches.append(code)
+    return (matches[0], tags) if len(matches) == 1 else None
+
+
+def _footer(text):
+    tail = text.rstrip().split("\n")[-1].strip()
+    return int(tail) if re.fullmatch("[0-9]{1,5}", tail) else None
+
+
+def _unique(scores):
+    if not scores:
+        return None
+    best = max(scores.values())
+    wins = [p for p, v in scores.items() if v == best]
+    return wins[0] if len(wins) == 1 else None
+
+
+def _locate(lib, code, query, topical, tags, mode):
+    if mode == "folio":
+        numbers = PRINTED.findall(query)
+        if len(numbers) != 1 or re.search(r"\bPDF\s*\d", query, re.I):
+            return None
+        wanted = int(numbers[0])
+        tails = {
+            p: _footer(t or "") for p, t in lib.con.execute("SELECT page,substr(text,-100) FROM pages WHERE code=?", [code])
+        }
+        locations = [p for p, v in tails.items() if v == wanted]
+        if len(locations) != 1:
+            return None
+        p = locations[0]
+        if not any(tails.get(p + d) == wanted + d for d in (-1, 1)):
+            return None
+        text = lib.page_text(code, p) or ""
+        requested = TABLE.findall(query.casefold())
+        return p if set(requested) <= set(TABLE.findall(text.casefold())) and len(_support(topical, text)) >= 2 else None
+
+    values = set(NUMBER.findall(query))
+    refs = TABLE.findall(query.casefold())
+    if mode == "table" and (len(refs) > 1 or (not refs and len(values) < 2)):
+        return None
+    scores = {}
+    for p, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code]):
+        if not text:
+            continue
+        if mode == "drawing":
+            if tags <= {homoglyphs(v.casefold()) for v in TAG.findall(text)}:
+                scores[p] = 1
+        elif text.count("|") >= (4 if mode == "alarm" else 6):
+            if mode == "alarm":
+                for row in text.splitlines():
+                    if row.startswith("|") and sum(bool(BOUND.match(cell.strip())) for cell in row.split("|")) >= 2:
+                        hits = _support(topical, row)
+                        if len(hits) >= 2 and sum(t.isalpha() for t in hits) >= 2:
+                            scores[p] = max(scores.get(p, 0), len(hits))
+            elif (refs and refs[0] in TABLE.findall(text.casefold())) or (not refs and values <= set(NUMBER.findall(text))):
+                if len(hits := _support(topical, text)) >= 4 and sum(t.isalpha() for t in hits) >= 3:
+                    scores[p] = len(hits)
+    return _unique(scores)
+
+
+def select(lib, query, rows, filters, named, lexical, anchors):
+    if not lexical or len(query) > 600 or DATE.search(query) or PART.search(query) or len(named) > 1:
+        return None, []
+    ids = lexical[:200]
+    tags = set()
+    if named:
+        code = named[0]
+        if PRINTED.search(query):
+            mode = "folio"
+        elif TABLE.search(query) or TABULAR.search(query):
+            mode = "table"
+        elif ALARMS.search(query) and not anchors:
+            mode = "alarm"
+        else:
+            return None, []
+    elif DRAWING.search(query) and set(anchors) <= {"title"}:
+        if not (source := _drawing_title(lib, query, ids, filters)):
+            return None, []
+        code, tags = source
+        mode = "drawing"
+    elif not anchors and CATALOG.search(query) and len(names := QUOTED.findall(query)) == 1:
+        # A shortened catalog name is only a lead. Require the top lexical page and strong topic evidence.
+        lead = rows.get(ids[0])
+        if not lead or lead["kind"] != "text" or not lead.get("page") or not names[0].isalpha():
+            return None, []
+        code = lead["code"]
+        mode = "catalog"
+    else:
+        return None, []
+    clause, args = lib._filter_sql(**filters)
+    doc = lib.con.execute(
+        f"SELECT d.title,d.year FROM docs d WHERE d.code=? AND d.pages BETWEEN 7 AND 320 {clause}", [code, *args]
+    ).fetchone()
+    if not doc:
+        return None, []
+    title = doc[0] or ""
+    years = set(re.findall(r"\b(?:19|20)\d{2}\b", query))
+    if years - {str(doc[1]), *re.findall(r"\b(?:19|20)\d{2}\b", title)}:
+        return None, []
+    terms = _words(query)
+    topical = terms - _support(terms, title) - years
+    if mode == "catalog":
+        name = names[0].casefold()
+        if not CATALOG.search(title) or not any(
+            name.endswith(s) and len(s) < len(name) for s in re.findall(r"\b[^\W\d_]{6,}\b", title.casefold())
+        ):
+            return None, []
+        if any(r["code"] != code and name in (r.get("title") or "").casefold() for r in rows.values()):
+            return None, []
+        body = lib.page_text(code, lead["page"]) or ""
+        if body.count("|") < 6 or len(_support(topical, body)) < 7:
+            return None, []
+        return "catalog_lead", [ids[0]]
+    page = _locate(lib, code, query, topical, tags, mode)
+    if page:
+        hit = lib.con.execute(
+            "SELECT id FROM chunks WHERE code=? AND page=? AND kind='text' ORDER BY id LIMIT 1", [code, page]
+        ).fetchone()
+        if hit:
+            return mode + "_sheet", [hit[0]]
+    return None, []

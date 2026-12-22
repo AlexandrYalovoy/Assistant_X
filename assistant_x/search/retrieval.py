@@ -718,15 +718,19 @@ class Library:
             selective
             and review_path
             and type(stats.get("ocr_review")) is int
-            and not (stats.get("primary_cue") or stats.get("source_anchors"))
+            and not stats.get("primary_cue")
+            and set(stats.get("source_anchors", ())) <= {"title", "caption"}
         ):
-            from assistant_x.search import long_passage, project_lookup
+            from assistant_x.search import long_passage, project_lookup, sheet_locator
 
-            preferred = project_lookup.select(self, query, rows, flt, named, lexical=lists[0])
-            cue = "short_project"
-            if not preferred:
-                preferred = long_passage.find(self, query, rows, flt, named, lists[0], stats=stats)
-                cue = "volume_passage"
+            anchors = stats.get("source_anchors", ())
+            cue, preferred = sheet_locator.select(self, query, rows, flt, named, lists[0], anchors)
+            if not preferred and not anchors:
+                preferred = project_lookup.select(self, query, rows, flt, named, lexical=lists[0])
+                cue = "short_project"
+                if not preferred:
+                    preferred = long_passage.find(self, query, rows, flt, named, lists[0], stats=stats)
+                    cue = "volume_passage"
             if preferred:
                 rows.update(self._search_rows([i for i in preferred if i not in rows]))
                 if all(i in rows for i in preferred):

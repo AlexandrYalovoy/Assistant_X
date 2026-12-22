@@ -1,0 +1,110 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+import sqlite3
+from types import SimpleNamespace
+
+import pytest
+
+from assistant_x.search.sheet_locator import select
+
+
+@pytest.fixture
+def sheets():
+    db = sqlite3.connect(":memory:")
+    db.executescript("""
+    CREATE TABLE docs(code,title,pages,year);
+    CREATE TABLE chunks(id INTEGER PRIMARY KEY, code,page,kind);
+    CREATE TABLE pages(code,page,text);
+    """)
+    rows = {}
+
+    def put(code, title, *pages):
+        db.execute("INSERT INTO docs VALUES (?,?,?,?)", [code, title, max(len(pages), 7), 2025])
+        for p, body in enumerate(pages, 1):
+            db.execute("INSERT INTO pages VALUES (?,?,?)", [code, p, body])
+            cid = db.execute("INSERT INTO chunks(code,page,kind) VALUES (?,?,'text')", [code, p]).lastrowid
+            rows[cid] = dict(code=code, title=title, page=p, kind="text")
+
+    def text(code, p):
+        return db.execute("SELECT text FROM pages WHERE code=? AND page=?", [code, p]).fetchone()[0]
+
+    def where(year=None):
+        return (" AND d.year=?", [year]) if year else ("", [])
+
+    lib = SimpleNamespace(con=db, page_text=text, _filter_sql=where)
+
+    def find(q, named=(), anchors=(), **filters):
+        return select(lib, q, rows, filters, named, list(rows), anchors)
+
+    try:
+        yield put, find
+    finally:
+        db.close()
+
+
+def test_printed_table_requires_consecutive_folios_and_matching_table(sheets):
+    put, find = sheets
+    put("A", "Manual", "Table C.1 pressure\n17", "Table C.1 gas pressure\n18", "Table C.1 pressure\n35")
+    q = "Gas pressure table C.1 printed page 18"
+    assert find(q, ["A"]) == ("folio_sheet", [2])
+    for other in [q.replace("18", "35"), q.replace("C.1", "C.2"), q + " PDF 3", q + " 2023"]:
+        assert find(other, ["A"]) == (None, [])
+    assert not find(q, ["A"], year=2022)[1]
+    put("B", "Notes", "gas pressure\n17", "gas pressure\n18", "gas pressure\n18")
+    assert not find("Gas pressure printed page 18", ["B"])[1]
+
+
+def test_table_numbers_need_topic_evidence_and_ties_are_not_resolved(sheets):
+    put, find = sheets
+    row = "|minimum|maximum|absolute|air|temperature|limit|"
+    put("A", "Conditions", "Table 4 |motor|oil|level|value|flow|", "Table 4 " + row)
+    q = "Table 4 minimum maximum absolute air temperature"
+    assert find(q, ["A"], ["caption"]) == ("table_sheet", [2])
+    assert not find(q.replace("4", "41"), ["A"])[1]
+    assert not find(q, ["A", "B"])[1]
+    put("B", "Conditions", "Table 4 " + row, "Table 4 " + row)
+    assert not find(q, ["B"])[1]
+
+
+def test_implicit_table_and_trip_row(sheets):
+    put, find = sheets
+    put("A", "Manual", "|load|spring stiffness|factor|36|25|1000|", "|lube oil level|low|<250|<100|")
+    assert find("Tabular spring stiffness load factor 36 25 1000", ["A"])[1] == [1]
+    assert not find("Tabular spring stiffness load factor 37 25 1000", ["A"])[1]
+    assert find("Oil level alarm and shutdown", ["A"])[1] == [2]
+    assert not find("Discharge gas alarm", ["A"])[1]
+
+
+def test_drawing_needs_exact_part_project_and_both_tags_on_one_sheet(sheets):
+    put, find = sheets
+    title = "Field Atlas PR-734 AB.02.15 Graphic part 3"
+    put("A", title, "PT330 FT137", "\u0420\u0422330 FT138")
+    put("B", title.replace("part 3", "part 2"), "PT330 FT138")
+    q = 'PR-734 "Atlas" AB.02.15 graphic part 3 PT330 and FT138'
+    assert find(q, anchors=["title"]) == ("drawing_sheet", [2])
+    for old, new in [
+        ("330", "33"),
+        ("138", "139"),
+        ("138", "138A"),
+        ("Atlas", "North"),
+        ("734", "733"),
+        ("15", "16"),
+        ("3 PT", "4 PT"),
+    ]:
+        assert not find(q.replace(old, new))[1]
+    assert not find(q, year=2024)[1]
+    put("C", title, "PT330 FT138")
+    assert not find(q)[1]
+
+
+def test_catalog_support_is_a_lead_and_must_yield_to_full_company_name(sheets):
+    put, find = sheets
+    title = "Pump catalog (Hydraulics)"
+    put("A", title, "|twin|seals|fluid|sulfur|gas|volume|pressure|limits|mass|")
+    q = 'Pump catalog "AxialHydraulics" twin seals fluid sulfur gas volume pressure limits mass'
+    assert find(q) == ("catalog_lead", [1])
+    assert not find(q.replace("Axial", "Other").split("fluid")[0])[1]
+    assert not find(q, year=2024)[1]
+    put("B", "AxialHydraulics catalog", "none")
+    assert not find(q)[1]
