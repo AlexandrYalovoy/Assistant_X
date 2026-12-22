@@ -384,7 +384,7 @@ def main(argv=None):
     if cmd in HELP and wants_help(rest):  # help only: no workspace made, no server started, no lock taken
         print(HELP[cmd])
         return 0
-    if cmd != "--version" and not (cmd == "build" and "--plan" in rest):
+    if cmd != "--version" and not ((cmd == "build" and "--plan" in rest) or (cmd == "check" and "--ocr-queue" in rest)):
         take_over()
     if cmd == "init":
         return init(rest)

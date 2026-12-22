@@ -9,7 +9,7 @@ Usage: assistant-x check [--config assistant_x.toml] [--all] [--no-files]
   --all       show every case, not the first 10 of each kind
   --no-files  do not look for the originals in library (e.g. on a copy of the index without the library)"""
 
-import argparse, collections, os
+import argparse, collections, json, os
 from pathlib import Path
 from assistant_x.core import card as C
 from assistant_x.core import config as settings
@@ -254,9 +254,19 @@ def main():
     ap.add_argument("--config")
     ap.add_argument("--all", action="store_true")
     ap.add_argument("--no-files", action="store_true")
+    ap.add_argument("--ocr-queue", action="store_true", help="summarize OCR review reasons as JSON, --all adds page IDs")
     ap.add_argument("--storage", action="store_true", help="verify database page counts and full-text references")
     ap.add_argument("--deep", action="store_true", help="compare stored pages and fragments to the source files")
     a = ap.parse_args()
+    if a.ocr_queue:
+        from assistant_x.core import lock
+        from assistant_x.search import ocr_queue
+
+        if a.no_files or a.storage or a.deep:
+            ap.error("--ocr-queue only accepts --config and --all")
+        with lock.heavy_task("OCR review queue"):
+            print(json.dumps(ocr_queue.review(load_config(a.config), a.all), sort_keys=True))
+        return
     cfg = load_config(a.config)
     if a.storage or a.deep:
         from assistant_x.core.common import next_db

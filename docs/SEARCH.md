@@ -95,6 +95,16 @@ build minimum or the current database, WAL and vectors, whichever is greater. Al
 temporary files, the vector cache and ANN. The ID identifies the index inputs and active generation. It does not
 certify the original files, approve a build or guarantee search quality.
 
+### Separate OCR review
+
+`assistant-x check --ocr-queue` reads one **active** database snapshot and reports JSON counts. It does not run OCR.
+Check the update marker, stale and pending flags first. Each selected page counts once in either `review_pages`
+(blank, short, low recognition score or a quality flag) or `sample_pages` (table or formula flags alone).
+Reasons can overlap. Documents or parts with no indexed pages are counted separately in `without_pages`.
+`--all` adds private document codes, page numbers, indexed page hashes and reasons. Keep this output local.
+A null page means inspect the original for its actual pages. Verify the row, header, signs, units and drawing title
+block on the original before proposing any corrections. A short page or a table flag alone does not justify rewriting it.
+
 ### Guarded full build
 
 First rehearse on a separate copy. Verify a consistent backup outside the workspace, including the cards, texts,
