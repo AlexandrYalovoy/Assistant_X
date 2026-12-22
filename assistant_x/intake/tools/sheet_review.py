@@ -35,30 +35,41 @@ def _focus(page, scan):
     return replace(scan, pixels=pixels, dpi=dpi, region=area)
 
 
-def _read(scan, session, *, detail):
+def _read(scan, session, *, detail, turn=0):
+    import numpy as np
+    from assistant_x.intake.tools.cuda_ocr import rotate_box
+
+    if turn:
+        scan = replace(scan, pixels=np.rot90(scan.pixels, turn // 90).copy())
     area = scan.region if detail else (0, 0, 1, 1)
     pixels = scan.pixels
     meta = dict(dpi=scan.dpi, size=list(reversed(pixels.shape)), image_sha256=hashlib.sha256(pixels).hexdigest())
     if session is None:
         words = sheet_ocr._cpu(scan, None, meta, psm=11 if detail else 3)
     else:
-        words = session.boxes(pixels, [0, 0, 1, 1], meta)
+        words = session.boxes(pixels, [0, 0, 1, 1], meta, sheet=True)
         if meta.get("gpu_check", {}).get("status") == "inference_failed" and min(pixels.shape) >= 32:
             # Keep the original for geometry. Sample at pixel centers and retain the hash of each attempt.
-            import numpy as np
-
             h, w = pixels.shape
             reduced = pixels[np.ix_(*[np.arange(1, n, 2) for n in (h, w)])]
             meta["first_attempt"] = meta.pop("gpu_check")
             meta["retry_size"] = list(reversed(reduced.shape))
-            words = session.boxes(reduced, [0, 0, 1, 1], meta)
-    boxes = [(region_ocr._rect(area, box), text) for box, text in words]
-    meta.update(boxes=boxes)
+            words = session.boxes(reduced, [0, 0, 1, 1], meta, sheet=True)
+
+    def displayed(box):
+        # Undo the operator's counterclockwise turn in normalized coordinates.
+        return [min(1, max(0, x)) for x in region_ocr._rect(area, rotate_box(box, 1, 1, turn))]
+
+    boxes = [(displayed(box), text) for box, text in words]
+    meta.update(boxes=boxes, turn=turn)
     if detail:
         mask, cols, lines = region_ocr._geometry(pixels)
         grid = []
         if 2 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(cols) - 1) * (len(lines) - 1) <= 160:
-            grid = region_ocr._grid(mask, cols, lines, [], area)
+            grid = region_ocr._grid(mask, cols, lines, [], [0, 0, 1, 1])
+            for row in grid:
+                for cell in row:
+                    cell["region"] = displayed(cell["region"])
         matches = cell_gpu.enclosed(boxes, grid)
         for (i, j), value in matches.items():
             grid[i][j].update(text=value["text"], state="candidate", box=value["region"])
@@ -66,8 +77,10 @@ def _read(scan, session, *, detail):
     return meta
 
 
-def review(page, digest, *, region=None, session=None):
+def review(page, digest, *, region=None, session=None, turn=0):
     """Call inside heavy_task with a bound PDF. Supply a full comparison session for a separate GPU run."""
+    if type(turn) is not int or turn not in (0, 90, 180, 270):
+        raise ValueError("Expected a quarter turn in degrees")
     if region is None:
         region = title_block(page.rect)
     x, y, u, v = region
@@ -88,7 +101,7 @@ def review(page, digest, *, region=None, session=None):
     )
     try:
         focus = _focus(page, scan)
-        result["detail"] = _read(focus, session, detail=True) if focus else dict(status="limit")
+        result["detail"] = _read(focus, session, detail=True, turn=turn) if focus else dict(status="limit")
     except (OSError, RuntimeError, ValueError, MemoryError):
         result["detail"] = dict(status="unavailable")
     return result

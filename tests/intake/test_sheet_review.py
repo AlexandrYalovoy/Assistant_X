@@ -12,7 +12,7 @@ DIGEST = "a" * 64
 
 
 def fake_gpu(words):
-    return SimpleNamespace(enabled=True, selective=False, boxes=lambda pixels, area, meta: words)
+    return SimpleNamespace(enabled=True, selective=False, boxes=lambda pixels, area, meta, *, sheet: words)
 
 
 def test_rotated_sheet_and_stamp_keep_both_scales(monkeypatch):
@@ -108,3 +108,41 @@ def test_only_a_bound_image_failure_can_retry_and_reuse_worker(monkeypatch, tmp_
         assert list(reversed(calls[1])) == sheet["retry_size"]
         assert sheet["gpu_check"]["status"] == "checked"
         assert result["detail"]["gpu_check"]["reused"]
+
+
+@pytest.mark.parametrize("turn,origin", [(90, (0.7, 0.1)), (180, (0.8, 0.7)), (270, (0.2, 0.8))])
+def test_operator_turn_only_moves_detail_back_to_display(turn, origin):
+    with fitz.open() as doc:
+        page = doc.new_page(width=700, height=400)
+        result = sheet_review.review(
+            page, DIGEST, turn=turn, region=[0, 0, 1, 1], session=fake_gpu([([0.1, 0.2, 0.2, 0.3], "37")])
+        )
+        assert result["sheet"]["boxes"][0][0][:2] == [0.1, 0.2]
+        assert result["detail"]["boxes"][0][0][:2] == pytest.approx(origin, abs=0.001)
+        with pytest.raises(ValueError):
+            sheet_review.review(page, DIGEST, turn=45)
+
+
+def test_worker_already_returns_display_boxes_only_for_sheet_review():
+    import hashlib
+    import numpy as np
+    from assistant_x.intake.tools import cell_gpu, cuda_ocr
+
+    pixels = np.zeros((80, 200), dtype=np.uint8)
+    data = dict(
+        device="cuda:0",
+        model=cuda_ocr.MODEL_ID,
+        sha256=hashlib.sha256(pixels).hexdigest(),
+        rotation=270,
+        lines=[dict(box=[160, 10, 190, 70], text="30-42", confidence=0.98)],
+    )
+    args = (data, pixels, [0, 0, 1, 1])
+    assert cell_gpu._boxes(*args, sheet=True) == [([0.8, 0.125, 0.95, 0.875], "30-42")]
+    with pytest.raises(ValueError):
+        cell_gpu._boxes(*args)
+    for bad in (True, 90.0, 45, 360):
+        data["rotation"] = bad
+        with pytest.raises(ValueError):
+            cell_gpu._boxes(*args, sheet=True)
+    data.update(rotation=0, lines=[])
+    assert cell_gpu._boxes(*args, sheet=True) == []

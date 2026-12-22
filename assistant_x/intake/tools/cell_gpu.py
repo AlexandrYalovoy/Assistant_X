@@ -11,14 +11,18 @@ import time
 from assistant_x.core import env, lock, proc
 
 
-def _boxes(data, pixels, region):
+def _boxes(data, pixels, region, *, sheet=False):
     """Validate before mapping any detector coordinates onto the displayed sheet."""
     from assistant_x.intake.tools import cuda_route
     from assistant_x.intake.tools.region_ocr import _rect
 
-    if data.get("error") or data.get("rotation", 0) != 0 or data["sha256"] != hashlib.sha256(pixels.tobytes()).hexdigest():
+    rotation = data.get("rotation", 0)
+    if type(rotation) is not int or rotation not in ((0, 90, 180, 270) if sheet else (0,)):
+        raise ValueError("Unexpected rotation")
+    if data.get("error") or data["sha256"] != hashlib.sha256(pixels.tobytes()).hexdigest():
         raise ValueError("Unaligned GPU reading")
-    cuda_route.reading(data, pixels.shape)
+    # The worker has already mapped quarter turns back into the submitted image.
+    cuda_route.reading(data, pixels.shape, allow_empty=sheet)
     h, w = pixels.shape
     boxes = []
     for item in data["lines"]:
@@ -108,7 +112,7 @@ class Session:
             primary["gpu_check"]["reason"] = reason
         return matches
 
-    def boxes(self, pixels, region, primary):
+    def boxes(self, pixels, region, primary, *, sheet=False):
         if not self.enabled:
             return []
         from assistant_x.intake.tools import cuda_route
@@ -129,8 +133,11 @@ class Session:
             if data == {"error": "inference_failed", "sha256": hashlib.sha256(pixels).hexdigest()}:
                 meta.update(status="inference_failed", image_sha256=data["sha256"])
                 return []
-            readings = _boxes(data, pixels, region)
-            meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
+            readings = _boxes(data, pixels, region, sheet=sheet)
+            status = "checked" if any(text for _, text in readings) else "unread"
+            meta.update(status=status, model=data["model"], image_sha256=data["sha256"], device=data["device"])
+            if sheet:
+                meta["rotation"] = data.get("rotation", 0)
             return readings
         except (lock.Busy, BlockingIOError):
             meta["status"] = "busy"
