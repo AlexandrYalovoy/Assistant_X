@@ -18,6 +18,35 @@ from tests.search.test_rebuild import run
 from tests.search.test_rebuild_plan import invoke
 
 
+def test_sheet_readers_only_open_a_session_for_comparison(monkeypatch):
+    from assistant_x.intake.tools import cell_gpu, sheet_review
+    from assistant_x.server.page_layout import sheet_readers
+
+    sessions = []
+
+    class Session:
+        def __init__(self):
+            sessions.append(self)
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(cell_gpu, "Session", Session)
+    monkeypatch.setattr(sheet_review, "review", lambda page, digest, session=None: (page, digest, session))
+    with sheet_readers(compare=False) as readers:
+        assert list(readers) == ["cpu"] and readers["cpu"](1, "a") == (1, "a", None)
+    assert not sessions
+    with pytest.raises(OSError, match="page changed"), sheet_readers(compare=True) as readers:
+        assert list(readers) == ["cpu", "gpu"]
+        for page in (1, 2):
+            assert readers["cpu"](page, "b") == (page, "b", None)
+            assert readers["gpu"](page, "b") == (page, "b", sessions[0])
+        assert not sessions[0].closed
+        raise OSError("page changed")
+    assert len(sessions) == 1 and sessions[0].closed
+
+
 @pytest.fixture
 def trial(tmp_path, monkeypatch):
     config = make_library(str(tmp_path / "copy"))

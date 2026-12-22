@@ -4,6 +4,7 @@
 """Bounded observations on the original PDF. All returned regions use the displayed, rotated sheet."""
 
 from contextlib import closing, contextmanager
+from functools import partial
 import hashlib
 import json
 import os
@@ -18,6 +19,20 @@ MAX_SEGMENTS = 1200
 MAX_WORDS = 5000
 MAX_TABLE_CELLS = 240
 SNAPSHOT_LIMIT = 64 * 2**20
+
+
+@contextmanager
+def sheet_readers(*, compare):
+    """Keep one optional comparison session for a batch of bound PDF sheets."""
+    from assistant_x.intake.tools import sheet_review
+
+    if not compare:
+        yield {"cpu": sheet_review.review}
+        return
+    from assistant_x.intake.tools import cell_gpu
+
+    with closing(cell_gpu.Session()) as session:
+        yield {"cpu": sheet_review.review, "gpu": partial(sheet_review.review, session=session)}
 
 
 @contextmanager

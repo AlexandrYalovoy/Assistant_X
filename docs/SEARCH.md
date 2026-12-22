@@ -593,3 +593,5 @@ Language folding reuses the ordered substitution rules for the active profile. O
 Run `python -m pytest -s tests/search/test_service.py::test_concurrent_reader_recovery_under_load` for a recovery drill. Six reader clients use a temporary miniature library and an isolated service. The test terminates only that service three times between bursts, compares the page contents and checks that a replacement client can join the surviving service.
 
 In selective OCR search a short project file leading word search can retain a page when its title is unique among the candidates, a number or acronym supports it, and at least three additional terms identify a single best page. An exact designation with an explicit appendix can also recover a missing sheet. Date, scope, ambiguity and visibility checks still apply.
+
+For selected sheets during a guarded rebuild, CPU review opens no GPU session. Comparison shares one session across the batch and closes it even if a sheet fails validation. The search index still checks each CPU and GPU image hash before accepting the review record.

@@ -65,27 +65,19 @@ def _encode(value):
 
 
 def populate(cfg, con, manifest):
-    from assistant_x.intake.tools import cell_gpu, sheet_review
-    from assistant_x.server.page_layout import snapshot
+    from assistant_x.server.page_layout import sheet_readers, snapshot
 
     con.execute("CREATE TABLE sheet_evidence(code TEXT,page INTEGER,payload TEXT NOT NULL,PRIMARY KEY(code,page))")
-    engines = ["cpu", "gpu"] if manifest["engine"] == "compare" else ["cpu"]
     checks = []
-    with closing(cell_gpu.Session()) as session:
+    with sheet_readers(compare=manifest["engine"] == "compare") as readers:
         for job in manifest["sheets"]:
             code, page = job["code"], job["page"]
             path, identity = _source(cfg, con, code, page)
             with snapshot(path, lambda: None, bind=True) as (doc, digest):
                 _require(digest == job["sha256"] and doc.is_pdf and not doc.needs_pass and page <= len(doc))
                 results = {}
-                for engine in engines:
-                    result = sheet_review.review(
-                        doc[page - 1],
-                        digest,
-                        region=job.get("region"),
-                        turn=job.get("turn", 0),
-                        session=session if engine == "gpu" else None,
-                    )
+                for engine, read in readers.items():
+                    result = read(doc[page - 1], digest, region=job.get("region"), turn=job.get("turn", 0))
                     _require(result.get("status") == "review_required")
                     key = "gpu_check" if engine == "gpu" else "cpu"
                     for view in ("sheet", "detail"):
