@@ -3,6 +3,7 @@
 """Locate short project attachments by printed identifiers before generic subject recommendations."""
 
 import re
+from decimal import ROUND_HALF_UP, Decimal
 
 from assistant_x.core import common
 
@@ -64,6 +65,56 @@ def paired_tax_totals(query, text):
         )
         labels.update(re.findall(r"total(excl|incl)(?:uding|\.)?vat", line))
     return {"\u0431\u0435\u0437", "\u0441"} <= labels or {"excl", "incl"} <= labels
+
+
+# Only compare adjacent totals that independently state their tax rate and currency.
+# Keep column delimiters in the amount so two cells can never be joined into one price.
+_PRICED = re.compile(
+    r"(?P<rate>[0-9]{1,2}(?:[.,][0-9]{1,2})?)\s*%\s*,?\s*(?:\u0440\u0443\u0431\.?|rub)\s*:?\s*\|\s*"
+    r"(?P<amount>(?:[0-9]{1,3}(?:\s[0-9]{3}){1,4}|[0-9]{1,15})[,.][0-9]{2})\s*\|?\s*$"
+)
+_NET = {
+    "\u0438\u0442\u043e\u0433\u043e\u0431\u0435\u0437" + word + "\u043d\u0434\u0441"
+    for word in ("", "\u0443\u0447\u0435\u0442\u0430")
+}
+_GROSS = {
+    "\u0438\u0442\u043e\u0433\u043e\u0441" + word + "\u043d\u0434\u0441"
+    for word in ("", "\u0443\u0447\u0435\u0442\u043e\u043c")
+}
+
+
+def tax_arithmetic(text):
+    """A consistency check on extracted figures only. The image is the authority."""
+    candidates = []
+    for i, raw in enumerate(text.splitlines()):
+        line = raw.casefold().replace("\u0451", "\u0435").replace("*", "")
+        if "%" not in line or "|" not in line:
+            continue
+        match = _PRICED.search(line)
+        if not match:
+            continue
+        label = re.sub(r"[\s|]+", "", line[: match.start()])
+        if label not in _NET and label not in _GROSS:
+            continue
+        amount = Decimal("".join(match["amount"].split()).replace(",", "."))
+        rate = Decimal(match["rate"].replace(",", "."))
+        candidates.append((i, label in _NET, rate, amount))
+    if len(candidates) != 2:
+        return None
+    (start, net_first, rate, net), (end, net_last, other, gross) = candidates
+    if not net_first or net_last or end != start + 1 or rate != other or not rate or not net or not gross:
+        return None
+    calculated = (net * (100 + rate) / 100).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    if calculated != gross:
+        return (
+            f"Possible arithmetic discrepancy in RUB. Extracted net {net:.2f} at {rate}% gives {calculated:.2f} gross. "
+            f"Extracted gross {gross:.2f} minus calculated gross = {gross - calculated:+.2f}. "
+            "Check both rows on the original. If confirmed, report the printed total AND the discrepancy separately."
+        )
+    return (
+        f"Extracted net {net:.2f} RUB at {rate}% gives {calculated:.2f} RUB, matching the extracted gross. "
+        "Check the rate, scope and both amounts on the original image before citing."
+    )
 
 
 def _words(text):

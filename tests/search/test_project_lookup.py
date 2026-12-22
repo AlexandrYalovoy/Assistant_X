@@ -91,3 +91,33 @@ def test_only_a_full_long_title_can_precede_generic_norms():
     assert lookup.title_in_query("Drawing " + title + ", please", title)
     assert not lookup.title_in_query("Drawing for ASME testing", title)
     assert not lookup.title_in_query("Drawing for ASME testing", "ASME testing")
+
+
+def test_check_paired_printed_totals_does_not_replace_the_source():
+    net = "||**\u0418\u0422\u041e\u0413\u041e**|\u0431\u0435\u0437\u0443\u0447\u0435\u0442\u0430|\u041d\u0414\u0421 15%, \u0440\u0443\u0431.:|**1 200,00**|"
+    gross = net.replace(
+        "\u0431\u0435\u0437\u0443\u0447\u0435\u0442\u0430", "\u0441 \u0443\u0447\u0451\u0442\u043e\u043c"
+    ).replace("1 200,00", "1 375,00")
+    text = net + "\n" + gross
+    note = lookup.tax_arithmetic(text)
+    assert "1380.00" in note and "-5.00" in note and "1375.00" in note
+    assert "+5.00" in lookup.tax_arithmetic(text.replace("1 375", "1 385"))
+    assert "matching" in lookup.tax_arithmetic(text.replace("1 375", "1 380"))
+    rounded = text.replace("1 200,00", "0,10").replace("1 375,00", "0,12")
+    assert "matching" in lookup.tax_arithmetic(rounded)
+    for invalid in (
+        text.replace("1 375", "1|375"),
+        text.replace("15%", "10%", 1),
+        text.replace("\u0440\u0443\u0431.", "USD", 1),
+        text + "\n" + gross,
+        text.replace("\n", "\nNext table\n"),
+        text.replace("1 375", "1 37O"),
+        gross + "\n" + net,
+    ):
+        assert lookup.tax_arithmetic(invalid) is None
+    from assistant_x.search import context
+
+    page = dict(code="E-00012", pdf_page=3, text=text)
+    result = dict(query="Total including VAT?", pages=[page], matches=[])
+    out = context.for_agent(result)["pages"][0]
+    assert out["totals_check"] == note and out["text"] == text and "totals_check" not in page
