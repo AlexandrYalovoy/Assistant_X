@@ -129,3 +129,118 @@ def test_a_call_that_timed_out_is_not_sent_again(machine, monkeypatch):
         assert len(fake.calls) == 1  # once: it may be running in the service
     finally:
         fake.close()
+
+
+@pytest.mark.parametrize(
+    "fault", ["disconnect", "empty", "invalid", "stream", "stray", "truncated", "wrong_id", "partial", "expired"]
+)
+@pytest.mark.parametrize("action", ["answer_context", "export_references"])
+def test_service_disconnect(machine, action, fault):
+    requests = []
+
+    class H(BaseHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+        def do_GET(self):
+            self.reply(dict(pid=4242))
+
+        def reply(self, obj, session=None):
+            self.send_response(200)
+            if session:
+                self.send_header("Mcp-Session-Id", session)
+            self.end_headers()
+            self.wfile.write(json.dumps(obj).encode())
+
+        def do_POST(self):
+            msg = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            method = msg["method"]
+            requests.append((method, self.headers.get("Mcp-Session-Id")))
+            if method == "initialize":
+                return self.reply(dict(id=msg["id"], result=dict(protocolVersion="2025-06-18")), str(len(requests)))
+            if method == "notifications/initialized":
+                self.send_response(202)
+                self.end_headers()
+                return
+            if len(requests) > 3:
+                return self.reply(dict(id=msg["id"], result=dict(content=[])))
+            if fault == "disconnect":
+                return
+            if fault == "wrong_id":
+                return self.reply(dict(id=99, result={}))
+            self.send_response(404 if fault == "expired" else 200)
+            if fault in ("stream", "partial", "stray"):
+                self.send_header("Content-Type", "text/event-stream")
+            if fault == "truncated":
+                self.send_header("Content-Length", "100")
+            self.end_headers()
+            if fault in ("invalid", "truncated"):
+                self.wfile.write(b'{"id":')
+            if fault == "stray":
+                self.wfile.write(b'data: {"id":99,"result":{}}\n\n')
+            if fault == "partial":
+                self.wfile.write(b'data: {"method":"notifications/progress"}\n\n')
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), H) as server:
+        threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True).start()
+        out = Out()
+        b = bridge.Bridge(toolset="one_reader", out=out)
+        b.info = lambda: dict(port=server.server_port, pid=4242)
+        b.handle(dict(id=1, method="tools/call", params=dict(name="library", arguments=dict(action=action))))
+        if fault == "partial":
+            assert out.q.get_nowait()["method"] == "notifications/progress"
+        done = out.q.get_nowait()
+        replay = fault == "expired" or (action == "answer_context" and fault != "partial")
+        assert done["id"] == 1 and ("result" in done) == replay
+        assert requests[:3] == [("initialize", None), ("notifications/initialized", "1"), ("tools/call", "1")]
+        assert requests[3:] == (
+            [("initialize", None), ("notifications/initialized", "4"), ("tools/call", "4")] if replay else []
+        )
+        assert not b.calls and out.q.empty()
+        server.shutdown()
+
+
+def test_concurrent_failures_share_one_new_session(machine):
+    gate = threading.Barrier(2)
+    out = Out()
+    b = bridge.Bridge(out=out)
+    b.upstream = True
+    b.healthy = lambda info: True
+    init = []
+
+    def post(msg, info=None, sink=None):
+        if msg["method"] == "initialize":
+            init.append(msg)
+            return [dict(id=msg["id"], result=dict(protocolVersion="2025-06-18"))]
+        if msg["method"] == "notifications/initialized":
+            return []
+        if not b.generation:
+            gate.wait(5)
+            raise bridge.Interrupted()
+        return [dict(id=msg["id"], result=dict(content=[]))]
+
+    b.post = post
+    threads = [
+        threading.Thread(target=b.handle, args=(dict(id=i, method="tools/call", params=dict(name="read_pages")),))
+        for i in (1, 2)
+    ]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(6)
+    assert len(init) == 1 and {out.q.get_nowait()["id"] for _ in threads} == {1, 2} and out.q.empty()
+
+
+def test_second_drop_finishes_with_one_error_and_clears_pending_list(machine):
+    out = Out()
+    b = bridge.Bridge(out=out)
+    attempts = []
+
+    def fail(msg, **kwargs):
+        attempts.append(msg)
+        raise bridge.Interrupted()
+
+    b.post = fail
+    b.ensure = lambda: 0
+    b.handle(dict(id=7, method="tools/list"))
+    assert len(attempts) == 2 and not b.lists and out.q.get_nowait()["error"]["code"] == -32603 and out.q.empty()

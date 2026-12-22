@@ -30,6 +30,20 @@ class Gone(Exception):
     """The service does not answer (no process, refused, reset): start it again."""
 
 
+class Interrupted(Gone):
+    """The request may have reached the service. Only a read can be repeated."""
+
+
+def _retryable(msg):
+    if msg.get("method") == "tools/list":
+        return True
+    if msg.get("method") != "tools/call" or "id" not in msg:
+        return False
+    params = msg.get("params") or {}
+    action, _ = toolsets.unwrap(params.get("name"), params.get("arguments"))
+    return action in toolsets.READER
+
+
 class NoAnswer(Exception):
     """A request reached the service but no answer came in time (or the answer broke off after a part of it reached
     the client): it may be running there, so it is not sent again."""
@@ -43,6 +57,7 @@ class Bridge:
         self.session = None  # Mcp-Session-Id of the service
         self.protocol = None
         self.init_params = None  # the initialize of the client, sent again to a new service
+        self.generation = 0
         self.upstream = False  # the service has had our initialize
         self._out_lock = threading.Lock()
         self._up_lock = threading.Lock()
@@ -183,46 +198,80 @@ class Bridge:
             headers["Mcp-Session-Id"] = self.session
         if self.protocol:
             headers["MCP-Protocol-Version"] = self.protocol
+        c = http.client.HTTPConnection("127.0.0.1", int(info["port"]), timeout=CALL_TIMEOUT)
         try:
-            c = http.client.HTTPConnection("127.0.0.1", int(info["port"]), timeout=CALL_TIMEOUT)
-            c.request("POST", "/mcp", body=json.dumps(msg).encode("utf-8"), headers=headers)
+            c.connect()
         except (OSError, http.client.HTTPException) as e:
             c.close()
             raise Gone(str(e)) from e
-        passed = 0  # messages of the answer already given to the sink
+        passed = 0
+        expects_reply = "id" in msg and "method" in msg
+
+        def terminal(m):
+            return isinstance(m, dict) and m.get("id") == msg["id"] and "method" not in m and ("result" in m or "error" in m)
+
         try:
+            c.request("POST", "/mcp", body=json.dumps(msg).encode("utf-8"), headers=headers)
             r = c.getresponse()
             sid = r.getheader("Mcp-Session-Id")
-            if sid:
+            if sid and msg.get("method") == "initialize":
                 self.session = sid
-            if r.status == 404 and self.session:
+            if r.status == 404 and "Mcp-Session-Id" in headers:
                 raise Gone("session not found")  # a new service: initialize again
             if r.status in (202, 204):
                 r.read()
+                if expects_reply:
+                    raise Interrupted("service closed without a reply")
                 return []
             kind = (r.getheader("Content-Type") or "").split(";")[0].strip()
             if r.status >= 400:
                 body = r.read().decode("utf-8", "replace")
                 try:
-                    return [json.loads(body)]
+                    error = json.loads(body)
+                    if expects_reply and not terminal(error):
+                        return [
+                            {
+                                "jsonrpc": "2.0",
+                                "id": msg["id"],
+                                "error": {"code": -32603, "message": f"Library service HTTP {r.status}"},
+                            }
+                        ]
+                    return [error]
                 except ValueError:
                     rid = msg.get("id") if isinstance(msg, dict) else None
                     return [{"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": f"{r.status}: {body[:300]}"}}]
             if kind == "text/event-stream":
-                if sink is None:
-                    return list(self.events(r))
+                collected = []
                 for m in self.events(r):
-                    passed += 1
-                    sink(m)
-                return []
+                    if not isinstance(m, dict):
+                        continue
+                    if expects_reply and "method" not in m and not terminal(m):
+                        continue
+                    if sink is None:
+                        collected.append(m)
+                    else:
+                        passed += 1
+                        sink(m)
+                    if expects_reply and terminal(m):
+                        return collected
+                if expects_reply:
+                    if passed:
+                        raise NoAnswer("the library stream ended after a partial response")
+                    raise Interrupted("service stream ended without a reply")
+                return collected
             body = r.read()
-            return [json.loads(body)] if body.strip() else []
+            if not body.strip() and not expects_reply:
+                return []
+            answer = json.loads(body)
+            if expects_reply and not terminal(answer):
+                raise Interrupted("missing matching service response")
+            return [answer]
         except TimeoutError as e:
             raise NoAnswer(f"the library service did not answer in {CALL_TIMEOUT} s") from e
-        except (OSError, http.client.HTTPException) as e:
+        except (OSError, http.client.HTTPException, ValueError) as e:
             if passed:
                 raise NoAnswer(f"the answer of the library service broke off: {e}") from e
-            raise Gone(str(e)) from e
+            raise Interrupted("the library connection broke before a complete response") from e
         finally:
             c.close()
 
@@ -249,13 +298,13 @@ class Bridge:
             except ValueError:
                 pass
 
-    def ensure(self, fresh=False):
+    def ensure(self):
         """The service runs and has had our initialize (again after a new start)."""
         with self._up_lock:
-            if self.upstream and not fresh:
-                return
+            if self.upstream:
+                return self.generation
             info = self.info()
-            if fresh or not self.healthy(info):
+            if not self.healthy(info):
                 info = self.start()
             self.session = None
             params = dict(
@@ -269,27 +318,42 @@ class Bridge:
             self.protocol = result.get("protocolVersion") or self.protocol
             self.post({"jsonrpc": "2.0", "method": "notifications/initialized"}, info)
             self.upstream = True
+            self.generation += 1
+            return self.generation
 
     def forward(self, msg):
         """Send msg to the service (a new start and one more try when it is gone before it got the message) and write
         the answers as they come. A message the service got but did not answer in time is not sent again."""
-        for attempt in (0, 1):
-            try:
-                self.ensure(fresh=attempt == 1)
-                for m in self.post(msg, sink=lambda m: self.write(self.adjust(m))):
-                    self.write(self.adjust(m))
-                return
-            except NoAnswer as e:
-                self.calls.pop(msg.get("id"), None)
-                if "id" in msg and "method" in msg:
-                    self.error(msg["id"], -32603, str(e))
-                return
-            except Gone as e:
-                self.upstream = False
-                if attempt:
-                    if "id" in msg and "method" in msg:
-                        self.error(msg["id"], -32603, f"The library service is not available: {e}")
+        rid = msg.get("id")
+        try:
+            for attempt in (0, 1):
+                generation = None
+                try:
+                    generation = self.ensure()
+                    for m in self.post(msg, sink=lambda m: self.write(self.adjust(m))):
+                        self.write(self.adjust(m))
                     return
+                except NoAnswer as e:
+                    reason = str(e)
+                    break
+                except Gone as e:
+                    # A late failure from an old session must not invalidate a concurrent reconnect.
+                    with self._up_lock:
+                        if generation == self.generation:
+                            self.upstream = False
+                    if generation is not None and isinstance(e, Interrupted) and not _retryable(msg):
+                        reason = "Library connection lost. Outcome unknown. Check the operation before retrying."
+                        break
+                    reason = f"The library service is not available: {e}"
+                    if not attempt:
+                        self.note(msg, 0, "reconnect")
+            if "id" in msg and "method" in msg:
+                self.error(rid, -32603, reason)
+        finally:
+            if msg.get("method") == "tools/call":
+                self.calls.pop(rid, None)
+            elif msg.get("method") == "tools/list":
+                self.lists.discard(rid)
 
     # ---------- tool sets and the compact mode ----------
 

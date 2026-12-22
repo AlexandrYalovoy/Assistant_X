@@ -575,3 +575,7 @@ Run `assistant-x build --full --expect-plan ID --review-sheets selections.json`.
 Inspect one position with `python -m assistant_x.search.sheet_context --config COPY/assistant_x.toml --code N-00001 --page 1 --row 3 --column 4`. The default grid uses the expanded region. Supply `--grid detail` for the original detail grid. Each grid has its own one-based numbering. A missing cell returns `unmapped`. Each engine lists the target and available neighbors to the left and above, up to the first three and the nearest on each axis. The neighbors are geometric clues. Verify labels, units and signs on the original sheet.
 
 For a sheet rebuilt with layout links, replace the grid arguments with `--at 0.40 0.25` to inspect a point 40% from the displayed left edge and 25% from the top. Each view shows its source text, related boxes, possible units and sign checks. An overlap returns `ambiguous`. Missing links or a point between words return `unmapped`. The command never chooses the nearest number.
+
+### Recovering a library connection
+
+The stdio bridge reconnects once if the service disappears or a session expires. After a request might have arrived, only a reader action or a tool listing can be replayed on an interrupted connection. A timeout or a partially delivered stream ends the call with an error. Check an uncertain export or library change before starting it again. A direct stdio server has no independent bridge to recover its process.
