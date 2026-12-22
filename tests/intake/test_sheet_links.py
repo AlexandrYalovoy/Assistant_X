@@ -168,3 +168,17 @@ def test_slanted_descriptor_cannot_cross_the_previous_measurement():
     assert sheet_links.links(r, "detail")["values"][0]["left"] == [1]
     r["detail"]["boxes"] += (word(0.8, 0.1, "130"),)
     assert not any(v["source"] == 2 and v["left"] for v in sheet_links.links(r, "detail")["values"])
+
+
+@pytest.mark.parametrize("gap,expected", [(0.07, [0, 1]), (0.16, [])])
+def test_panel_rating_stays_with_its_name_and_does_not_supply_the_unit(gap, expected):
+    r = table(
+        word(0.1, 0.2, "MCC"),
+        word(0.1 + gap, 0.2, "6kV"),
+        word(0.7, 0.1, "kW"),
+        word(0.7, 0.2, "408.10"),
+        word(0.7, 0.3, "125.00"),
+    )
+    v = sheet_links.links(r, "detail")["values"][0]
+    assert v["left"] == expected
+    assert v["units"] == [dict(source=2, text="kW")]

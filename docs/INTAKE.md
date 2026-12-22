@@ -761,3 +761,5 @@ A `label_unit` link can describe an isolated value when a descriptor and unit ar
 For a paired reading such as `44 lb [20 kg]`, `secondary` keeps the bracketed value with its own unit. Preserve the entire source text when comparing units. A neighboring measurement interrupts the label sequence. An inline unit takes precedence over a distant header.
 
 A possible skewed label must overlap the baseline and carry a unit. Earlier aligned readings can block that association. Lettered variants such as `type A` do not establish an electrical unit. A broken thousands group cannot support an adjacent number.
+
+An equipment abbreviation beside a voltage rating can identify the row. In `MCC 6kV` the rating belongs to the panel name. Verify the unit of the measured quantity independently.

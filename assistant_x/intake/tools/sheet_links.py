@@ -20,6 +20,7 @@ UNIT = re.compile(
     r"\u00b0[C\u0421]|%)(?![\w/]|[^\s\w]/)"
 )
 TAG = re.compile(r"[A-Z]{1,6}-[0-9]{2,8}[A-Z]?")
+RATING = re.compile(r"\d+(?:[.,]\d+)?(?:[kM]V|[\u043a\u041c]\u0412)\.?")
 PAIRED = re.compile(rf"{NUMBER.pattern}\s+[^\W\d_]{{1,6}}\s*\[({NUMBER.pattern})\s+([^\W\d_]{{1,6}})\]")
 TOLERANCE = re.compile(r"[^\W\d_]{1,8}\s*=\s*\d+(?:[.,]\d+)?\u00b1\d+(?:[.,]\d+)?")
 MAX_WORDS = 1200
@@ -144,6 +145,17 @@ def _label(row, target):
     if end is None:
         return []
     selected = []
+    # A voltage class next to a panel name describes the equipment, not the measured column.
+    if (
+        end > 0
+        and RATING.fullmatch(before[end].text)
+        and before[end - 1].text.isalpha()
+        and before[end - 1].text.isupper()
+        and 2 <= len(before[end - 1].text) <= 8
+        and 0 <= before[end].box[0] - before[end - 1].box[2] <= 0.02
+    ):
+        selected.append(before[end])
+        end -= 1
     for item in reversed(before[max(0, end - 11) : end + 1]):
         if (
             TAG.fullmatch(item.text)
