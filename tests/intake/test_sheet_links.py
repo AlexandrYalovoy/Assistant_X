@@ -122,3 +122,23 @@ def test_named_tolerance_keeps_both_signs_and_heading():
     (v,) = sheet_links.links(data, "detail")["values"]
     assert v["kind"] == "tolerance" and v["above"] == [0] and v["units"] == [dict(source=0, text="mm")]
     assert not sheet_links._units("m`/t")
+
+
+def test_neighboring_table_measurement_breaks_label_chain():
+    r = table(
+        word(0.10, 0.1, "Torque"), word(0.23, 0.1, "30 N-m"), word(0.4, 0.1, "Critical speed"), word(0.7, 0.1, "200 RPM")
+    )
+    (v,) = sheet_links.links(r, "detail")["values"]
+    assert v["left"] == [2] and v["units"] == [dict(source=3, text="RPM")]
+
+
+def test_dual_system_values_keep_the_bracketed_unit_attached():
+    r = table(word(0.1, 0.1, "Weight"), word(0.3, 0.1, "22 lb [10 kg]"), word(0.52, 0.1, "44 lb [20 kg]"))
+    _, v = sheet_links.links(r, "detail")["values"]
+    assert v["source"] == 2 and v["left"] == [0] and v["secondary"] == dict(value="20", unit="kg")
+    assert not sheet_links.links(table(word(0.1, 0.1, "Weight"), word(0.4, 0.1, "44 lb [20 unknown]")), "detail")["values"]
+
+
+def test_numeric_ranges_do_not_become_headings():
+    r = table(word(0.6, 0.1, "0 to 100"), word(0.6, 0.2, "15"), word(0.6, 0.3, "20"))
+    assert not sheet_links.links(r, "detail")["values"][0]["above"]

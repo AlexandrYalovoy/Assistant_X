@@ -20,6 +20,7 @@ UNIT = re.compile(
     r"\u00b0[C\u0421]|%)(?![\w/]|[^\s\w]/)"
 )
 TAG = re.compile(r"[A-Z]{1,6}-[0-9]{2,8}[A-Z]?")
+PAIRED = re.compile(rf"{NUMBER.pattern}\s+[^\W\d_]{{1,6}}\s*\[({NUMBER.pattern})\s+([^\W\d_]{{1,6}})\]")
 TOLERANCE = re.compile(r"[^\W\d_]{1,8}\s*=\s*\d+(?:[.,]\d+)?\u00b1\d+(?:[.,]\d+)?")
 MAX_WORDS = 1200
 MAX_LINKS = 320
@@ -50,6 +51,8 @@ def _units(text):
 
 
 def _numeric(token):
+    if paired := PAIRED.fullmatch(token.text):
+        return bool(UNIT.fullmatch(paired[2]))
     match = NUMBER.match(token.text)
     if not match:
         return False
@@ -100,6 +103,8 @@ def _axis(rows, i, t):
                 continue
             elif step > 0:
                 break
+            elif NUMBER.match(peer.text) or re.search(r"\d.*\d", peer.text) and not _units(peer.text):
+                break
             elif sum(c.isalpha() for c in peer.text) >= 2 or _units(peer.text):
                 header.append(peer)
                 last = peer
@@ -113,6 +118,8 @@ def _axis(rows, i, t):
 def _label(row, target):
     """Prefer a local descriptor and its unit. A number to the left is never a parameter name."""
     before = [t for t in row if t.box[2] <= target.box[0]]
+    if PAIRED.fullmatch(target.text):
+        before = [t for t in before if not PAIRED.fullmatch(t.text)]
     end = next(
         (
             j
@@ -125,9 +132,18 @@ def _label(row, target):
         return []
     selected = []
     for item in reversed(before[max(0, end - 11) : end + 1]):
-        if TAG.fullmatch(item.text) or not any(c.isalpha() for c in item.text) and item.text != "%":
+        if (
+            TAG.fullmatch(item.text)
+            or NUMBER.match(item.text)
+            or not any(c.isalpha() for c in item.text)
+            and item.text != "%"
+        ):
             break
-        if selected and selected[-1].box[0] - item.box[2] > 0.18 and not _units(selected[0].text):
+        if (
+            selected
+            and selected[-1].box[0] - item.box[2] > 0.18
+            and not (_units(selected[0].text) or "/" in selected[0].text or len(selected[0].text) <= 8)
+        ):
             break
         selected.append(item)
     return selected[::-1]
@@ -209,10 +225,14 @@ def links(result, view):
             support, headers = _axis(rows, i, t)
             label = [] if tolerance else _label(row, t)
             extra = _continuation(rows, i, t, label)
-            direct = any(_units(a.text) for a in label + extra) and any(sum(c.isalpha() for c in a.text) >= 4 for a in label)
+            inline = _units(t.text)
+            direct = (inline or any(_units(a.text) for a in label + extra)) and any(
+                sum(c.isalpha() for c in a.text) >= 4 for a in label
+            )
             if not support and not (direct or (tolerance and any(_units(a.text) for a in headers))):
                 continue
-            units = [dict(source=a.index, text=unit) for a in [t, *label, *extra, *headers] for unit in _units(a.text)]
+            sources = [t] if inline else [*label, *extra, *headers]
+            units = [dict(source=a.index, text=unit) for a in sources for unit in _units(a.text)]
             link = dict(
                 source=t.index,
                 basis="column" if support else "label_unit",
@@ -228,6 +248,8 @@ def links(result, view):
             )
             if tuple(t.box) in signs:
                 link["sign_review"] = signs[tuple(t.box)]
+            if paired := PAIRED.fullmatch(t.text):
+                link["secondary"] = dict(value=paired[1], unit=paired[2])
             values.append(link)
             if len(values) >= MAX_LINKS:
                 return dict(status="limit", values=values, titles=[])
