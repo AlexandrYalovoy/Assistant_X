@@ -117,6 +117,11 @@ def select(lib, query, rows, filters, named, lexical, anchors):
     if not lexical or len(query) > 600 or DATE.search(query) or PART.search(query) or len(named) > 1:
         return None, []
     ids = lexical[:200]
+    if not anchors and not (PRINTED.search(query) or TABLE.search(query) or QUOTED.search(query)):
+        from assistant_x.search import manual_passage
+
+        if found := manual_passage.find(lib, query, ids, filters, named):
+            return "volume_passage", found
     tags = set()
     if named:
         code = named[0]

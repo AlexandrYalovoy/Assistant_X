@@ -108,3 +108,56 @@ def test_catalog_support_is_a_lead_and_must_yield_to_full_company_name(sheets):
     assert not find(q, year=2024)[1]
     put("B", "AxialHydraulics catalog", "none")
     assert not find(q)[1]
+
+
+def test_manual_requires_complete_model_list_and_unique_document(sheets):
+    put, find = sheets
+    query = "Pump passport ABC 12, ABCD 16 bearing temperature oil drain feed pressure limits"
+    text = "bearing temperature oil drain feed pressure limits"
+    put("A", "Pump manual ABC 12, ABCD 16", "index", text)
+    put("B", "Pump manual ABC 12, ABCD 16A", text)
+    assert find(query) == ("volume_passage", [2])
+    for extra in (" 2022", " revision 3", " ABC 18"):
+        assert not find(query + extra)[1]
+    assert not find(query, year=2021)[1]
+    put("C", "Pump manual ABC 12, ABCD 16", text)
+    assert not find(query)[1]
+
+
+def test_compound_variant_needs_complete_sheet_and_title_family(sheets):
+    put, find = sheets
+    text = "adjusting current voltage control setting resistance"
+    query = f"{text} Z-FO-R1-115-07-X2"
+    put("A", "User manual Z-FO-R1", query + "A", query)
+    put("B", "User manual Z-FO-R2", query)
+    assert find(query)[1] == [2]
+    assert not find(query.replace("-07", "-7"))[1]
+    assert not find(query.replace("-X2", "-X3"))[1]
+
+
+def test_manual_temperature_sign_and_unit_resolve_tie(sheets):
+    put, find = sheets
+    q = "Manual AB876 XT contact time circuit range"
+    put("A", "AB876 XT manual", q + " -12\u00b0C", q + " +12\u00b0F", q + " +12\u00b0C")
+    assert not find(q)[1]
+    assert find(q + " +12 \u00b0\u0421")[1] == [3]
+    assert not find(q + " +2 \u00b0C")[1]
+    assert not find(q.replace("XT", "XA") + " +12 \u00b0C")[1]
+
+
+def test_section_needs_heading_and_multiple_translated_concepts(sheets):
+    put, find = sheets
+    q = "\u0420\u0430\u0437\u0434\u0435\u043b Fluid Pressure Control, \u043a\u0430\u043a \u0432\u043b\u0438\u044f\u044e\u0442 \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c \u0438 \u0434\u0430\u0432\u043b\u0435\u043d\u0438\u0435?"
+    title = "Fluid Pressure Control"
+    put("A", "Physics", title, title + " density", title + " density pressure")
+    assert find(q, ["A"])[1] == [3]
+    assert not find(q.replace("Fluid", "Dynamic"), ["A"])[1]
+
+
+def test_exception_requires_several_temperatures_and_matching_revision(sheets):
+    put, find = sheets
+    text = "outlet oil temperature bearing inlet must not exceed 60\u00b0C"
+    put("A", "Manual revision 2", text, text + " unless above 40\u00b0C")
+    q = "Exception for bearing inlet outlet oil temperature revision 2"
+    assert find(q, ["A"])[1] == [2]
+    assert not find(q.replace("2", "3"), ["A"])[1]
