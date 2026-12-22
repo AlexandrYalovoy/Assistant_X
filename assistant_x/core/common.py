@@ -798,7 +798,10 @@ def vectors_path(cfg, con):
 
 
 def new_vectors_file(cfg, con):
-    name = f"vectors-{datetime.datetime.now():%Y%m%d-%H%M%S}.f16"
+    # Consecutive builds can finish within the same second. Never append to the active vector file.
+    import uuid
+
+    name = f"vectors-{datetime.datetime.now():%Y%m%d-%H%M%S}-{uuid.uuid4().hex[:12]}.f16"
     con.execute("INSERT OR REPLACE INTO meta VALUES('vectors_file', ?)", (name,))
     return os.path.join(os.path.dirname(cfg["vectors"]), name)
 

@@ -299,12 +299,20 @@ def main():
     ap = argparse.ArgumentParser(prog="assistant-x build", allow_abbrev=False)
     ap.add_argument("--config")
     ap.add_argument("--plan", action="store_true", help="check full rebuild inputs and print JSON without building")
+    ap.add_argument(
+        "--expect-plan", metavar="ID", help="require the reviewed preview for --full and verify before switching"
+    )
+    ap.add_argument("--cancel-plan", metavar="ID", help="detach only the matching pending guarded rebuild")
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--no-check", action="store_true", help="do not check the cards and texts before building")
     ap.add_argument("--repair", action="store_true", help="check and rebuild damaged document rows in the target base")
     a = ap.parse_args()
-    if a.plan and (a.full or a.repair or a.no_check):
-        ap.error("--plan only accepts --config")
+    if a.expect_plan is not None and (not a.expect_plan or not a.full or a.no_check):
+        ap.error("--expect-plan needs --full with checks enabled")
+    if (a.plan or a.cancel_plan is not None) and (
+        a.full or a.repair or a.no_check or (a.plan and a.cancel_plan is not None)
+    ):
+        ap.error("--plan and --cancel-plan each only accept --config")
     if a.full and a.repair:
         ap.error("choose either --full or --repair")
     from assistant_x.core import lock
@@ -322,8 +330,23 @@ def main():
 
 
 def build(a):
+    from assistant_x.search import rebuild_plan
+
     cfg = load_config(a.config)
-    if not a.no_check:  # a broken card or a missing text must not reach the search silently
+    pending_id = rebuild_plan.pending_id(cfg)
+    if getattr(a, "cancel_plan", None) is not None:
+        if not pending_id or pending_id != a.cancel_plan:
+            raise SystemExit("No matching pending guarded rebuild.")
+        set_pointer(cfg["index_dir"], DB_NEXT, None)
+        print("Detached pending rebuild. The active database and candidate files were left in place.")
+        return
+    if pending_id:
+        raise SystemExit("Guarded rebuild pending. Finish with embed or review build --plan before canceling.")
+    approved = getattr(a, "expect_plan", None)
+    if approved:
+        if rebuild_plan.plan(cfg).get("plan_id") != approved:
+            raise SystemExit("Full rebuild refused. Run build --plan again and review changes or blockers.")
+    elif not a.no_check:  # a broken card or a missing text must not reach the search silently
         from assistant_x.search import check_index
 
         if check_index.run(cfg, quiet=True) > 0:
@@ -368,8 +391,19 @@ def build(a):
         con.executescript(bookmap.SCHEMA)
     try:
         cards = _populate(cfg, con, a)
+        if approved:
+            con.execute("INSERT INTO meta VALUES(?,?)", (rebuild_plan.PLAN_KEY, approved))
+            con.commit()
     finally:
         con.close()
+    if approved:
+        rebuild_plan.verify_candidate(cfg, approved)
+        if had_vectors(cfg, in_use):
+            set_pointer(cfg["index_dir"], DB_NEXT, cfg["db"])
+            print("Verified candidate awaits assistant-x embed. Search still uses the active database.")
+        else:
+            rebuild_plan.release_candidate(cfg, cards)
+        return
     _publish(cfg, a, in_use, cards)
 
 
@@ -386,7 +420,8 @@ def _populate(cfg, con, a):
     con.execute("INSERT OR REPLACE INTO meta VALUES('chunk_version', ?)", (CHUNK_VERSION,))
     con.execute("INSERT OR REPLACE INTO meta VALUES('base_schema', ?)", (BASE_SCHEMA,))
     con.execute("INSERT OR REPLACE INTO meta VALUES('text_format', ?)", (TEXT_FORMAT,))
-    drop_stale_vectors(cfg, con)
+    if not getattr(a, "expect_plan", None):
+        drop_stale_vectors(cfg, con)
     cards = load_cards(cfg["cards_dir"])
     known = {r["code"]: (r["text_sha"], r["card_sha"]) for r in con.execute("SELECT code, text_sha, card_sha FROM docs")}
     # the embedding model reads the short title in front of every fragment (common.model_text): a new title makes the
@@ -478,7 +513,10 @@ def _populate(cfg, con, a):
     ]
     mapped = bookmap.update(con, changed_codes)  # all documents when the map is new or its version changed
     con.execute("DELETE FROM meta WHERE key GLOB 'map_pending:*'")
-    clear_index_stale(cfg, con)
+    if getattr(a, "expect_plan", None):
+        con.execute("DELETE FROM meta WHERE key=?", (STALE_KEY,))
+    else:
+        clear_index_stale(cfg, con)
     if changed or removed or mapped or cards_read or set(con.execute(rows_sql).fetchall()) != before:
         touch(con)
     con.commit()
@@ -495,12 +533,16 @@ def _populate(cfg, con, a):
     return cards
 
 
-def _publish(cfg, a, in_use, cards):
+def publish_catalog(cfg, cards):
     n_docs, n_open = catalog.write(Path(cfg["catalog"]).parent, profile=cfg, cards={c: v[0] for c, v in cards.items()})
     print(f"Catalog: {n_docs} documents; sources to update: {n_open} open items.")
     from assistant_x.search import key_norms
 
     key_norms.update(cfg, cfg["db"])  # the key norms of the topics: the documents gone dropped, the new ones verified
+
+
+def _publish(cfg, a, in_use, cards):
+    publish_catalog(cfg, cards)
     if a.full:
         if had_vectors(cfg, in_use):  # switching now would leave the search without meaning for an hour
             set_pointer(cfg["index_dir"], DB_NEXT, cfg["db"])

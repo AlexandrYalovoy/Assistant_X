@@ -9,6 +9,8 @@ from pathlib import Path
 from assistant_x.core import common
 from assistant_x.search import build_index, check_index
 
+PLAN_KEY = "full_build_plan"
+
 
 def _active(cfg):
     """Read the active generation and the searchable rows in one transaction."""
@@ -62,6 +64,30 @@ def _space(cfg, vector_bytes):
     return dict(free=free, input=inputs, database=db_bytes, vectors=vector_bytes, floor=required)
 
 
+def _identity(cfg, current, generation, size, expected):
+    scores = Path(cfg.get("ocr_scores") or Path(cfg["catalog"]).parent / common.OCR_SCORES)
+    payload = [
+        [str(Path(cfg[k]).resolve()) for k in ("library_root", "cards_dir", "texts_dir", "db", "catalog")],
+        cfg["profile"],
+        common.BASE_SCHEMA,
+        common.CHUNK_VERSION,
+        generation,
+        size,
+        current,
+        expected,
+        hashlib.sha256(scores.read_bytes()).hexdigest() if scores.is_file() else None,
+    ]
+    return hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+
+
+def pending_id(cfg):
+    pending = common.next_db(cfg["index_dir"])
+    if pending and pending != cfg["db"]:
+        with closing(common.connect(pending, readonly=True)) as con:
+            return common.meta(con, PLAN_KEY) if common.has_meta(con) else None
+    return None
+
+
 def plan(cfg):
     """Run under the regular build lock. Never print card bodies, document paths or search text."""
     issues, count = check_index.check(cfg)
@@ -95,6 +121,7 @@ def plan(cfg):
         stops.append("missing_library")
     if os.path.lexists(Path(cfg["index_dir"]) / common.DB_NEXT):
         stops.append("pending_build")
+        report["pending_plan_id"] = pending_id(cfg)
     if os.path.lexists(Path(cfg["index_dir"]) / common.DB_CURRENT) and not common._pointer(
         cfg["index_dir"], common.DB_CURRENT
     ):
@@ -104,17 +131,40 @@ def plan(cfg):
     if space["free"] < space["floor"]:
         stops.append("low_space")
     if not stops:
-        scores = Path(cfg.get("ocr_scores") or Path(cfg["catalog"]).parent / common.OCR_SCORES)
-        payload = [
-            [str(Path(cfg[k]).resolve()) for k in ("cards_dir", "texts_dir", "db", "catalog")],
-            cfg["profile"],
-            common.BASE_SCHEMA,
-            common.CHUNK_VERSION,
-            generation,
-            size,
-            current,
-            expected,
-            hashlib.sha256(scores.read_bytes()).hexdigest() if scores.is_file() else None,
-        ]
-        report["plan_id"] = hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
+        report["plan_id"] = _identity(cfg, current, generation, size, expected)
     return report
+
+
+def verify_candidate(cfg, approved, *, pending=False):
+    """Recheck the actual rows, source files and live generation before publishing either pointer."""
+    folder = cfg["index_dir"]
+    active = dict(cfg, db=common.current_db(folder))
+    if common.next_db(folder) != (cfg["db"] if pending else None) or (
+        not pending and os.path.lexists(Path(folder) / common.DB_NEXT)
+    ):
+        raise SystemExit("Pending database changed during the rebuild.")
+    expected, _ = inventory(cfg)
+    if _identity(active, *_active(active), expected) != approved:
+        raise SystemExit("Rebuild inputs or active generation changed. Review a new plan.")
+    actual, _, _ = _active(cfg)
+    if actual != expected or check_index.storage_issues(cfg, deep=True):
+        raise SystemExit("Rebuilt database differs from its inputs. The active database was not switched.")
+    if pending:
+        with closing(common.connect(cfg["db"], readonly=True)) as con:
+            dim = int(common.meta(con, "dim", 0))
+            rows, invalid = con.execute(
+                "SELECT coalesce(max(vec_row), -1) + 1, count(*) FILTER (WHERE vec_row IS NULL OR vec_row < 0) FROM chunks"
+            ).fetchone()
+            path = Path(common.vectors_path(cfg, con))
+            if dim <= 0 or invalid or not rows or not path.is_file() or path.stat().st_size < rows * dim * 2:
+                raise SystemExit("Incomplete vector file. The active database was not switched.")
+
+
+def release_candidate(cfg, cards):
+    """Publish derived files only after the candidate passed the final checks."""
+    build_index.publish_catalog(cfg, cards)
+    common.switch_db(cfg, cfg["db"])
+    with closing(common.connect(cfg["db"])) as con:
+        common.clear_index_stale(cfg, con)
+        con.commit()
+    print("The search now uses the verified database.")

@@ -95,6 +95,21 @@ build minimum or the current database, WAL and vectors, whichever is greater. Al
 temporary files, the vector cache and ANN. The ID identifies the index inputs and active generation. It does not
 certify the original files, approve a build or guarantee search quality.
 
+### Guarded full build
+
+First rehearse on a separate copy. Verify a consistent backup outside the workspace, including the cards, texts,
+originals, settings, database and its active vectors. A plain copy of a live SQLite file can miss its WAL. Stop
+writers and use a consistent snapshot. Compare page evidence and control queries before authorizing the live run.
+The ordinary full build still switches automatically and can delete old files. A previous generation is not a backup.
+
+After approval run `assistant-x build --full --expect-plan ID` with the exact ID for that workspace. This opt-in path
+checks the plan again under the lock, verifies the candidate against source pages and fragment boundaries, and stops
+on drift. Word-only libraries switch on success. When vectors are in use, run `assistant-x check --deep` on both
+generations, then `assistant-x embed` to finish and recheck before switching. A guarded pending candidate blocks
+another build. To abandon it with permission, use `assistant-x build --cancel-plan ID`. This only detaches the matching
+pending pointer. It cannot undo a switch. Unreferenced files can be cleaned up on a later build. Run the deep check
+again, compare control queries and regenerate any separate OCR review index for the new generation.
+
 ## Bounded context for an agent
 
 `assistant-x context "question" [--mode fast|balanced|deep]` is the one-command fallback when an agent cannot call MCP. It

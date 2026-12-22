@@ -253,7 +253,14 @@ def main():
         touch(con)
         con.commit()  # a running Claude reloads the vectors with the new fragments
     if pending and not a.codes and not con.execute("SELECT 1 FROM chunks WHERE vec_row IS NULL LIMIT 1").fetchone():
+        from assistant_x.search import build_index, rebuild_plan
+
+        approved = meta(con, rebuild_plan.PLAN_KEY)
         con.close()
+        if approved:
+            rebuild_plan.verify_candidate(cfg, approved, pending=True)
+            rebuild_plan.release_candidate(cfg, build_index.load_cards(cfg["cards_dir"]))
+            return
         switch_db(cfg, pending)
         print(f"The search now uses the new base {os.path.basename(pending)}.")
     if no_model:
