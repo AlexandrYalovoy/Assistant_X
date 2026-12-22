@@ -73,6 +73,8 @@ def _point(reading, view, x, y):
                 item[key] = [dict(c, words=[boxes[i] for i in c["words"]]) for c in link[key]]
         if "row_keys" in link:
             item["row_keys"] = [boxes[i] for i in link["row_keys"]]
+        if "script_review" in link:
+            item["script_review"] = [s for s in reading[view]["script_review"] if s["source"] in link["script_review"]]
         if "sign_review" in link:
             item["sign_review"] = reading[view]["sign_review"][link["sign_review"]]
         matches.append(item)

@@ -769,3 +769,7 @@ An equipment abbreviation beside a voltage rating can identify the row. In `MCC 
 The optional review result keeps a separate `spans` map. Inclusive one-based bounds run from the top left to the bottom right of a closed rectangle in the expanded crop. Local rules must support all four edges. Open, interrupted and nonrectangular joins can leave gaps. OCR padding may touch a rule, but a word whose core crosses it cannot supply a label.
 
 Point review can expose `row_path`, `header_path` and `row_keys` for the selected engine and scale. A group must cover the entire target range. Numeric row keys remain separate from descriptors. A dedicated unit cell can identify a quantity even when the equipment description mentions other units. These are inspection aids. They never replace printed values, participate in automatic acceptance or change the search index.
+
+### Raised and lowered digits
+
+Sheet review checks up to 48 candidate detail words against the same crop. It compares separate, displaced glyphs with digits rendered from built-in PDF fonts. For a coarse raised three it also checks the shape of both bows. The local check needs no extra model. The `script_review` entries preserve the literal word, digit locations and a separate spelling for review. A mismatch in an exponent sets `unit_conflict`. A matching shape does not validate the letters, chemical identity or unit. Missing or inseparable glyphs can leave a word unchecked.

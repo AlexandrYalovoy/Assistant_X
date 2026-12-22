@@ -354,6 +354,7 @@ def links(result, view):
     if len(tokens) > MAX_WORDS:
         return dict(status="limit", values=[], titles=[])
     signs = {tuple(s["region"]): i for i, s in enumerate(result[view].get("sign_review", []))}
+    scripts = {a["source"]: a for a in result[view].get("script_review", [])}
     rows = _lines(tokens)
     path = sheet_spans.paths(result, view)
     indexed = {t.index: t for t in tokens}
@@ -398,6 +399,14 @@ def links(result, view):
                 unit_conflict=len({a["text"] for a in units}) > 1,
                 check_power=any(re.search(r"[23\u00b2\u00b3]", a["text"]) for a in units),
             )
+            checks = [scripts[a.index] for a in [*label, *headers] if a.index in scripts]
+            if checks:
+                link["script_review"] = [s["source"] for s in checks]
+                for check in checks:
+                    if check["kind"] == "power":
+                        link["check_power"] = True
+                        if check["status"] == "conflict":
+                            link["unit_conflict"] = True
             if tuple(t.box) in signs:
                 link["sign_review"] = signs[tuple(t.box)]
             if paired := PAIRED.fullmatch(t.text):

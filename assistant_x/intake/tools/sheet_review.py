@@ -16,6 +16,7 @@ from assistant_x.intake.tools import (
     sheet_numbers,
     sheet_ocr,
     sheet_spans,
+    sheet_scripts,
     sheet_stamp,
 )
 
@@ -175,6 +176,10 @@ def review(page, digest, *, region=None, session=None, turn=0):
                 result["spans"] = sheet_spans.locate(expanded, result)
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["cell_map"] = dict(status="unavailable")
+        try:
+            result["detail"]["script_review"] = sheet_scripts.read(focus, result["detail"]["boxes"])
+        except (OSError, RuntimeError, ValueError, MemoryError):
+            result["detail"]["script_check"] = "unavailable"
         result["links"] = {view: sheet_links.links(result, view) for view in ("detail", "sheet")}
         try:
             sheet_links.corroborate(page, result)
