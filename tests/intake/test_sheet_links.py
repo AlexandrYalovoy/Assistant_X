@@ -142,3 +142,29 @@ def test_dual_system_values_keep_the_bracketed_unit_attached():
 def test_numeric_ranges_do_not_become_headings():
     r = table(word(0.6, 0.1, "0 to 100"), word(0.6, 0.2, "15"), word(0.6, 0.3, "20"))
     assert not sheet_links.links(r, "detail")["values"][0]["above"]
+
+
+@pytest.mark.parametrize("value", ["type A", "model V", "variant \u0412", "class \u0410"])
+def test_variant_letters_are_not_electrical_units(value):
+    assert not sheet_links._units(value)
+    assert sheet_links._units("Voltage, V") == ["V"]
+
+
+def test_column_can_pass_broken_groups_without_accepting_them():
+    r = table(word(0.6, 0.1, "120"), word(0.6, 0.15, "1000 220.00"), word(0.6, 0.20, "1 200 340.00"))
+    values = sheet_links.links(r, "detail")["values"]
+    assert [v["source"] for v in values] == [0, 2]
+
+
+def test_centered_unit_on_next_line():
+    r = table(([0.02, 0.08, 0.23, 0.1], "Production"), word(0.6, 0.09, "500"), word(0.125, 0.12, "rate, m3/day"))
+    (v,) = sheet_links.links(r, "detail")["values"]
+    assert v["continuation"] == [2] and v["units"][0]["text"] == "m3/day"
+
+
+def test_slanted_descriptor_cannot_cross_the_previous_measurement():
+    edge = word(0.5, 0.1, "Flow rate, m3/day")
+    r = table(word(0.1, 0.09, "1"), edge, word(0.8, 0.109, "200"), word(0.8, 0.15, "300"))
+    assert sheet_links.links(r, "detail")["values"][0]["left"] == [1]
+    r["detail"]["boxes"] += (word(0.8, 0.1, "130"),)
+    assert not any(v["source"] == 2 and v["left"] for v in sheet_links.links(r, "detail")["values"])

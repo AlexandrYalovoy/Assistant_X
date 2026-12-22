@@ -13,7 +13,7 @@ NUMBER = re.compile(
     r"(?:[.,]\d+)?(?:[Ee][+\-]?\d+)?(?:\u00b1\d+(?:[.,]\d+)?)?"
 )
 UNIT = re.compile(
-    r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|"
+    r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|Piece|"
     r"[\u043a\u041c]?\u0412\u0442/(?:\u0441\u0443\u0442|\u0447)|\u043e\u0431/\u043c\u0438\u043d|"
     r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
     r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0440\u0443\u0431|"
@@ -47,7 +47,17 @@ class _Token:
 
 def _units(text):
     # Preserve the exponent, prefix case and literal spelling. Never split a ratio into a standalone unit.
-    return [m[0] for regex in (UNIT_RATIO, UNIT) for m in regex.finditer(text)]
+    units = []
+    for regex in (UNIT_RATIO, UNIT):
+        for m in regex.finditer(text):
+            if m[0] in ("A", "V", "\u0410", "\u0412"):
+                prefix = text[: m.start()].rstrip()
+                if prefix and prefix[-1] not in ",([" and not prefix[-1].isdigit():
+                    continue
+                if not prefix and text[m.end() :].strip() not in ("", ".", ")", "]"):
+                    continue
+            units.append(m[0])
+    return units
 
 
 def _numeric(token):
@@ -97,6 +107,9 @@ def _axis(rows, i, t):
                     break
                 support.append(peer.index)
                 last = peer
+            elif re.fullmatch(r"[\d \u00a0\u202f]+[.,]\d+", peer.text):
+                # A damaged thousands group is not a value or a heading. Look past it for separate support.
+                continue
             elif peer.text in ("o", "O", "\u043e", "\u041e"):
                 # A ring among zero readings is neither a heading nor proof of a zero.
                 last = peer
@@ -154,13 +167,32 @@ def _continuation(rows, i, t, label):
     if not label or i + 1 == len(rows) or any(_units(a.text) for a in label):
         return []
     nxt = rows[i + 1]
-    if len(nxt) > 8 or abs(nxt[0].box[0] - label[0].box[0]) > 0.014:
+    centered = abs(nxt[0].box[0] + nxt[-1].box[2] - label[0].box[0] - label[-1].box[2]) < 0.02
+    if len(nxt) > 8 or (not centered and abs(nxt[0].box[0] - label[0].box[0]) > 0.014):
         return []
     if nxt[0].y - t.y > 1.65 * t.height or any(a.box[2] > label[-1].box[2] + 0.04 for a in nxt):
         return []
     if not nxt[0].text[0].islower() or not any(_units(a.text) for a in nxt):
         return []
     return nxt
+
+
+def _slanted_label(rows, i, target):
+    """Allow a slight skew only for a unique descriptor with a unit touching the value baseline."""
+    if not i:
+        return []
+    candidates = [
+        a
+        for a in rows[i - 1]
+        if a.box[2] < target.box[0]
+        and a.box[1] <= target.y <= a.box[3]
+        and abs(a.y - target.y) <= min(a.height, target.height) * 0.66
+        and sum(c.isalpha() for c in a.text) >= 6
+        and _units(a.text)
+    ]
+    if len(candidates) != 1 or any(_aligned(target, a) and a.box[3] >= candidates[0].y for a in rows[i - 1] if _numeric(a)):
+        return []
+    return candidates
 
 
 def _titles(rows, result):
@@ -223,7 +255,7 @@ def links(result, view):
             if any(a.text in ("+", "-", "\u2212", "\u00b1") and 0 <= t.box[0] - a.box[2] < 0.012 for a in row):
                 continue
             support, headers = _axis(rows, i, t)
-            label = [] if tolerance else _label(row, t)
+            label = [] if tolerance else (_label(row, t) or _slanted_label(rows, i, t))
             extra = _continuation(rows, i, t, label)
             inline = _units(t.text)
             direct = (inline or any(_units(a.text) for a in label + extra)) and any(
