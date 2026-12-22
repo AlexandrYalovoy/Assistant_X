@@ -113,3 +113,23 @@ def test_exclusive_modes(record, monkeypatch, capsys):
     args.extend(["--row", "1"])
     with pytest.raises(SystemExit):
         sheet_context.main()
+
+
+def test_point_unit_options_keep_provenance_without_extracting_a_suffix(record):
+    reading = record["readings"]["cpu"]
+    running = "\u043f\u043e\u0433.\u043c"
+    link = dict(
+        source=4,
+        left=[0, 1],
+        above=[2],
+        witnesses=[dict(source=1, text=running)],
+        unit_options=[dict(source=1, text="\u043c"), dict(source=2, text="USD"), dict(source=0, text="mm")],
+    )
+    reading["links"] = dict(detail=dict(values=[link]))
+    result = sheet_context.at_point(record, 0.5, 0.5)["readings"]["cpu"]["detail"]
+    assert [(x["text"], x["axis"], x["word"][1]) for x in result["unit_options"]] == [
+        ("USD", "header", "Outlet"),
+        ("mm", "row", "Pressure"),
+    ]
+    assert result["witnesses"][0]["text"] == running
+    assert len(link["unit_options"]) == 3

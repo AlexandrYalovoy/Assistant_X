@@ -5,6 +5,7 @@
 
 import argparse
 import json
+import re
 import sqlite3
 
 from assistant_x.core import common
@@ -53,6 +54,24 @@ def select(record, row, column, grid="context"):
     )
 
 
+def _unit_options(link, boxes):
+    """Show where an alternative came from, even in previously built review data."""
+    for candidate in link["unit_options"]:
+        index = candidate.get("source")
+        if index is None:
+            yield dict(candidate, axis="header")
+            continue
+        raw = boxes[index]
+        if candidate["text"] in ("m", "\u043c") and any(
+            w.get("source") == index and re.search(r"(?i)(?<!\w)\u043f\u043e\u0433\.\s*[m\u043c](?!\w)", w["text"])
+            for w in link.get("witnesses", ())
+        ):
+            # The suffix of a running-meter abbreviation is not a standalone unit.
+            continue
+        axis = "header" if index in link["above"] else "row"
+        yield dict(candidate, axis=axis, word=raw)
+
+
 def _point(reading, view, x, y):
     links = reading.get("links", {}).get(view, {})
     boxes = reading.get(view, {}).get("boxes", ())
@@ -71,6 +90,8 @@ def _point(reading, view, x, y):
         for key in ("row_path", "header_path"):
             if key in link:
                 item[key] = [dict(c, words=[boxes[i] for i in c["words"]]) for c in link[key]]
+        if "unit_options" in link:
+            item["unit_options"] = list(_unit_options(link, boxes))
         if "group" in link:
             item["group"] = [boxes[i] for i in link["group"]]
         if "row_keys" in link:

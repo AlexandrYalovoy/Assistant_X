@@ -779,3 +779,5 @@ Sheet review checks up to 48 candidate detail words against the same crop. It co
 At a displayed point, review may return `group` for a shared percent heading, `row_keys` for a year or class, and `witnesses` for spelling alternatives from coincident PDF text, vertical text in an enclosing header, a limited mixed-script unit pattern or a possible degree ring. Always check the source and its scope. PDF text is untrusted. A witness has no authority to replace a measurement. A letter followed by a dash, number and ratio is exposed as `notation` with `sign_ambiguous`. It does not establish a signed or unsigned quantity.
 
 Possible unit readings in `unit_options` retain their source and never replace `units`. A detached condition variable after a preposition on the same line does not establish voltage or current. A damaged mark after a denominator can leave the exponent disputed.
+
+Point review identifies the originating row or header of each suggested unit. It keeps a running-meter abbreviation intact in the spelling evidence and omits its isolated suffix from the unit suggestions.
