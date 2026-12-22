@@ -97,7 +97,10 @@ def _axis(rows, i, t):
                 break
             row = rows[j]
             if abs(last.y - row[0].y) > 6 * max(last.height, t.height):
-                break
+                if abs(last.y - row[0].y) > 8 * t.height or not any(
+                    _aligned(t, a) and t.text == a.text and len(t.text) > 8 for a in row
+                ):
+                    break
             peers = [u for u in row if _aligned(t, u)]
             if len(peers) > 1:
                 break
@@ -188,6 +191,38 @@ def _continuation(rows, i, t, label):
     if not nxt[0].text[0].islower() or not any(_units(a.text) for a in nxt):
         return []
     return nxt
+
+
+def _leading(rows, i, t, label):
+    """A wrapped descriptor may end with a unit in a dense row of measurements."""
+    if not i or not label or not any(_units(a.text) for a in label):
+        return []
+    previous = rows[i - 1]
+    values = [a for a in rows[i] if _numeric(a)]
+    if len(values) < 3 or len(previous) > 8 or not 0 < t.y - previous[0].y < 2.2 * t.height:
+        return []
+    if not previous[0].text[0].isupper() or not previous[-1].text.endswith((",", "-", "\u00ad")):
+        return []
+    if previous[-1].box[2] > values[0].box[0] or abs(previous[0].box[0] - label[0].box[0]) > 0.055:
+        return []
+    if any(_numeric(a) or _units(a.text) for a in previous):
+        return []
+    return previous
+
+
+def _group(rows, i, t, label):
+    """Carry a standalone percent group only through aligned, populated rows."""
+    if not label or len(label) > 3 or any(_units(a.text) for a in label):
+        return []
+    for j in range(i - 1, max(-1, i - 14), -1):
+        prior = rows[j]
+        if abs(prior[0].box[0] - label[0].box[0]) > 0.018 or rows[j + 1][0].y - prior[0].y > 2.4 * t.height:
+            break
+        if len(prior) == 1 and prior[0].text.endswith(":") and _units(prior[0].text) == ["%"]:
+            return prior
+        if not any(_aligned(t, a) and _numeric(a) for a in prior) or any(_units(a.text) for a in prior):
+            break
+    return []
 
 
 def _slanted_label(rows, i, target):
@@ -349,7 +384,11 @@ def links(result, view):
     tokens = [
         _Token(i, b, text.strip())
         for i, (b, text) in enumerate(raw)
-        if text.strip() and len(text) <= 256 and x <= b[0] < b[2] <= u and y <= b[1] < b[3] <= v
+        if text.strip()
+        and len(text) <= 256
+        and x <= b[0] < b[2] <= u
+        and b[1] < b[3] <= v
+        and (y <= b[1] or (view == "sheet" and b[1] < y < (b[1] + b[3]) / 2 and _units(text) and not NUMBER.match(text)))
     ]
     if len(tokens) > MAX_WORDS:
         return dict(status="limit", values=[], titles=[])
@@ -363,6 +402,29 @@ def links(result, view):
         for t in row:
             tag = bool(TAG.fullmatch(t.text))
             tolerance = bool(TOLERANCE.fullmatch(t.text))
+            notation = re.fullmatch(r"[A-Z][\u2013-]\d+(?:[.,]\d+)?\s+(.+)", t.text)
+            if notation and UNIT_RATIO.fullmatch(notation[1]):
+                label = _label(row, t)
+                if label:
+                    values.append(
+                        dict(
+                            source=t.index,
+                            basis="printed",
+                            kind="notation",
+                            line=i + 1,
+                            peers=[],
+                            left=[a.index for a in label],
+                            above=[],
+                            continuation=[],
+                            units=[dict(source=t.index, text=notation[1])],
+                            unit_conflict=False,
+                            check_power=True,
+                            sign_ambiguous=True,
+                        )
+                    )
+                    if len(values) >= MAX_LINKS:
+                        return dict(status="limit", values=values, titles=[])
+                continue
             if not (_numeric(t) or tag or tolerance) or any(other is not t and _aligned(t, other) for other in row):
                 continue
             if any(a.text in ("+", "-", "\u2212", "\u00b1") and 0 <= t.box[0] - a.box[2] < 0.012 for a in row):
@@ -372,12 +434,29 @@ def links(result, view):
             extra = _continuation(rows, i, t, label)
             structure = _structure(path(t.index), indexed, view)
             label, headers, context = _context(structure, indexed, label + extra, headers)
+            if not structure.get("row_path"):
+                prefix = _leading(rows, i, t, label)
+                if prefix:
+                    label = prefix + label
+                    extra = prefix + extra
+                group = _group(rows, i, t, label)
+                if group:
+                    structure["group"] = [a.index for a in group]
+                    context += group
+            if row and row[0].index != t.index and re.fullmatch(r"(?:19|20)\d{2}", row[0].text):
+                if any(
+                    _aligned(a, row[0]) and a.text.lower() in ("year", "\u0433\u043e\u0434")
+                    for before in rows[:i]
+                    for a in before
+                ):
+                    structure["row_keys"] = [row[0].index]
             inline = _units(t.text)
             direct = (inline or any(_units(a.text) for a in label)) and any(
                 sum(c.isalpha() for c in a.text) >= 4 for a in label
             )
             scoped = structure and (
-                structure["header_path"] or any(c["bounds"][0] < structure["bounds"][0] for c in structure["row_path"])
+                structure.get("header_path")
+                or any(c["bounds"][0] < structure["bounds"][0] for c in structure.get("row_path", ()))
             )
             if not support and not (
                 direct or scoped and label and not tolerance or (tolerance and any(_units(a.text) for a in headers))

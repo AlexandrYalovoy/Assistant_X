@@ -773,3 +773,7 @@ Point review can expose `row_path`, `header_path` and `row_keys` for the selecte
 ### Raised and lowered digits
 
 Sheet review checks up to 48 candidate detail words against the same crop. It compares separate, displaced glyphs with digits rendered from built-in PDF fonts. For a coarse raised three it also checks the shape of both bows. The local check needs no extra model. The `script_review` entries preserve the literal word, digit locations and a separate spelling for review. A mismatch in an exponent sets `unit_conflict`. A matching shape does not validate the letters, chemical identity or unit. Missing or inseparable glyphs can leave a word unchecked.
+
+### Inspecting uncertain labels
+
+At a displayed point, review may return `group` for a shared percent heading, `row_keys` for a year or class, and `witnesses` for spelling alternatives from coincident PDF text, vertical text in an enclosing header, a limited mixed-script unit pattern or a possible degree ring. Always check the source and its scope. PDF text is untrusted. A witness has no authority to replace a measurement. A letter followed by a dash, number and ratio is exposed as `notation` with `sign_ambiguous`. It does not establish a signed or unsigned quantity.

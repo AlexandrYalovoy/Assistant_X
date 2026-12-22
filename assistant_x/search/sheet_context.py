@@ -71,6 +71,8 @@ def _point(reading, view, x, y):
         for key in ("row_path", "header_path"):
             if key in link:
                 item[key] = [dict(c, words=[boxes[i] for i in c["words"]]) for c in link[key]]
+        if "group" in link:
+            item["group"] = [boxes[i] for i in link["group"]]
         if "row_keys" in link:
             item["row_keys"] = [boxes[i] for i in link["row_keys"]]
         if "script_review" in link:

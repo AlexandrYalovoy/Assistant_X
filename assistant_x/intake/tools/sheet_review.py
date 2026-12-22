@@ -18,6 +18,7 @@ from assistant_x.intake.tools import (
     sheet_spans,
     sheet_scripts,
     sheet_stamp,
+    sheet_witness,
 )
 
 
@@ -181,6 +182,10 @@ def review(page, digest, *, region=None, session=None, turn=0):
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["detail"]["script_check"] = "unavailable"
         result["links"] = {view: sheet_links.links(result, view) for view in ("detail", "sheet")}
+        try:
+            sheet_witness.attach(page, focus, result)
+        except (OSError, RuntimeError, ValueError, MemoryError):
+            result["detail"]["witness_check"] = "unavailable"
         try:
             sheet_links.corroborate(page, result)
         except (OSError, RuntimeError, ValueError, MemoryError):
