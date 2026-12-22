@@ -161,9 +161,15 @@ def homoglyphs(text):
     return text.translate(_homoglyph_map())
 
 
+@functools.lru_cache(maxsize=1)
+def _fold_pairs():
+    # The active language packs and profile are fixed for this process. Cache rules, never document text.
+    return tuple(table("fold").items())
+
+
 def fold(text):
     """Case-insensitive comparison form of the letters of the active languages (the "fold" table: Russian yo as ye)."""
-    for a, b in table("fold").items():
+    for a, b in _fold_pairs():
         text = text.replace(a, b)
     return text
 

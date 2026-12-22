@@ -283,3 +283,32 @@ def one_big(tmp_path):
 def test_k_results_when_enough_distinct_pages_exist(one_big):
     res = one_big.search("обводнённость продукции скважины", k=5)
     assert len(res) == 5 and len({r["code"] for r in res}) >= 3
+
+
+def test_chapter_lookup_only_reads_candidate_ranges(monkeypatch):
+    import sqlite3
+    from types import SimpleNamespace
+    from assistant_x.search import retrieval
+
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.executescript("""
+        CREATE TABLE chunks(id, code, page, kind);
+        CREATE TABLE toc(code, title, pdf_from, pdf_to);
+        INSERT INTO chunks VALUES (1,'a',9,'text'), (2,'a',3,'text'), (3,'a',11,'text'),
+                                  (4,'b',7,'text'), (5,'a',9,'text'), (6,'a',NULL,'card');
+        INSERT INTO toc VALUES ('a','before',1,2), ('a','gamma',2,3), ('a','between',4,8),
+                               ('a','gamma',9,10), ('a','after',12,30), ('b','wrong book',3,6),
+                               ('b','other',7,7), ('a','bad range',NULL,10);
+    """)
+    seen = []
+    monkeypatch.setattr(retrieval, "tokens", lambda text, drop_stop: seen.append(text) or [text])
+    scores = dict.fromkeys(range(1, 7), 1.0)
+    lib = SimpleNamespace(con=con, cfg={"toc_boost": 0.5})
+    try:
+        retrieval.Library._weigh(lib, "gamma", scores)
+        assert sorted(seen) == ["gamma", "gamma", "gamma", "other"]
+        assert scores[1] == scores[2] == scores[5] == 1.5 * scores[3]
+        assert scores[3] == scores[4]
+    finally:
+        con.close()

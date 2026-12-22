@@ -587,3 +587,5 @@ For a focused short project match the agent receives both selected pages unchang
 When a date in the question matches the catalog title but is absent from the returned pages of a particular attachment, `date_check` requests an image check on its first page. A parent or sibling date cannot clear this reminder. Missing text alone does not prove a discrepancy.
 
 For a VAT question, `totals_check` flags paired net and gross labels on the same page. Verify amounts on the image and compare like-for-like totals using only the printed rate. Preserve the printed answer and report differences separately. For exactly one adjacent pair of Russian net and gross rows with explicit matching rates and ruble amounts, the reader checks the extracted arithmetic to the nearest kopeck. A difference is a reason to verify the original, never a replacement for it. Ambiguous rows retain the general reminder.
+
+Language folding reuses the ordered substitution rules for the active profile. Only chapter ranges containing a candidate page need title matching. Both optimizations preserve the scoring formula and require no index rebuild.

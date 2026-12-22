@@ -12,6 +12,7 @@ Usage: assistant-x search "question" [--k 10] [--section Standards] [--code L-00
        [--no-dense] [--rerank | --no-rerank]"""
 
 import argparse, difflib, json, os, re, threading
+from bisect import bisect_left
 from assistant_x.core import card as C
 from assistant_x.core import debuglog, env, lang
 from assistant_x.search.evidence import exact_parts, PRESSURE_TOKEN, risks
@@ -821,7 +822,14 @@ class Library:
         boost = float(self.cfg.get("toc_boost", TOC_BOOST))
         chapters = {}
         if want and boost:
-            codes = sorted({r["code"] for r in found if r["kind"] == "text"})
+            # Long books have thousands of headings. Only a range covering a candidate can affect its score.
+            pages = {}
+            for row in found:
+                if row["kind"] == "text" and row["page"] is not None:
+                    pages.setdefault(row["code"], []).append(row["page"])
+            for numbers in pages.values():
+                numbers.sort()
+            codes = sorted(pages)
             for t in (
                 self.con.execute(
                     f"SELECT code, title, pdf_from, pdf_to FROM toc WHERE code IN ({','.join('?' * len(codes))})", codes
@@ -829,11 +837,21 @@ class Library:
                 if codes
                 else ()
             ):
+                if t["pdf_from"] is None or t["pdf_to"] is None:
+                    continue
+                numbers = pages[t["code"]]
+                pos = bisect_left(numbers, t["pdf_from"])
+                if pos == len(numbers) or numbers[pos] > t["pdf_to"]:
+                    continue
                 if toc_match(want, set(tokens(t["title"] or "", drop_stop=True))):
                     chapters.setdefault(t["code"], []).append((t["pdf_from"], t["pdf_to"]))
         for r in found:
             w = weight.get(r["kind"], 1.0)
-            if r["kind"] == "text" and any(a <= r["page"] <= b for a, b in chapters.get(r["code"], ())):
+            if (
+                r["kind"] == "text"
+                and r["page"] is not None
+                and any(a <= r["page"] <= b for a, b in chapters.get(r["code"], ()))
+            ):
                 w *= 1 + boost
             fused[r["id"]] *= w
 

@@ -231,3 +231,17 @@ def test_english_recognition(tmp_path):
     assert out["supersedes"] == "ISO 1234:2010" and out["standard"]
     assert out["personal"][:2] == ["tax return", "passport scan"] and out["personal"][2:] == [None, None]
     assert "Gulf Publishing" in out["publisher"] and out["stamp"]
+
+
+def test_fold_reuses_ordered_language_rules_without_caching_input(monkeypatch):
+    from assistant_x.core import lang
+
+    calls = []
+    lang._fold_pairs.cache_clear()
+    try:
+        monkeypatch.setattr(lang, "table", lambda key: calls.append(key) or {"ab": "c", "c": "d"})
+        assert lang.fold("ab") == "d"
+        assert lang.fold("cab") == "dd"
+        assert calls == ["fold"]
+    finally:
+        lang._fold_pairs.cache_clear()
