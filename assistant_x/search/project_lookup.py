@@ -159,7 +159,52 @@ def _numbered_line(query, text):
     return False
 
 
-def select(lib, query, rows, filters, named=()):
+def _catalog_lead(lib, query, rows, filters, lexical, words):
+    """Use a short, uniquely identified lexical leader only with additional evidence on one page."""
+    lead = rows.get(lexical[0]) if lexical else None
+    if not lead or lead["code"].startswith("N-"):
+        return []
+    code = lead["code"]
+    title = (lead["title"] or "")[:600]
+    match = _support(words, title)
+    if len(match) < 4 or sum(w.isalpha() for w in match) < 3:
+        return []
+    ids = {t.casefold() for t in WORD.findall(query) if len(t) >= 3 and any(c.isdigit() for c in t)}
+    acronyms = {t.casefold() for t in WORD.findall(query) if len(t) >= 3 and t.isupper()}
+    title_words = {t.casefold() for t in WORD.findall(title)}
+    compounds = {t.casefold() for t in TAG.findall(query) if any(c.isdigit() for c in t) and any(c.isalpha() for c in t)}
+    if not (ids & title_words or len(match) >= 5 and acronyms & title_words):
+        return []
+    # A competing title, a different date or a reused identifier needs normal ranking.
+    rivals = {r["code"]: (r["title"] or "")[:600] for r in rows.values() if r["code"] != code}
+    if any(len(_support(words, other)) >= len(match) for other in rivals.values()):
+        return []
+    sql, args = lib._filter_sql(**filters)
+    doc = lib.con.execute(
+        f"SELECT d.pages FROM docs d WHERE d.code=? AND d.pages BETWEEN 1 AND 6 {sql}", [code, *args]
+    ).fetchone()
+    if not doc:
+        return []
+    scored = []
+    for page in range(1, doc[0] + 1):
+        text = (lib.page_text(code, page) or "")[:12000]
+        if not ids.issubset(title_words | {t.casefold() for t in WORD.findall(text)}):
+            continue
+        if compounds and not compounds.issubset({t.casefold() for t in TAG.findall(title + " " + text)}):
+            continue
+        extra = _support(words - match, text)
+        if len(extra) >= 3:
+            scored.append((len(extra), page))
+    scored.sort(reverse=True)
+    if not scored or (len(scored) > 1 and scored[0][0] == scored[1][0]):
+        return []
+    row = lib.con.execute(
+        "SELECT min(id) FROM chunks WHERE code=? AND page=? AND kind='text'", (code, scored[0][1])
+    ).fetchone()
+    return [row[0]] if row and row[0] else []
+
+
+def select(lib, query, rows, filters, named=(), lexical=()):
     """Require a single matching source family. Reapply every caller filter to its siblings."""
     if not rows or len(query) > 600:
         return []
@@ -210,6 +255,12 @@ def select(lib, query, rows, filters, named=()):
             )
         ):
             families.add(code[:7])
+    if not families and not named and not (dates or parts or rates):
+        return _catalog_lead(lib, query, rows, filters, lexical, words)
+    if not families and len(named) == 1 and parts and tags:
+        # A unique designation and an explicit appendix can identify a sheet absent from the candidate pool.
+        if any(code == named[0] and any(tag in _key(title) for tag in tags) for code, title in candidates.items()):
+            families.add(named[0][:7])
     if len(families) > 1:
         # Different projects may reuse a quotation number. Require the stated throughput as well.
         if rates:

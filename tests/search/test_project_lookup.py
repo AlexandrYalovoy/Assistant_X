@@ -32,8 +32,8 @@ def project():
 
     lib = SimpleNamespace(con=db, _filter_sql=where, page_text=page)
 
-    def find(q, named=(), **filters):
-        return lookup.select(lib, q, rows, filters, named)
+    def find(q, named=(), lexical=(), **filters):
+        return lookup.select(lib, q, rows, filters, named, lexical)
 
     try:
         yield put, find
@@ -121,3 +121,35 @@ def test_check_paired_printed_totals_does_not_replace_the_source():
     result = dict(query="Total including VAT?", pages=[page], matches=[])
     out = context.for_agent(result)["pages"][0]
     assert out["totals_check"] == note and out["text"] == text and "totals_check" not in page
+
+
+def test_catalog_lead_requires_unique_title_and_independent_page_evidence(project):
+    put, find = project
+    put("P-00001", "Pumping station North K-321", "Motor diagram", "Motor cable voltage rating")
+    question = "Pumping station North K-321 motor cable voltage rating?"
+    assert find(question, lexical=["P-00001"]) == [2]
+    assert not find(question)
+    assert not find(question, lexical=["P-00001"], year=2023)
+    assert not find(question.replace("K-321", "B-321"), lexical=["P-00001"])
+    assert not find(question.replace("voltage rating", ""), lexical=["P-00001"])
+    put("P-00002", "Pumping station North K-321 second issue", "Motor cable voltage rating")
+    assert not find(question, lexical=["P-00001"])
+
+
+def test_catalog_lead_does_not_choose_between_equal_pages_or_ignore_a_date(project):
+    put, find = project
+    title = "North plant gas handling MPS study"
+    put("P-00001", title, "Flow valve control device", "Flow valve control device")
+    question = "MPS North plant gas handling study flow valve control device?"
+    assert not find(question, lexical=["P-00001"])
+    assert not find(question + " 10.12.2024", lexical=["P-00001"])
+
+
+def test_named_document_with_short_title_match_can_resolve_explicit_appendix(project):
+    put, find = project
+    put("N-00004", "AB-12-99 pressure", "Section")
+    put("N-00004-02", "AB-12-99 pressure (part 2: Appendix 8)", "Tank wall temperature")
+    q = "AB-12-99 Appendix 8 minimum tank wall temperature"
+    assert find(q, ["N-00004"]) == [2]
+    assert not find(q.replace("AB-12-99", "XY-12-99"), ["N-00004"])
+    assert not find(q.replace("8", "9"), ["N-00004"])

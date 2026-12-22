@@ -722,7 +722,7 @@ class Library:
         ):
             from assistant_x.search import project_lookup
 
-            preferred = project_lookup.select(self, query, rows, flt, named)
+            preferred = project_lookup.select(self, query, rows, flt, named, lexical=lists[0])
             if preferred:
                 rows.update(self._search_rows([i for i in preferred if i not in rows]))
                 if all(i in rows for i in preferred):
