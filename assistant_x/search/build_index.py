@@ -296,19 +296,28 @@ def store_pages(con, next_id, code, pages, info):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="assistant-x build")
+    ap = argparse.ArgumentParser(prog="assistant-x build", allow_abbrev=False)
     ap.add_argument("--config")
+    ap.add_argument("--plan", action="store_true", help="check full rebuild inputs and print JSON without building")
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--no-check", action="store_true", help="do not check the cards and texts before building")
     ap.add_argument("--repair", action="store_true", help="check and rebuild damaged document rows in the target base")
     a = ap.parse_args()
+    if a.plan and (a.full or a.repair or a.no_check):
+        ap.error("--plan only accepts --config")
     if a.full and a.repair:
         ap.error("choose either --full or --repair")
     from assistant_x.core import lock
 
     # one heavy task at a time: a build in the middle of a redo read texts being replaced (run 2a3); a build started by
     # the holder of the lock (reindex, apply) passes through
-    with lock.heavy_task("build", wait=True):
+    with lock.heavy_task("build plan" if a.plan else "build", wait=not a.plan):
+        if a.plan:
+            from assistant_x.search.rebuild_plan import plan
+
+            report = plan(load_config(a.config))
+            print(json.dumps(report, sort_keys=True))
+            raise SystemExit(int(bool(report["blockers"])))
         return build(a)
 
 

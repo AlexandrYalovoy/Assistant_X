@@ -1078,12 +1078,19 @@ def folder_bytes(*paths):
     return total
 
 
+def build_space_bytes(input_bytes, limits):
+    """Minimum space for the configured input size, shared with the full build preview."""
+    import math
+
+    return math.ceil(max(limits["factor"] * input_bytes, limits["min_free_gb"] * 1024**3))
+
+
 def free_space_problem(folder, input_bytes, limits=None):
     """'' when the disk of folder has room for a job on input_bytes of input files, else the refusal to print."""
     import shutil
 
     lim = {**disk_limits(), **(limits or {})}
-    need = max(lim["factor"] * input_bytes, lim["min_free_gb"] * 1024**3)
+    need = build_space_bytes(input_bytes, lim)
     probe = os.path.abspath(folder)
     while not os.path.exists(probe) and os.path.dirname(probe) != probe:
         probe = os.path.dirname(probe)

@@ -80,6 +80,21 @@ the cards are [`assistant_x/core/card.py`](../assistant_x/core/card.py) and the 
 Check the search by hand: `assistant-x search "glycol carry-over from the absorber"` (`--section N`, `--code L-00015`,
 `--doc-type handbook`, `--lang ru`, `--rerank`).
 
+## Preview a full rebuild
+
+Run `assistant-x build --plan` in the target workspace before scheduling a full rebuild. It takes the machine lock
+without waiting, checks the index and prints JSON. It leaves the library, catalog, models and database in place.
+It reads existing cards, texts and page metadata. **No OCR runs.** See `assistant-x check --all` for local details
+of the issue counts. Parts count as separate documents. Blank pages exclude short nonempty pages. Neither count
+alone tells you whether a page is a scan, drawing or intentionally blank.
+
+Compare `active` with `inputs` and review changes per code, warnings, the planned switch and available space.
+An input error, empty source set, missing library or vector file, pending build, broken current pointer, coverage
+loss or low disk space prevents a plan ID. A nonzero exit means stop. The disk floor covers at least the configured
+build minimum or the current database, WAL and vectors, whichever is greater. Allow additional space for backups,
+temporary files, the vector cache and ANN. The ID identifies the index inputs and active generation. It does not
+certify the original files, approve a build or guarantee search quality.
+
 ## Bounded context for an agent
 
 `assistant-x context "question" [--mode fast|balanced|deep]` is the one-command fallback when an agent cannot call MCP. It

@@ -5,7 +5,7 @@
     assistant-x init [FOLDER] [--profile oil-gas-ru] [--personal]   make a workspace (default: Documents\\Assistant X,
                                      profile general); a second run only adds what is missing
     assistant-x intake run|build|apply|status|...   the intake of inbox (assistant_x.intake.pipeline)
-    assistant-x build [--full]       build the search base from index (assistant_x.search.build_index)
+    assistant-x build [--full|--plan]  build the search base or preview a full rebuild (assistant_x.search.build_index)
     assistant-x embed [--wait|--cpu] embeddings of the new fragments (assistant_x.search.embed)
     assistant-x mcp [--tools reader|all|one|one_reader] [--compact]  the stdio bridge an app starts (assistant_x.server.bridge): it
                                      starts the library service of the workspace and talks to it
@@ -384,7 +384,7 @@ def main(argv=None):
     if cmd in HELP and wants_help(rest):  # help only: no workspace made, no server started, no lock taken
         print(HELP[cmd])
         return 0
-    if cmd != "--version":
+    if cmd != "--version" and not (cmd == "build" and "--plan" in rest):
         take_over()
     if cmd == "init":
         return init(rest)
