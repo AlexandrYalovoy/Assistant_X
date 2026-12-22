@@ -745,3 +745,5 @@ In a local `lock.heavy_task` job, call `sheet_review.review(page, digest)` on th
 A very wide line can cause the CUDA worker to refuse one image. A complete `inference_failed` response with the matching hash allows one half-size retry in sheet review. The log keeps both attempts. Grid boundaries still come from the original raster. A timeout or a mismatched hash disables that worker.
 
 For a sideways crop, set `turn=90`, `180` or `270` counterclockwise. Only the detail rotates. Its boxes and grid are mapped back onto the displayed sheet. CUDA may detect its own clockwise turn. That angle is logged separately because the worker already returns input coordinates. An empty detection is logged as `unread`.
+
+On crops of up to 256 cells, `grouped_candidate` preserves two or three aligned numeric parts within a single closed cell when the gaps are clear and the last group includes a decimal separator. The original boxes remain available. For an OCR plus above a separate printed bar, `sign_review` proposes a plus-minus sign and flags the matching cell. Neither hint authorizes an engineering value.

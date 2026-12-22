@@ -6,8 +6,9 @@
 from dataclasses import replace
 import hashlib
 import math
+import re
 
-from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_ocr
+from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_numbers, sheet_ocr
 
 
 def title_block(rect):
@@ -65,15 +66,25 @@ def _read(scan, session, *, detail, turn=0):
     if detail:
         mask, cols, lines = region_ocr._geometry(pixels)
         grid = []
-        if 2 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(cols) - 1) * (len(lines) - 1) <= 160:
+        signs = [
+            dict(region=displayed(b), text=t, suggestion="\u00b1" + t[1:])
+            for b, t in words
+            if re.fullmatch(r"\+[0-9]{1,8}(?:[,.][0-9]{1,6})?", t) and sheet_numbers.lower_bar(mask, b)
+        ]
+        if 2 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(cols) - 1) * (len(lines) - 1) <= 256:
             grid = region_ocr._grid(mask, cols, lines, [], [0, 0, 1, 1])
-            for row in grid:
-                for cell in row:
+            matches = cell_gpu.enclosed(words, grid)
+            for i, row in enumerate(grid):
+                for j, cell in enumerate(row):
+                    if value := matches.get((i, j)):
+                        box = displayed(value["region"])
+                        state = "uncertain" if any(s["region"] == box for s in signs) else "candidate"
+                        cell.update(text=value["text"], state=state, box=box)
+                    elif parts := sheet_numbers.grouped(cell, words, mask):
+                        parts["parts"] = [(displayed(b), t) for b, t in parts["parts"]]
+                        cell.update(parts)
                     cell["region"] = displayed(cell["region"])
-        matches = cell_gpu.enclosed(boxes, grid)
-        for (i, j), value in matches.items():
-            grid[i][j].update(text=value["text"], state="candidate", box=value["region"])
-        meta.update(grid=grid)
+        meta.update(grid=grid, sign_review=signs)
     return meta
 
 

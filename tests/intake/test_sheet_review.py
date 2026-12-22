@@ -146,3 +146,46 @@ def test_worker_already_returns_display_boxes_only_for_sheet_review():
             cell_gpu._boxes(*args, sheet=True)
     data.update(rotation=0, lines=[])
     assert cell_gpu._boxes(*args, sheet=True) == []
+
+
+@pytest.mark.parametrize("variant", ["intact", "plus", "rule", "joined", "tiny"])
+def test_printed_lower_bar_is_only_a_review_hint(variant):
+    import numpy as np
+    from assistant_x.intake.tools import sheet_numbers
+
+    mask = np.zeros((35, 65), dtype=bool)
+    mask[3:25, 10:14] = mask[12:16, 1:23] = mask[2:32, 32:36] = True
+    if variant != "plus":
+        mask[28:32, 1:23] = True
+    if variant == "rule":
+        mask[28:32, :] = True
+    if variant == "joined":
+        mask[25:30, 10:13] = True
+    if variant == "tiny":
+        mask = mask[::4, ::4]
+    assert sheet_numbers.lower_bar(mask, [0, 0, 1, 1]) is (variant == "intact")
+
+
+@pytest.mark.parametrize("case", ["ok", "integer", "overlap", "outside", "two_rows", "divider", "open", "extra"])
+def test_only_enclosed_decimal_groups_keep_a_printed_space(case):
+    import numpy as np
+    from assistant_x.intake.tools import sheet_numbers
+
+    mask = np.zeros((100, 200), dtype=bool)
+    cell = dict(state="open_border" if case == "open" else "unread", region=[0.1, 0.1, 0.9, 0.9])
+    words = [([0.2, 0.3, 0.4, 0.6], "127"), ([0.48, 0.3, 0.85, 0.6], "806" if case == "integer" else "806,03")]
+    if case == "overlap":
+        words[1][0][0] = 0.39
+    if case == "outside":
+        words[1][0][2] = 0.95
+    if case == "two_rows":
+        words[1][0][1] = 0.54
+    if case == "divider":
+        mask[30:60, 85] = True
+    if case == "extra":
+        words.append(([0.12, 0.2, 0.15, 0.3], "-"))
+    result = sheet_numbers.grouped(cell, words, mask)
+    if case == "ok":
+        assert result == dict(text="127 806,03", parts=words, state="grouped_candidate")
+    else:
+        assert result is None
