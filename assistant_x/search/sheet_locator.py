@@ -20,10 +20,20 @@ ALARMS = re.compile(
     re.I,
 )
 BOUND = re.compile(r"[<>\u2264\u2265]=?\s*[-+]?\d")
-DRAWING = re.compile(
-    r"\b(?:graphic(?:al)?\s+part|\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043a\w*\s+\u0447\u0430\u0441\u0442\w*)\s*(\d{1,3})\b",
+GRAPHIC = re.compile(
+    r"\b(?:graphic(?:al)?\s+part|\u0433\u0440\u0430\u0444\u0438\u0447\u0435\u0441\u043a\w*\s+\u0447\u0430\u0441\u0442\w*)\b",
     re.I,
 )
+SCHEDULE = re.compile(r"\b(?:specification|\u0441\u043f\u0435\u0446\u0438\u0444\u0438\u043a\u0430\u0446\u0438\w*)\b", re.I)
+REGISTER = re.compile(
+    r"\b(?:register|index|\u0432\u0435\u0434\u043e\u043c\u043e\u0441\u0442\w*|\u043f\u0435\u0440\u0435\u0447\u0435\u043d\u044c)\s+(?:(?:of|\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\w*)\s+)?"
+    + GRAPHIC.pattern,
+    re.I,
+)
+NODE = re.compile(r"\b(?:node|\u0443\u0437\u0435\u043b)\b", re.I)
+DASHED = re.compile(r"(?<![\w-])([^\W\d_]{2,8})-(\d+)(?![\w-]|\.\d)")
+DRAWING = re.compile(GRAPHIC.pattern + r"\s*(\d{1,3})\b", re.I)
+ROMAN = re.compile(r"\b[IVX]+\b")
 PART_CODE = re.compile(r"(?<!\w)[^\W\d_]{2,6}\.\d{2}(?:\.\d{2})+(?!\w|\.\d)", re.I)
 TAG = re.compile(r"(?<![\w-])[^\W\d_]{2,6}\d{2,6}(?![\w-]|\.\d)")
 NUMBER = re.compile(r"(?<![\w.,/-])\d{2,6}(?!\w|[.,/-]\d)")
@@ -34,7 +44,10 @@ def _drawing_title(lib, query, ids, filters):
     parts = DRAWING.findall(query)
     keys = PART_CODE.findall(query.casefold())
     tags = {homoglyphs(v.casefold()) for v in TAG.findall(query)}
-    if len(parts) != 1 or len(keys) != 1 or not 2 <= len(tags) <= 6:
+    dashed = set(DASHED.findall(query.casefold()))
+    if len(parts) > 1 or len(keys) != 1 or len(tags) > 6:
+        return None
+    if not parts and not (SCHEDULE.search(query) and dashed and QUOTED.search(query)):
         return None
     clause, args = lib._filter_sql(**filters)
     candidates = lib.con.execute(
@@ -45,16 +58,27 @@ def _drawing_title(lib, query, ids, filters):
     matches = []
     for code, title in candidates:
         title = title or ""
-        if parts != DRAWING.findall(title) or keys[0] not in PART_CODE.findall(title.casefold()):
+        if (
+            not GRAPHIC.search(title)
+            or REGISTER.search(title)
+            or parts != DRAWING.findall(title)
+            or keys[0] not in PART_CODE.findall(title.casefold())
+        ):
             continue
         if not all(name.casefold() in title.casefold() for name in QUOTED.findall(query)):
             continue
-        if not set(re.findall(r"\b[^\W\d_]{2,8}-\d+\b", query.casefold())) <= set(
-            re.findall(r"\b[^\W\d_]{2,8}-\d+\b", title.casefold())
-        ):
+        projects = set(DASHED.findall(title.casefold()))
+        if dashed and not dashed & projects:
             continue
-        matches.append(code)
-    return (matches[0], tags) if len(matches) == 1 else None
+        remaining = dashed - projects
+        if any(len(prefix) > 6 or not 2 <= len(digits) <= 6 for prefix, digits in remaining):
+            continue
+        requested = tags | {homoglyphs(a + b) for a, b in remaining}
+        if parts and 2 <= len(requested) <= 6:
+            matches.append((code, requested))
+        elif not parts and not requested and 2 <= len(set(ROMAN.findall(query))) <= 8:
+            matches.append((code, set()))
+    return matches[0] if len(matches) == 1 else None
 
 
 def _footer(text):
@@ -98,7 +122,19 @@ def _locate(lib, code, query, topical, tags, mode):
         if not text:
             continue
         if mode == "drawing":
-            if tags <= {homoglyphs(v.casefold()) for v in TAG.findall(text)}:
+            found = {homoglyphs(v.casefold()) for v in TAG.findall(text)}
+            found.update(homoglyphs(a.casefold() + b) for a, b in DASHED.findall(text))
+            if tags <= found:
+                # The same wire tags can occur on a cable list and on the actual circuit.
+                independent = {w for w in topical if w.isalpha() and len(w) >= 4}
+                scores[p] = max(2, len(_support(independent, text)))
+        elif mode == "schedule":
+            if not SCHEDULE.search(text) or PART_CODE.findall(query.casefold())[0] not in PART_CODE.findall(text.casefold()):
+                continue
+            headings = [line for line in text.splitlines() if line.startswith("|") and NODE.search(line)]
+            requested = set(ROMAN.findall(query))
+            visible = set(ROMAN.findall(" ".join(headings)))
+            if len(headings) == len(requested) and visible <= requested and len(_support(topical, text)) >= 5:
                 scores[p] = 1
         elif text.count("|") >= (4 if mode == "alarm" else 6):
             if mode == "alarm":
@@ -133,11 +169,11 @@ def select(lib, query, rows, filters, named, lexical, anchors):
             mode = "alarm"
         else:
             return None, []
-    elif DRAWING.search(query) and set(anchors) <= {"title"}:
+    elif GRAPHIC.search(query) and set(anchors) <= {"title"}:
         if not (source := _drawing_title(lib, query, ids, filters)):
             return None, []
         code, tags = source
-        mode = "drawing"
+        mode = "drawing" if tags else "schedule"
     elif not anchors and CATALOG.search(query) and len(names := QUOTED.findall(query)) == 1:
         # A shortened catalog name is only a lead. Require the top lexical page and strong topic evidence.
         lead = rows.get(ids[0])

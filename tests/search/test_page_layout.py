@@ -505,3 +505,23 @@ def test_region_hints_decline_oversized_or_crossing_rows():
     assert not page_layout._row_regions(table, rect, list)
     table.row_count = 60
     assert not page_layout._row_regions(table, rect, list)
+
+
+def test_unmarked_regions_use_locked_original_and_keep_highlights_isolated(drawing, monkeypatch):
+    from assistant_x.server import highlight
+
+    calls = []
+    original = highlight.marked_page
+
+    def record(*args):
+        calls.append(args[1])
+        return original(*args)
+
+    monkeypatch.setattr(highlight, "marked_page", record)
+    crop = dict(region=[0.0, 0.0, 1.0, 0.35], zoom=3)
+    before = server.page_image(drawing, 2, **crop)[1].data
+    assert server.page_image(drawing, 2, quote="Pressure", highlight=False, **crop)[1].data == before
+    assert not calls
+    assert server.page_image(drawing, 2, quote="Pressure", highlight=True, **crop)[1].data != before
+    assert server.page_image(drawing, 2, **crop)[1].data == before
+    assert calls == [2]

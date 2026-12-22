@@ -1343,10 +1343,11 @@ def page_image(
             return f"{code} has {pdf.page_count} PDF pages."
         if pdf.needs_pass:
             return f"{code}: the PDF is protected by a password; open the original."
-        text, whole = marks(code, page, quote, clause, table)
-        one, status = hl.marked_page(pdf, page, text if highlight else "", whole)
+        # Render an unmarked sheet directly inside the locked snapshot. Only annotate a private copy.
+        text, whole = marks(code, page, quote, clause, table) if highlight else ("", False)
+        one, status = hl.marked_page(pdf, page, text, whole) if text else (None, None)
         try:
-            p = one[0]
+            p = one[0] if one is not None else pdf[page - 1]
             data, fmt, width, height = page_layout.render(p, region, zoom, MAX_PIXELS, MAX_IMAGE_BYTES, MAX_PNG)
             note = IMAGE_NOTE.format(code=code, page=page) + MARK_NOTES.get(status, "")
             if digest:
@@ -1356,7 +1357,8 @@ def page_image(
         except ValueError as exc:
             return str(exc)
         finally:
-            one.close()
+            if one is not None:
+                one.close()
     return [note, Image(data=data, format=fmt)]
 
 

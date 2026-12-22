@@ -161,3 +161,42 @@ def test_exception_requires_several_temperatures_and_matching_revision(sheets):
     q = "Exception for bearing inlet outlet oil temperature revision 2"
     assert find(q, ["A"])[1] == [2]
     assert not find(q.replace("2", "3"), ["A"])[1]
+
+
+def test_dashed_tags_are_not_project_codes_or_partial_matches(sheets):
+    put, find = sheets
+    title = "Atlas PR-349 AB.11.02 Graphic part 2"
+    put("A", title, "PX-320 DT-111A", "PX-320 DT111")
+    q = 'PR-349 "Atlas" AB.11.02 Graphic part 2 PX-320 DT-111'
+    assert find(q) == ("drawing_sheet", [2])
+    assert not find(q.replace("320", "32"))[1]
+    assert not find(q.replace("349", "359"))[1]
+    assert not find(q.replace("DT-111", "DT-111A"))[1]
+    assert not find(q.replace("2 PX", "3 PX"))[1]
+
+
+def test_schedule_rejects_ambiguous_sections_and_conflicting_nodes(sheets):
+    put, find = sheets
+    title = "Atlas PR-347 BC.01.03 Graphic part"
+    caption = "BC.01.03 specification support layout pile count column"
+    body = caption + "\n|Node I|\n|A|5|\n|Node II|\n|B|3|"
+    put("A", title, body.replace("Node II", "Node V"), body.replace("Node II", "Node"), body.replace("03", "04"))
+    q = title.replace("Atlas", '"Atlas"') + " specification support layout pile count column nodes I and II"
+    assert find(q, anchors=["title"]) == ("schedule_sheet", [2])
+    assert not find(q.replace("I and II", "IV and V"))[1]
+    assert not find(q.replace("347", "357"))[1]
+    assert not find(q.replace("I and II", "I"))[1]
+    assert not find(q, year=2020)[1]
+    put("B", title, body)
+    assert not find(q)[1]
+
+
+def test_register_is_not_a_drawing_and_repeated_tags_need_topic_support(sheets):
+    put, find = sheets
+    title = "Atlas PR-349 AB.11.02 Graphic part 2"
+    body = "PX-320 DT-111"
+    put("A", title, body, body + " external instrument wiring diagram")
+    put("B", title.replace("Graphic", "Register of graphic"), body)
+    q = 'PR-349 "Atlas" AB.11.02 Graphic part 2 PX-320 DT-111'
+    assert not find(q)[1]
+    assert find(q + " external instrument wiring diagram")[1] == [2]

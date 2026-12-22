@@ -184,6 +184,10 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.insert(
             0, "Check tag spelling, both rows and the lower right title block on the original. OCR may mix scripts."
         )
+    if stats.get("primary_cue") == "schedule_sheet":
+        notes.insert(
+            0, "Check the specification rows, node labels and title block on the original. OCR may omit node numbers."
+        )
     if (limits := stats.get("limit_pages")) and any(p["code"] == limits["code"] for p in page_rows):
         notes.insert(
             0,
@@ -304,6 +308,7 @@ def for_agent(result):
         "volume_passage",
         "table_sheet",
         "drawing_sheet",
+        "schedule_sheet",
         "alarm_sheet",
         "folio_sheet",
     } and not any(
