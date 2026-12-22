@@ -110,3 +110,26 @@ def test_cost_and_unit_count_remain_separate():
     words[0] = at(0.7, 0.05, "Count")
     words[1] = at(0.2, 0.15, "Valve 10 MPa")
     assert read(words, [cell(2, 1, 1), cell(2, 2, 2), cell(2, 3, 3)])[3]["units"] == [dict(source=2, text="K-T")]
+
+
+@pytest.mark.parametrize("tail", ["000", "000.00"])
+def test_unruled_total_fragment_is_not_a_reading_but_separate_cells_are(tail):
+    words = [at(0.1, 0.1, "Total"), at(0.5, 0.1, "3500"), at(0.56, 0.1, "500"), at(0.62, 0.1, tail), at(0.56, 0.2, "210")]
+    assert 2 not in read(words)
+    assert 2 in read(words, [cell(1, 2, 1), cell(1, 3, 2), cell(1, 4, 3)])
+    words[0] = at(0.1, 0.1, "Flow")
+    assert 2 in read(words)
+
+
+def test_tax_inclusive_total_does_not_inherit_a_net_column():
+    rub = "\u0440\u0443\u0431"
+    words = [
+        at(0.7, 0.05, "Price per 1 \u0448\u0442., " + rub),
+        at(0.7, 0.15, "900"),
+        at(0.25, 0.25, "Total with 20%, " + rub),
+        at(0.7, 0.25, "1 080"),
+    ]
+    v = read(words, [cell(1, 2, 0), cell(2, 2, 1), cell(3, 1, 2), cell(3, 2, 3)])
+    assert v[1]["units"] == [dict(source=0, text=rub)]
+    assert v[3]["units"] == [dict(source=2, text=rub)]
+    assert not v[3]["above"] and not v[3]["header_path"]

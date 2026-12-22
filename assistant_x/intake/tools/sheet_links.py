@@ -298,12 +298,31 @@ def corroborate(page, result):
             sign["pdf_word_agrees"] = words[0] == sign["suggestion"]
 
 
+TOTAL = re.compile(r"^(?:total|\u0438\u0442\u043e\u0433\u043e)\b", re.I)
+MONEY = re.compile(r"(?<!\w)\u0440\u0443\u0431\b")
+
+
+def _total_fragments(row):
+    """An unruled total can lose one or more spaces between thousands groups."""
+    if not any(TOTAL.match(a.text) for a in row):
+        return set()
+    end = len(row)
+    for a, b in zip(reversed(row), reversed(row[:-1])):
+        if a.box[0] - b.box[2] > min(a.height, b.height) or not NUMBER.fullmatch(b.text):
+            break
+        end -= 1
+    group = row[end - 1 :]
+    if 2 <= len(group) <= 5 and re.fullmatch(r"\d+(?: \d{3}){2,}(?:[,.]\d+)?", " ".join(a.text for a in group)):
+        return {a.index for a in group}
+    return set()
+
+
 def _split_amount(path, tokens, view):
     """Never expose one thousands group as a standalone reading in a single ruled cell."""
     if not path or not 2 <= len(ids := path[0][view]) <= 5 or any(i not in tokens for i in ids):
         return False
     lines = _lines([tokens[i] for i in ids])
-    return len(lines) == 1 and bool(re.fullmatch(r"\d{1,3}(?: \d{3})+[,.]\d+", " ".join(a.text for a in lines[0])))
+    return len(lines) == 1 and bool(re.fullmatch(r"\d{1,3}(?: \d{3})+(?:[,.]\d+)?", " ".join(a.text for a in lines[0])))
 
 
 def _structure(path, tokens, view):
@@ -497,6 +516,7 @@ def links(result, view):
     indexed = {t.index: t for t in tokens}
     values = []
     for i, row in enumerate(rows):
+        fragments = _total_fragments(row)
         for t in row:
             tag = bool(TAG.fullmatch(t.text))
             tolerance = bool(TOLERANCE.fullmatch(t.text))
@@ -531,7 +551,7 @@ def links(result, view):
             label = [] if tolerance else (_label(row, t) or _slanted_label(rows, i, t))
             extra = _continuation(rows, i, t, label)
             trail = path(t.index)
-            if _split_amount(trail, indexed, view):
+            if (not trail and t.index in fragments) or _split_amount(trail, indexed, view):
                 continue
             structure = _structure(trail, indexed, view)
             label, headers, context = _context(structure, indexed, label + extra, headers)
@@ -573,7 +593,18 @@ def links(result, view):
             ):
                 continue
             sources = [t] if inline else _column_units(row, t, headers, context)
+            if not inline and any(TOTAL.match(a.text) for a in label) and any(MONEY.search(a.text) for a in label):
+                # Row totals can explicitly reverse the tax basis of the body column.
+                sources = label
+                headers = []
+                if "header_path" in structure:
+                    structure["header_path"] = []
             units = list(_unit_sources(sources))
+            if any(u["text"] == "\u0440\u0443\u0431" for u in units) and (
+                any(TOTAL.match(a.text) for a in label)
+                or re.search(r"\b1\s+\u0448\u0442\b", " ".join(a.text for a in headers))
+            ):
+                units = [u for u in units if u["text"] not in ("%", "\u0448\u0442")]
             link = dict(
                 source=t.index,
                 basis="column" if support else "span" if scoped else "label_unit",
