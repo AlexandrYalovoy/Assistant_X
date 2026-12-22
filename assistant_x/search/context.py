@@ -264,9 +264,22 @@ def for_agent(result):
         return result
     selected = {(p["code"], p["pdf_page"]): dict(p) for p in result["pages"]}
     other = []
+    # Keep the evidence pages in full. Unrelated previews cost a new copy on every model turn.
+    focused = (result.get("search") or {}).get("primary_cue") == "short_project" and not any(
+        p.get("truncated") or p.get("publication") or p.get("suspect_text") or p.get("ocr_review") for p in selected.values()
+    )
+    families = {code[:7] for code, _ in selected}
     for hit in result["matches"]:
         page = selected.get((hit["code"], hit["pdf_page"]))
         if page is None:
+            if (
+                focused
+                and hit["code"][:7] not in families
+                and hit.get("text")
+                and not (hit.get("publication") or hit.get("suspect_text") or hit.get("ocr_review"))
+            ):
+                # Keep the locator, applicability and warnings. Never cite a snippet as a read page.
+                hit = dict(hit, text="", preview_omitted=True)
             other.append(hit)
         else:
             for key, value in hit.items():

@@ -86,3 +86,28 @@ def test_empty_best_page_falls_back_to_another_ranked_hit(lib, monkeypatch):
     monkeypatch.setattr(lib, "page_text", lambda c, p: "" if p == 1 else read(c, p))
     out = context.build("pipeline", k=2, pages=1)
     assert out["evidence_status"] == "pages_available" and [p["pdf_page"] for p in out["pages"]] == [2]
+
+
+def test_focused_agent_keeps_both_pages_and_conflicts_but_skips_unrelated_previews():
+    pages = [dict(code="E-01234-02", pdf_page=i, text=f"measurement {i}") for i in (1, 2)]
+    hit = dict(code="N-00200", pdf_page=3, text="background " * 50, title="General standard", page_note="Check the edition")
+    result = dict(
+        pages=pages,
+        search=dict(primary_cue="short_project"),
+        matches=[
+            hit,
+            dict(hit, code="E-01234"),
+            dict(hit, publication={"status": "conflict"}),
+            dict(hit, suspect_text=True),
+        ],
+    )
+    answer = context.for_agent(result)
+    assert answer["pages"] == pages
+    other = answer["matches"]
+    assert "text" not in other[0] and other[0]["preview_omitted"] and other[0]["page_note"] == hit["page_note"]
+    assert all(m["text"] == hit["text"] for m in other[1:])
+    assert hit["text"] and "preview_omitted" not in hit
+    for key in ("truncated", "publication", "ocr_review", "suspect_text"):
+        changed = dict(result, pages=[dict(pages[0], **{key: True})])
+        assert context.for_agent(changed)["matches"][0]["text"] == hit["text"]
+    assert context.for_agent(dict(result, search={}))["matches"][0]["text"] == hit["text"]
