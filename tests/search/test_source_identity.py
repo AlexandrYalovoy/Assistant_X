@@ -52,3 +52,10 @@ def test_nearby_identifiers_never_become_silent_corrections():
     assert not identity_check("ABBB-5", page)
     assert not identity_check(q, dict(page, text=page["text"] + " ABBB-5"))
     assert not identity_check(q, dict(page, text=page["text"] + " ABBD-5"))
+
+
+def test_quoted_name_typo_is_only_a_hint():
+    page = dict(code="L-00001", pdf_page=7, text="Findings", title="Overland report")
+    assert "spelling" in identity_check('From "Ovelrand"', page)
+    assert not identity_check('From "Overland"', page)
+    assert not identity_check('From "Ovelrand-2"', page)

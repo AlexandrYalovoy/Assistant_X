@@ -44,6 +44,21 @@ def _numbers(text):
     return {m.rstrip(".").casefold() for m in NUMBER.findall(text)}
 
 
+def swapped_name(query, title):
+    """Only adjacent letters in a quoted long word. Never correct digits or equipment tags."""
+    words = [s for s in QUOTED.findall(query) if s.isalpha() and 7 <= len(s) <= 40]
+    if len(words) != 1:
+        return None
+    word = words[0].casefold()
+    labels = {w.casefold() for w in re.findall(r"\b[^\W\d_]+\b", title)}
+    if word in labels:
+        return None
+    alternatives = {word[:i] + word[i + 1] + word[i] + word[i + 2 :] for i in range(len(word) - 1)}
+    if len(matches := alternatives & labels) == 1:
+        return words[0], matches.pop()
+    return None
+
+
 def identity_check(query, page):
     """Return compact verification instructions, never a correction based on OCR alone."""
     title = page.get("title") or ""
@@ -52,6 +67,8 @@ def identity_check(query, page):
         return ""
     tags = asset_tags(query)
     checks = []
+    if swapped_name(query, title):
+        checks.append("Possible spelling difference in the quoted name. Check the original before attribution.")
     if len(tags) >= 2 and (pair := near_asset(tags, asset_tags(text))):
         checks.append(
             f"Different identifiers: requested {pair[0]}, page text {pair[1]}. Verify the image. "

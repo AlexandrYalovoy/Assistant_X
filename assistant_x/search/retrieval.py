@@ -720,14 +720,18 @@ class Library:
             and type(stats.get("ocr_review")) is int
             and not (stats.get("primary_cue") or stats.get("source_anchors"))
         ):
-            from assistant_x.search import project_lookup
+            from assistant_x.search import long_passage, project_lookup
 
             preferred = project_lookup.select(self, query, rows, flt, named, lexical=lists[0])
+            cue = "short_project"
+            if not preferred:
+                preferred = long_passage.find(self, query, rows, flt, named, lists[0])
+                cue = "volume_passage"
             if preferred:
                 rows.update(self._search_rows([i for i in preferred if i not in rows]))
                 if all(i in rows for i in preferred):
                     order = preferred + [i for i in order if i not in preferred]
-                    stats["primary_cue"] = "short_project"
+                    stats["primary_cue"] = cue
                     # Multiple cards with the same designation could fill the entire budget.
                     if len(named) > 1:
                         first = preferred + first

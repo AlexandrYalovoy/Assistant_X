@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from assistant_x.search import project_lookup as lookup
+from assistant_x.search import long_passage, project_lookup as lookup
 
 
 @pytest.fixture
@@ -34,6 +34,10 @@ def project():
 
     def find(q, named=(), lexical=(), **filters):
         return lookup.select(lib, q, rows, filters, named, lexical)
+
+    find.passage = lambda q, named=(), **flt: long_passage.find(
+        lib, q, rows, flt, named, [r[0] for r in db.execute("SELECT id FROM chunks ORDER BY id")]
+    )
 
     try:
         yield put, find
@@ -177,3 +181,20 @@ def test_two_similar_assets_do_not_resolve_an_ambiguous_request(project):
     put("P-00001", "Northern supply station MFS report", "JET-1 PIPE-5 PIPS-5 motor cable voltage rating")
     q = "MFS Northern supply station report JET-1 PIPT-5 motor cable voltage rating"
     assert not find(q, lexical=["P-00001"])
+
+
+def test_volume_uses_filtered_lexical_pages_and_keeps_the_edition(project):
+    put, find = project
+    title = "Overland industrial compressor series annual report"
+    put("L-00001", title, "Motor oil pressure reading", *(["Valves"] * 9))
+    q = 'In "Overland" what is the motor oil pressure reading?'
+    assert find.passage(q) == [1]
+    assert find.passage(q.replace("Overland", "Ovelrand")) == [1]
+    assert not find.passage(q, year=2024)
+    assert not find.passage(q + " 2022 edition")
+    assert not find.passage(q + " 01.01.2025")
+    assert not find.passage('In "Overland" what is the valve color?')
+    put("L-00002", title, "Motor oil pressure reading", *(["Valves"] * 8))
+    assert not find.passage(q)
+    assert not find.passage(q, ["L-00001", "L-00002"])
+    assert find.passage(q, ["L-00002"]) == [11]

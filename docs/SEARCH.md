@@ -601,3 +601,5 @@ With `AX_LOG_LEVEL=DEBUG`, bridges serialize writes to their shared trace. If th
 The agent context includes an `identity_check` when a number shared by the question and catalog is missing on the returned sheet, or when a supplier field or article title needs verification. Check the relevant original before attributing a number, company or title. Missing OCR text alone does not establish a conflict.
 
 With two or more equipment tags, a short project sheet matching one tag exactly and another approximately can be a lead if the digits, independent title and page evidence agree. Competing variants, changed digits and suffixes do not qualify. Check both spellings on the original. The lead does not establish that two assets are identical.
+
+For a uniquely named long document, selective search checks at most four distinct pages from the filtered word results for independent topic terms. This uses the existing index. A transposition of adjacent letters in one quoted name can suggest a source for verification. Competing titles do not qualify for this fallback.
