@@ -14,7 +14,7 @@ NUMBER = re.compile(
     r"(?:[.,]\d+)?(?:[Ee][+\-]?\d+)?(?:\u00b1\d+(?:[.,]\d+)?)?"
 )
 UNIT = re.compile(
-    r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|Piece|"
+    r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|Piece|EA|meter|[\u043a\u041aK]-[\u0442\u0422T]|"
     r"[\u043a\u041c]?\u0412\u0442/(?:\u0441\u0443\u0442|\u0447)|\u043e\u0431/\u043c\u0438\u043d|"
     r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
     r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0435\u0434|\u0440\u0443\u0431|"
@@ -298,6 +298,14 @@ def corroborate(page, result):
             sign["pdf_word_agrees"] = words[0] == sign["suggestion"]
 
 
+def _split_amount(path, tokens, view):
+    """Never expose one thousands group as a standalone reading in a single ruled cell."""
+    if not path or not 2 <= len(ids := path[0][view]) <= 5 or any(i not in tokens for i in ids):
+        return False
+    lines = _lines([tokens[i] for i in ids])
+    return len(lines) == 1 and bool(re.fullmatch(r"\d{1,3}(?: \d{3})+[,.]\d+", " ".join(a.text for a in lines[0])))
+
+
 def _structure(path, tokens, view):
     """Use the enclosing row and search upward through a continuous run of values."""
     if not path:
@@ -330,7 +338,29 @@ def _structure(path, tokens, view):
         i, j, k, l = cell["bounds"]
         if k + 1 != cursor or not words(cell):
             break
-        if numeric(cell) and j == l and not heads:
+        if not heads and (numeric(cell) or [a.text for a in words(cell)] == ["A/R"]):
+            cursor = i
+            continue
+        title = " ".join(a.text for a in words(cell))
+        if heads and re.fullmatch(r"\+[\d ()-]{8,}", title):
+            break
+        # Ignore item-wide section labels between a purchasing column and its readings.
+        purchasing = (
+            any(
+                c["bounds"][1::2] == target["bounds"][1::2]
+                and c["bounds"][2] == i - 1
+                and any(re.search(r"\b(?:qty|price|quantity|\u0446\u0435\u043d\u0430)\b", a.text, re.I) for a in words(c))
+                for c in above
+            )
+            if j == 1 and l > j and not heads
+            else False
+        )
+        if (
+            j == 1
+            and l > j
+            and (purchasing or (l > target["bounds"][1] and re.match(r"^\d+\.?(?:\s|$)", title)))
+            and not heads
+        ):
             cursor = i
             continue
         if section and i >= section:
@@ -400,6 +430,31 @@ def _context(structure, tokens, label, headers):
         # A printed assignment starts its own measurement, even under a previous section.
         unit_headers = []
     return label, headers, unit_rows + unit_headers
+
+
+def _column_units(row, t, headers, context):
+    """Limit purchasing units to the column for which they were printed."""
+    title = " ".join(a.text for a in headers)
+    if re.search(
+        r"\b(?:price|amount|cost|\u0446\u0435\u043d\u0430|\u0441\u0443\u043c\u043c\u0430|\u0441\u0442\u043e\u0438\u043c\u043e\u0441\u0442\u044c)\b",
+        title,
+        re.I,
+    ):
+        return headers
+    if any(a.text.lower().rstrip(".") in ("qty", "quantity") for a in headers):
+        right = next((a for a in row if a.box[0] >= t.box[2]), None)
+        if right and right.box[0] - t.box[2] <= 0.04 and right.text in ("meter", "EA", "Piece"):
+            return [right]
+    # A count column cannot supply the unit for another number past an intervening reading.
+    return [
+        a
+        for a in context
+        if not (
+            a.text.rstrip(".").lower() in ("ea", "piece", "\u0448\u0442", "\u0435\u0434")
+            and a in row
+            and any(a.x < b.x < t.x and _numeric(b) for b in row)
+        )
+    ]
 
 
 def _class_key(rows, i, target, support, headers):
@@ -475,7 +530,10 @@ def links(result, view):
             support, headers = _axis(rows, i, t)
             label = [] if tolerance else (_label(row, t) or _slanted_label(rows, i, t))
             extra = _continuation(rows, i, t, label)
-            structure = _structure(path(t.index), indexed, view)
+            trail = path(t.index)
+            if _split_amount(trail, indexed, view):
+                continue
+            structure = _structure(trail, indexed, view)
             label, headers, context = _context(structure, indexed, label + extra, headers)
             if not structure.get("row_path"):
                 prefix = _leading(rows, i, t, label)
@@ -514,7 +572,7 @@ def links(result, view):
                 direct or scoped and label and not tolerance or (tolerance and any(_units(a.text) for a in headers))
             ):
                 continue
-            sources = [t] if inline else context
+            sources = [t] if inline else _column_units(row, t, headers, context)
             units = list(_unit_sources(sources))
             link = dict(
                 source=t.index,

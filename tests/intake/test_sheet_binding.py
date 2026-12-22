@@ -56,3 +56,57 @@ def test_count_abbreviation_is_not_a_substring():
     unit = "\u0435\u0434"
     assert sheet_links._units(unit + ".") == [unit]
     assert not sheet_links._units("x" + unit)
+
+
+def test_quantity_past_numbered_section_uses_adjacent_unit():
+    words = [
+        at(0.7, 0.05, "QTY"),
+        at(0.48, 0.15, "1 Reservoir Pressure Maintenance (RPM) System"),
+        at(0.7, 0.25, "3"),
+        at(0.7, 0.35, "12"),
+        at(0.78, 0.35, "meter"),
+    ]
+    section = cell(2, 1, 1)
+    section["bounds"][3] = 4
+    cells = [cell(1, 3, 0), section, cell(3, 3, 2), cell(4, 3, 3), cell(4, 4, 4)]
+    v = read(words, cells)[3]
+    assert v["above"] == [0] and v["units"] == [dict(source=4, text="meter")]
+    assert sheet_links._units("Speed (RPM)") == ["RPM"]
+    words[1] = at(0.48, 0.15, "Pressure 1.6 MPa")
+    assert read(words, cells)[3]["above"] == [0]
+
+
+def test_merged_column_does_not_turn_body_counts_into_headings():
+    words = [at(0.6, 0.05, "QTY."), at(0.6, 0.15, "A/R"), at(0.6, 0.25, "2"), at(0.6, 0.35, "7"), at(0.68, 0.35, "EA")]
+    cells = [cell(i + 1, 2, i) for i in range(4)]
+    for c in cells:
+        c["bounds"][3] = 3
+    v = read(words, cells)[3]
+    assert v["above"] == [0] and v["units"] == [dict(source=4, text="EA")]
+
+
+def test_separate_amount_fragments_are_not_individual_prices():
+    words = [
+        at(0.2, 0.15, "Valve"),
+        at(0.4, 0.15, "Piece"),
+        at(0.6, 0.15, "123"),
+        at(0.7, 0.15, "709.82"),
+        at(0.7, 0.25, "225"),
+    ]
+    assert 3 not in read(words, [cell(2, 4, 2, 3)])
+    assert 3 in read(words, [cell(2, 3, 2), cell(2, 4, 3)])
+
+
+def test_cost_and_unit_count_remain_separate():
+    words = [
+        at(0.7, 0.05, "Price \u0440\u0443\u0431."),
+        at(0.2, 0.15, "Valve"),
+        at(0.4, 0.15, "Piece"),
+        at(0.7, 0.15, "154"),
+        at(0.7, 0.25, "230"),
+    ]
+    assert read(words)[3]["units"] == [dict(source=0, text="\u0440\u0443\u0431")]
+    words[2] = at(0.4, 0.15, "K-T")
+    words[0] = at(0.7, 0.05, "Count")
+    words[1] = at(0.2, 0.15, "Valve 10 MPa")
+    assert read(words, [cell(2, 1, 1), cell(2, 2, 2), cell(2, 3, 3)])[3]["units"] == [dict(source=2, text="K-T")]

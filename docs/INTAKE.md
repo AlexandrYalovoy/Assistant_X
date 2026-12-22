@@ -783,3 +783,5 @@ Possible unit readings in `unit_options` retain their source and never replace `
 Point review identifies the originating row or header of each suggested unit. It keeps a running-meter abbreviation intact in the spelling evidence and omits its isolated suffix from the unit suggestions.
 
 Closed cells that mix numbers and descriptions can block a heading inferred through the data column. An interior number below a class rating caption can be a column key when its immediate neighbors form an increasing scale. The original printed word remains available.
+
+In a ruled purchase table, a numbered section across product and quantity columns cannot set the unit. A quantity heading can scope a nearby unit on the right. Keep prices separate from item counts and withhold links to isolated fragments of a split decimal amount in one cell. Original boxes remain available for review.
