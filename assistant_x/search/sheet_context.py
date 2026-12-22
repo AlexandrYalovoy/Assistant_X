@@ -53,21 +53,69 @@ def select(record, row, column, grid="context"):
     )
 
 
+def _point(reading, view, x, y):
+    links = reading.get("links", {}).get(view, {})
+    boxes = reading.get(view, {}).get("boxes", ())
+
+    def covers(index):
+        a, b, u, v = boxes[index][0]
+        return a <= x <= u and b <= y <= v
+
+    matches = []
+    for link in links.get("values", ()):
+        if not covers(link["source"]):
+            continue
+        item = dict(link, target=boxes[link["source"]])
+        for key in ("left", "above", "continuation", "peers"):
+            item[key] = [boxes[i] for i in link.get(key, ())]
+        if "sign_review" in link:
+            item["sign_review"] = reading[view]["sign_review"][link["sign_review"]]
+        matches.append(item)
+    for title in links.get("titles", ()):
+        if any(map(covers, title)):
+            matches.append(dict(kind="title", words=[boxes[i] for i in title]))
+    if len(matches) == 1:
+        return matches[0]
+    if matches:
+        return dict(status="ambiguous", count=len(matches))
+    return None
+
+
+def at_point(record, x, y):
+    """Show literal observations at a displayed point. Never snap a miss to a nearby number."""
+    if not all(type(v) in (int, float) and 0 <= v <= 1 for v in (x, y)):
+        raise ValueError("Expected two displayed page fractions")
+    readings = {}
+    for engine, reading in record["readings"].items():
+        for view in ("detail", "sheet"):
+            if value := _point(reading, view, x, y):
+                readings.setdefault(engine, {})[view] = value
+    return dict(
+        status="review_required" if readings else "unmapped", request=record["request"], point=[x, y], readings=readings
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", required=True)
     parser.add_argument("--code", required=True)
     parser.add_argument("--page", type=int, required=True)
-    parser.add_argument("--row", type=int, required=True)
-    parser.add_argument("--column", type=int, required=True)
-    parser.add_argument("--grid", choices=("context", "detail"), default="context")
+    parser.add_argument("--row", type=int)
+    parser.add_argument("--column", type=int)
+    parser.add_argument("--grid", choices=("context", "detail"))
+    parser.add_argument("--at", type=float, nargs=2, metavar=("X", "Y"))
     args = parser.parse_args()
+    if args.at is None:
+        if args.row is None or args.column is None:
+            parser.error("Supply --row and --column or --at X Y")
+    elif any(v is not None for v in (args.grid, args.row, args.column)):
+        parser.error("Use --at without grid indices")
     try:
         cfg = common.load_config(args.config)
         record = rebuild_sheets.lookup(cfg, args.code, args.page)
         if not record:
             parser.error("No sheet evidence for this page")
-        result = select(record, args.row, args.column, args.grid)
+        result = at_point(record, *args.at) if args.at else select(record, args.row, args.column, args.grid or "context")
     except (ValueError, OSError, sqlite3.Error) as exc:
         parser.error(str(exc))
     print(json.dumps(result, ensure_ascii=False))

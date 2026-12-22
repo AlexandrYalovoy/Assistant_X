@@ -70,3 +70,36 @@ def test_command_checks_source_before_display(record, capsys, monkeypatch):
     with pytest.raises(SystemExit):
         sheet_context.main()
     assert not capsys.readouterr().out
+
+
+def test_interpretations_at_point_keep_scale_and_ambiguous_sign_separate(record):
+    cpu = record["readings"]["cpu"]
+    link = dict(source=4, left=[0, 1], above=[2], peers=[5], sign_review=0)
+    cpu["links"] = dict(detail=dict(values=[link]), sheet=dict(titles=[[0]]))
+    out = sheet_context.at_point(record, 0.5, 0.5)
+    assert out["status"] == "review_required" and set(out["readings"]) == {"cpu"}
+    item = out["readings"]["cpu"]["detail"]
+    assert item["target"][1] == "-15" and item["left"][1][1] == "kPa"
+    assert item["above"][0][1] == "Outlet" and item["sign_review"]["suggestion"] == "+/-15"
+    assert out["readings"]["cpu"]["sheet"]["kind"] == "title"
+    cpu["links"]["detail"]["values"].append(dict(link))
+    assert sheet_context.at_point(record, 0.5, 0.5)["readings"]["cpu"]["detail"] == dict(status="ambiguous", count=2)
+
+
+def test_point_does_not_snap_to_another_value(record):
+    assert sheet_context.at_point(record, 0, 0)["status"] == "unmapped"
+    for x in (-0.01, 1.1, True, float("nan")):
+        with pytest.raises(ValueError):
+            sheet_context.at_point(record, x, 0)
+
+
+def test_exclusive_modes(record, monkeypatch, capsys):
+    args = "view --config path --code N-00001 --page 2 --at 0.4 0.2".split()
+    monkeypatch.setattr(sys, "argv", args)
+    monkeypatch.setattr(sheet_context.common, "load_config", lambda p: p)
+    monkeypatch.setattr(sheet_context.rebuild_sheets, "lookup", lambda *a: record)
+    sheet_context.main()
+    assert json.loads(capsys.readouterr().out) == sheet_context.at_point(record, 0.4, 0.2)
+    args.extend(["--row", "1"])
+    with pytest.raises(SystemExit):
+        sheet_context.main()
