@@ -17,7 +17,7 @@ UNIT = re.compile(
     r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|Piece|"
     r"[\u043a\u041c]?\u0412\u0442/(?:\u0441\u0443\u0442|\u0447)|\u043e\u0431/\u043c\u0438\u043d|"
     r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
-    r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0440\u0443\u0431|"
+    r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0435\u0434|\u0440\u0443\u0431|"
     r"\u00b0[C\u0421]|%)(?![\w/]|[^\s\w]/)"
 )
 TAG = re.compile(r"[A-Z]{1,6}-[0-9]{2,8}[A-Z]?")
@@ -324,6 +324,7 @@ def _structure(path, tokens, view):
         elif group and any(any(c.isalpha() for c in t.text) or _units(t.text) for t in group):
             labels.append(cell)
     cursor = target["bounds"][0]
+    barrier = None
     section = max((c["bounds"][0] for c in labels if c["bounds"][2] > target["bounds"][2]), default=0)
     for cell in reversed(above):
         i, j, k, l = cell["bounds"]
@@ -339,6 +340,7 @@ def _structure(path, tokens, view):
             and not any(_units(t.text) or "/" in t.text for t in words(cell))
             and j == l
         ):
+            barrier = cell["region"][3]
             break
         if heads and (numeric(cell) or not (j <= heads[0]["bounds"][1] and l >= heads[0]["bounds"][3])):
             break
@@ -361,7 +363,10 @@ def _structure(path, tokens, view):
     def pack(cells):
         return [dict(bounds=c["bounds"], words=c[view]) for c in cells]
 
-    return dict(bounds=target["bounds"], row_path=pack(labels[:6]), header_path=pack(heads), row_keys=keys)
+    record = dict(bounds=target["bounds"], row_path=pack(labels[:6]), header_path=pack(heads), row_keys=keys)
+    if barrier is not None:
+        record["header_barrier"] = barrier
+    return record
 
 
 def _context(structure, tokens, label, headers):
@@ -374,6 +379,8 @@ def _context(structure, tokens, label, headers):
         label = [a for group in rows for a in group]
     if rows and any(part["bounds"][2] > structure["bounds"][2] for part in structure["row_path"]):
         headers = []
+    if "header_barrier" in structure:
+        headers = [a for a in headers if a.y > structure["header_barrier"]]
     if levels:
         headers = [a for group in levels for a in group]
     unit_rows = label
@@ -393,6 +400,24 @@ def _context(structure, tokens, label, headers):
         # A printed assignment starts its own measurement, even under a previous section.
         unit_headers = []
     return label, headers, unit_rows + unit_headers
+
+
+def _class_key(rows, i, target, support, headers):
+    """Distinguish an increasing class scale under a named group from data in that column."""
+    if not any(t.text.casefold() == "class" for t in headers):
+        return None
+    for j in range(i - 1, max(-1, i - 17), -1):
+        parent = next((p for p in rows[j] if p in headers and p.text.casefold() == "class"), None)
+        if not parent or not any(p.text.casefold() == "rating" for p in rows[j]):
+            continue
+        children = [a for a in rows[j + 1] if re.fullmatch(r"\d{2,5}", a.text)]
+        match = [a for a in children if a.index in support and _aligned(target, a)]
+        if len(match) != 1 or match[0].y - parent.y > 2 * parent.height:
+            return None
+        k = children.index(match[0])
+        if 0 < k < len(children) - 1 and int(children[k - 1].text) < int(match[0].text) < int(children[k + 1].text):
+            return match[0]
+    return None
 
 
 def links(result, view):
@@ -468,12 +493,21 @@ def links(result, view):
                     for a in before
                 ):
                     structure["row_keys"] = [row[0].index]
+            if key := _class_key(rows, i, t, support, headers):
+                headers.append(key)
+                support.remove(key.index)
             inline = _units(t.text)
             direct = (inline or any(_units(a.text) for a in label)) and any(
                 sum(c.isalpha() for c in a.text) >= 4 for a in label
             )
             scoped = structure and (
                 structure.get("header_path")
+                or (
+                    structure.get("row_path")
+                    and structure.get("header_barrier") is not None
+                    and len(label) == 1
+                    and sum(c.isalpha() for c in label[0].text) >= 6
+                )
                 or any(c["bounds"][0] < structure["bounds"][0] for c in structure.get("row_path", ()))
             )
             if not support and not (

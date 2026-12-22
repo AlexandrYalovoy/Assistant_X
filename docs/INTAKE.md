@@ -781,3 +781,5 @@ At a displayed point, review may return `group` for a shared percent heading, `r
 Possible unit readings in `unit_options` retain their source and never replace `units`. A detached condition variable after a preposition on the same line does not establish voltage or current. A damaged mark after a denominator can leave the exponent disputed.
 
 Point review identifies the originating row or header of each suggested unit. It keeps a running-meter abbreviation intact in the spelling evidence and omits its isolated suffix from the unit suggestions.
+
+Closed cells that mix numbers and descriptions can block a heading inferred through the data column. An interior number below a class rating caption can be a column key when its immediate neighbors form an increasing scale. The original printed word remains available.
