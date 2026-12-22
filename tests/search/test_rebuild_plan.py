@@ -48,11 +48,13 @@ def test_empty_target_and_unchanged_database(config, monkeypatch, capsys):
     assert catalog.stat().st_mtime_ns == start
 
 
-def test_preview_skips_machine_migration_and_respects_busy_lock(config, monkeypatch, capsys):
+def test_preview_skips_machine_migration_and_respects_busy_lock(config, monkeypatch, capsys, tmp_path):
     from assistant_x.cli import main as cli
     from assistant_x.core import lock
 
     monkeypatch.setattr(cli, "take_over", lambda: pytest.fail("moved machine data"))
+    # Other tests can keep their test embedder lock until process exit.
+    monkeypatch.setattr(lock, "lock_path", lambda: tmp_path / "preview.lock")
     monkeypatch.delitem(sys.modules, build_index.__name__)
     args = ["build", "--config", config, "--plan"]
     monkeypatch.setattr(sys, "argv", args)
@@ -201,15 +203,27 @@ def test_invalid_guard_options(config, monkeypatch, options):
     assert not Path(common.load_config(config)["db"]).exists()
 
 
-def test_full_guide_keeps_rebuild_out_of_read_only_tools():
+def test_full_guide_keeps_rebuild_out_of_read_only_tools(monkeypatch):
+    from assistant_x.server import mcp_server as server
     from assistant_x.setup import skill
 
     for profile in ("general", "oil-gas-ru"):
         assert "inspection only" in skill.render(profile, app="agent")
-        rules = skill.rules(profile)
-        assert "build --plan" in rules and "build --full --expect-plan ID" in rules
-        assert "explicit approval" in rules and "nor forced intake reindex runs OCR" in rules
-        assert "--expect-plan" not in skill.guide(profile) + skill.reference_guide(profile)
+        assert 'library_guide(detail="rebuild")' in skill.rules(profile)
+        assert "--expect-plan" not in skill.rules(profile) + skill.guide(profile) + skill.reference_guide(profile)
+    monkeypatch.setattr(server, "COMPACT", False)
+    for scope in ("one", "all", "one_reader", "reader", "one_intake", "one_evidence"):
+        monkeypatch.setattr(server, "ACTIVE_TOOLSET", scope)
+        rules = server.library_guide(detail="rebuild")
+        if scope in ("one", "all"):
+            assert "build --plan" in rules and "build --full --expect-plan ID" in rules
+            assert "explicit approval" in rules and "nor forced intake reindex runs OCR" in rules
+            assert "--expect-plan" not in server.library_guide(detail="rebuild", reference=True)
+        else:
+            assert "--expect-plan" not in rules
+    monkeypatch.setattr(server, "COMPACT", True)
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "all")
+    assert "--expect-plan" not in server.library_guide(detail="rebuild", reference=False)
 
 
 def test_pending_with_truncated_vectors_does_not_switch(config, monkeypatch):

@@ -115,6 +115,11 @@ def render(profile=None, app="claude"):
     return stamp(fill(TEMPLATE.read_text(encoding="utf-8"), profile, app))
 
 
+def rebuild_guide():
+    """On-demand maintenance steps for clients authorized to manage the library."""
+    return (TEMPLATES / "rebuild.md").read_text(encoding="utf-8").strip()
+
+
 def guide(profile=None):
     """The short rules of the answers with the shelves of the library (the tool library_guide)."""
     return fill(GUIDE.read_text(encoding="utf-8"), profile, "agent").strip()

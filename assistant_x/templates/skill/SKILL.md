@@ -22,7 +22,7 @@ space may replace the colon: `AX:`, `ax:`, `AX `). Example: "{{example}}".
 - **Switching off**: `AX stop` at the start of a message switches the assistant off to the end of the conversation (or to
   the next key).
 
-For full rebuild preparation, consult the full management guide in an authorized AX session. Preparation is
+For full rebuild preparation, request `library_guide(detail="rebuild")` in an authorized full AX session. Preparation is
 inspection only. Keep ordinary lookups read-only. Never treat a preview as approval to rebuild or run OCR.
 
 ## The rules come from the library

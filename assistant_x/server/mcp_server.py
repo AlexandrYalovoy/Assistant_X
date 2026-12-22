@@ -322,6 +322,8 @@ def library_guide(
     guided(ctx)
     notes = setup_notes()  # first: the compact cut keeps the top
     stale = skill_note(skill, client_name(ctx), ctx)
+    if detail == "rebuild" and ACTIVE_TOOLSET in ("one", "all") and not (reference or COMPACT):
+        return "\n\n".join(part for part in (notes, stale, sk.rebuild_guide()) if part)
     if ACTIVE_TOOLSET == "one_evidence" or (detail == "evidence" and not (reference or COMPACT)):
         if (key := session_key(ctx)) is not None:
             _searched.add(key)  # The next search must not inject the full AX session's answer format.

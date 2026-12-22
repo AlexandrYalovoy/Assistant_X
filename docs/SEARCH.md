@@ -82,6 +82,9 @@ Check the search by hand: `assistant-x search "glycol carry-over from the absorb
 
 ## Preview a full rebuild
 
+Clients with full management tools can request `library_guide(detail="rebuild")` for the procedure.
+Ordinary searches do not load the checklist. Reader, intake-only and compact modes cannot request these instructions.
+
 Run `assistant-x build --plan` in the target workspace before scheduling a full rebuild. It takes the machine lock
 without waiting, checks the index and prints JSON. It leaves the library, catalog, models and database in place.
 It reads existing cards, texts and page metadata. **No OCR runs.** See `assistant-x check --all` for local details
