@@ -608,3 +608,24 @@ def test_repeat_keeps_fixed_grid_retry_caps_only():
     assert _checked({"grid": [[{"retry": {"status": "limit"}}, {"retry": {"status": "candidate"}}]]})
     assert not _checked({"sheet_check": {"status": "limit"}})
     assert not _checked({"grid": [[{"retry": {"status": "timeout"}}]]})
+
+
+def test_new_mcp_request_proxies_reuse_only_the_same_connection(monkeypatch):
+    from types import SimpleNamespace
+    from assistant_x.server.scan_cache import Repeat
+    from assistant_x.intake import config
+
+    monkeypatch.setattr(config, "load", lambda: {})
+
+    def proxy(connection):
+        session = SimpleNamespace(_connection=connection)
+        return Repeat(SimpleNamespace(request_context=SimpleNamespace(session=session)))
+
+    key = ("a" * 64, "source", "D", 1, [0, 0, 1, 1], 1, True)
+    connection = SimpleNamespace()
+    first = proxy(connection)
+    assert first.lookup(*key) is None
+    first.remember(dict(status="review_required", ocr=dict(words=["A"])))
+    assert proxy(connection).lookup(*key)["ocr_reused"]
+    assert proxy(SimpleNamespace()).lookup(*key) is None
+    assert proxy(connection).lookup("b" * 64, *key[1:]) is None

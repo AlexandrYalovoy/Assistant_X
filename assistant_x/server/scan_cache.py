@@ -37,7 +37,10 @@ def _reset_times(value):
 class Repeat:
     def __init__(self, ctx):
         try:
-            self.session = ctx.request_context.session
+            request = ctx.request_context
+            session = request.session
+            # New MCP versions create a ServerSession proxy per request. Only its client connection persists.
+            self.session = getattr(request, "connection", None) or getattr(session, "_connection", session)
         except (AttributeError, LookupError, RuntimeError, ValueError):
             self.session = None
         self.key = None
