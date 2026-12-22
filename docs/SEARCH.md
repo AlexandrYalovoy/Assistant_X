@@ -603,3 +603,5 @@ The agent context includes an `identity_check` when a number shared by the quest
 With two or more equipment tags, a short project sheet matching one tag exactly and another approximately can be a lead if the digits, independent title and page evidence agree. Competing variants, changed digits and suffixes do not qualify. Check both spellings on the original. The lead does not establish that two assets are identical.
 
 For a uniquely named long document, selective search checks at most four distinct pages from the filtered word results for independent topic terms. This uses the existing index. A transposition of adjacent letters in one quoted name can suggest a source for verification. Competing titles do not qualify for this fallback.
+
+The read-only `one_evidence` mode limits secondary search previews and lists up to 24 catalog entries at a time. Use `list_documents` with the same filters and the suggested `offset` for the next page. Full page reading and the other toolsets retain their original budgets.

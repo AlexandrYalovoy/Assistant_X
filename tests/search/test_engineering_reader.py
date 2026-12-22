@@ -36,6 +36,37 @@ def test_first_turn_route():
     assert "read_cells" not in toolsets.REFERENCE
 
 
+def test_secondary_previews_keep_source_warnings_and_full_read_mode():
+    text = "Long text about a compressor. " * 100
+    hit = dict(kind="card", text=text)
+    assert len(server._preview("compressor", hit, True, 1)) <= 301
+    assert server._preview("compressor", hit, False, 1) == text
+    assert server._preview("compressor", dict(hit, publication={"year": 2005}), True, 1) == text
+    assert server._preview("compressor", dict(hit, ocr_review={"gpu": "test"}), True, 1) == text
+    assert hit["text"] == text
+
+
+def test_evidence_catalog_pages_keep_the_same_filters(monkeypatch):
+    rows = [dict(code=f"L-{i:05d}", title="Book", section="L", year=2001, topics="") for i in range(29)]
+
+    def listing(text, **filters):
+        assert text == "Book" and filters["sections"] == ["L"]
+        return rows
+
+    monkeypatch.setattr(server, "lib", lambda: SimpleNamespace(list_docs=listing, cfg={}))
+    monkeypatch.setattr(server, "empty_library", lambda: None)
+    monkeypatch.setattr(server.publication, "annotate", lambda *args: None)
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one_evidence")
+    args = {"text": "Book", "sections": ["L"]}
+    first = server.list_documents(**args)
+    second = server.list_documents(**args, offset=24)
+    assert "offset=24" in first and rows[24]["code"] not in first
+    assert rows[24]["code"] in second and rows[0]["code"] not in second
+    assert "nonnegative" in server.list_documents(**args, offset=-1)
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one")
+    assert server.list_documents(**args).splitlines() == first.splitlines()[:-1] + second.splitlines()
+
+
 def book(path, *, mode="Internal", prefix="", target="worksheets/sheet1.xml", properties=""):
     with ZipFile(path, "w") as z:
         z.writestr(

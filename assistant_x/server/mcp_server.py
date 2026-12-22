@@ -792,7 +792,8 @@ def search_library(
     first = [r for r in res if r.get("kind") != "card" or r.get("named")]
     cards = [r for r in res if r.get("kind") == "card" and not r.get("named")]
     lang = answer_lang()
-    text = "\n\n".join(f"{_head(r, query, lang)}\n{quotes_mod.window(query, r['text'])}" for r in first)
+    evidence = ACTIVE_TOOLSET == "one_evidence"
+    text = "\n\n".join(f"{_head(r, query, lang)}\n{_preview(query, r, evidence, i)}" for i, r in enumerate(first))
     page = next((r for r in first if r.get("kind") != "card"), None)
     if page:  # before the fragments: small models cite a hit without reading it, and the compact cut keeps the top
         pending += (
@@ -805,9 +806,21 @@ def search_library(
         text += (
             ("\n\n" if text else "")
             + "## Documents on the topic\n\n"
-            + "\n\n".join(f"{_head(r)}\n{r['text']}" for r in cards)
+            + "\n\n".join(f"{_head(r)}\n{_preview(query, r, evidence, 1)}" for r in cards)
         )
     return pending + text
+
+
+def _preview(query, hit, evidence, position):
+    """Limit secondary locators only. The reader still gets full evidence through read_pages."""
+    text = hit["text"]
+    if not evidence:
+        return text if hit.get("kind") == "card" and not hit.get("named") else quotes_mod.window(query, text)
+    if hit.get("publication") or hit.get("ocr_review") or addressed_to_ai(text):
+        return text if hit.get("kind") == "card" else quotes_mod.window(query, text)
+    if hit.get("kind") == "card":
+        return quotes_mod.cut(text, 300)
+    return quotes_mod.window(query, text, n=600 if position == 0 else 340)
 
 
 def find_fragments(
@@ -1582,6 +1595,7 @@ def list_documents(
     year_to: int | None = None,
     scope: str = "all",
     jurisdictions: list[str] | None = None,
+    offset: int = 0,
 ) -> str:
     """List of the documents of the library with filters; text searches the titles, designations and topics.
     doc_types: genres (standard, book, handbook, serial_issue…); langs: languages of the documents (ru, en…);
@@ -1599,12 +1613,21 @@ def list_documents(
     )
     if not rows:
         return "No matching documents."
-    publication.annotate(lib(), rows[:300])
-    return "\n".join(
+    if type(offset) is not int or offset < 0:
+        return "offset must be a nonnegative integer."
+    limit = 24 if ACTIVE_TOOLSET == "one_evidence" else 300
+    batch = rows[offset : offset + limit]
+    if not batch:
+        return "No more matching documents."
+    publication.annotate(lib(), batch)
+    result = "\n".join(
         f"{r['code']}{' (personal)' if r.get('personal') else ''} | {r['title']} | {r.get('doc_type') or ''} | "
         f"{r['section']} | {publication.notice(r) or r['year'] or ''} | {r['topics']}"
-        for r in rows[:300]
+        for r in batch
     )
+    if ACTIVE_TOOLSET == "one_evidence" and offset + limit < len(rows):
+        result += f"\n{len(rows)} matches. Refine filters or repeat with offset={offset + limit}."
+    return result
 
 
 def _asker(ctx):
