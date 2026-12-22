@@ -621,3 +621,9 @@ A drawing can use compact or hyphenated tags. In a tagged project, keep the proj
 A spaced table label can match its printed number. For an unnumbered request, a continuation needs a matching caption, consecutive row numbers across adjacent pages, the same column count and at least two matching row labels. Check both images for the header, precision and units.
 
 For block schedules, match the block and well count together. A unique wiring register entry tied to a printed drawing ID or an incomplete signal family can locate a possible sheet. These leads require image verification. Never fill in an unread instrument number from neighboring rows.
+
+### Repeating a scan
+
+In a small crop without a detected grid, up to four instrument-like words get a separate single-line reading. Inspect both readings on the image when they differ. A match alone does not verify the tag.
+
+For up to 60 seconds a live MCP session can reuse its last eligible scan after a fresh source and revision check under the usual locks. The source, page, region, header depth, sheet mode and OCR settings must match. A hit reports `ocr_reused` and zero new OCR time. Review flags and per-grid retry limits remain in force. Missing hashes, sessionless calls and failed engine checks bypass reuse. Changing the contents of a model directory in place requires a fresh session.

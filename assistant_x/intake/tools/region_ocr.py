@@ -4,6 +4,7 @@
 """Bounded, on-demand Tesseract inspection. No index writes or mandatory GPU dependency."""
 
 from contextlib import nullcontext
+import re
 import struct
 import time
 
@@ -203,6 +204,38 @@ def _grid(mask, columns, lines, words, region):
     return rows
 
 
+TAG = re.compile(r"[FPLTAXHYSV][A-Z]{1,5}-?[0-9]{1,6}(?:-[0-9]{1,3})?[A-Z]?")
+
+
+def _tags(pixels, dpi, words, entries, image_lock):
+    """Re-read up to four isolated tags without adjacent rules. Preserve both readings and the box."""
+    import numpy as np
+    import pymupdf as fitz
+
+    h, w = pixels.shape
+    checks = []
+    for (x, y, u, v, text), entry in zip(words, entries):
+        if not TAG.fullmatch(text):
+            continue
+        a, b, c, d = round(x * w), round(y * h), round(u * w), round(v * h)
+        if not (0 < a < c < w and 0 < b < d < h and 8 <= d - b <= 160 and 12 <= c - a <= 800):
+            continue
+        tile = np.pad(pixels[b:d, a:c], 16, constant_values=255)
+        with image_lock if image_lock is not None else nullcontext():
+            png = fitz.Pixmap(fitz.csGRAY, tile.shape[1], tile.shape[0], tile.tobytes(), False).tobytes("png")
+        try:
+            # The same English-only language selection as for isolated numbers.
+            retry, _ = tesseract(png, dpi, 7, numeric=True)
+        except (proc.TimeoutExpired, OSError, RuntimeError, ValueError):
+            checks.append(dict(entry, status="unavailable"))
+            break
+        other = retry[0][4] if len(retry) == 1 and TAG.fullmatch(retry[0][4]) else None
+        checks.append(dict(entry, alternate=other, agrees=text == other))
+        if len(checks) == 4:
+            break
+    return checks
+
+
 def read(pixels, dpi, region, image_lock=None):
     """A raster result never certifies empty fields, a reading order or a critical engineering value."""
     import pymupdf as fitz
@@ -274,6 +307,11 @@ def read(pixels, dpi, region, image_lock=None):
         meta["uncertain_units"] = units
     if scripts:
         meta["scripts"] = scripts
+    if not cells and len(words) <= 12 and (checks := _tags(pixels, dpi, words, meta["words"], image_lock)):
+        meta["instrument_checks"] = checks
+        if not all(item.get("agrees") for item in checks):
+            meta["note"] = "Uncertain instrument tag. Verify all letters, digits, signs and units with page_image."
+            return dict(status="review_required", ocr=meta)
     if scripts or units:
         meta["note"] = "Possible exponent, index or unit. Check the original image before using the digits."
         return dict(status="review_required", ocr=meta)

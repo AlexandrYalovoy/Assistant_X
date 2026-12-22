@@ -1246,6 +1246,7 @@ def inspect_page(
     read_scan: bool = False,
     check_sheet: bool = False,
     expected_sha256: str = "",
+    ctx: Context | None = None,
 ) -> dict:
     """Read layout candidates from one original PDF page. Set header_rows (0 to 6) for ruled tables.
     Optional region is [left, top, right, bottom] in 0..1 fractions of the displayed sheet from the top left.
@@ -1275,6 +1276,9 @@ def inspect_page(
     if not path:
         return {"status": "missing_original", "note": why}
 
+    from assistant_x.server.scan_cache import Repeat
+
+    repeat = Repeat(ctx)
     provenance = {}
 
     def load_page():
@@ -1288,6 +1292,9 @@ def inspect_page(
             selected = pdf[page - 1]
             provenance.update(page_layout.provenance(selected, digest))
             if read_scan:
+                source = (str(lib().cfg["index_dir"]), str(path))
+                if prior := repeat.lookup(digest, source, code, page, region, header_rows, check_sheet):
+                    return prior
                 if check_sheet:
                     return page_layout.raster(selected, region, sheet_sha256=digest or "")
                 return page_layout.raster(selected, region)
@@ -1299,6 +1306,7 @@ def inspect_page(
         result = page_layout.read_scan(code, page, region, load_page, header_rows, _pdf_lock) if read_scan else load_page()
     except (OSError, RuntimeError, ValueError):
         return {"status": "source_unavailable", "source_check": "unavailable"}
+    repeat.remember(result)
     return {**result, **provenance}
 
 

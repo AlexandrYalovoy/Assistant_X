@@ -525,3 +525,86 @@ def test_unmarked_regions_use_locked_original_and_keep_highlights_isolated(drawi
     assert server.page_image(drawing, 2, quote="Pressure", highlight=True, **crop)[1].data != before
     assert server.page_image(drawing, 2, **crop)[1].data == before
     assert calls == [2]
+
+
+def test_tag_reread_keeps_both_digits_and_box(monkeypatch):
+    import numpy as np
+    from assistant_x.intake.tools import region_ocr
+
+    calls = []
+
+    def run(png, dpi, psm, *, numeric=False):
+        calls.append(psm)
+        return [(0.2, 0.2, 0.8, 0.8, "PT711" if numeric else "PT71")], "eng"
+
+    monkeypatch.setattr(region_ocr, "tesseract", run)
+    out = region_ocr.read(np.full((60, 160), 255, np.uint8), 360, [0, 0, 1, 1])
+    assert calls == [11, 7]
+    assert out["status"] == "review_required"
+    word = out["ocr"]["words"][0]
+    assert word["text"] == "PT71"
+    assert out["ocr"]["instrument_checks"] == [dict(word, alternate="PT711", agrees=False)]
+    assert not region_ocr.TAG.fullmatch("12.21")
+    assert region_ocr.TAG.fullmatch("PDT2-1")
+
+
+def test_repeat_checks_source_and_session_before_reuse(drawing, monkeypatch):
+    from types import SimpleNamespace
+    from assistant_x.intake.tools import region_ocr
+    from assistant_x.server import scan_cache
+
+    count = []
+
+    def scan(*args):
+        count.append(1)
+        return dict(status="review_required", ocr=dict(seconds=2, words=["alt"], grid=[]))
+
+    monkeypatch.setattr(region_ocr, "read", scan)
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    ctx = SimpleNamespace(request_context=SimpleNamespace(session=SimpleNamespace()))
+    args = dict(code=drawing, page=4, region=[0.2, 0.2, 0.5, 0.5], read_scan=True)
+
+    def ask(**kw):
+        return server.library("inspect_page", dict(args, **kw), ctx=ctx)
+
+    first = ask()
+    first["ocr"]["words"].clear()
+    second = ask(expected_sha256=first["pdf_sha256"])
+    assert second["ocr_reused"] and second["status"] == "review_required" and len(count) == 1
+    assert second["ocr"]["words"] == ["alt"] and second["ocr"]["seconds"] == 0
+    assert ask(expected_sha256="0" * 64)["status"] == "source_mismatch"
+    ctx.request_context.session = SimpleNamespace()
+    assert not ask().get("ocr_reused")
+    args.update(header_rows=2)
+    assert not ask().get("ocr_reused")
+    args.update(region=[0.1, 0.2, 0.5, 0.5])
+    assert not ask().get("ocr_reused")
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    assert not ask().get("ocr_reused")
+    monkeypatch.setattr(scan_cache, "TTL", -1)
+    args.update(check_sheet=True)
+    assert not ask().get("ocr_reused") and not ask().get("ocr_reused")
+    assert len(count) == 7
+    monkeypatch.setattr(server.lib(), "original", lambda code: (None, "missing"))
+    assert ask()["status"] == "missing_original"
+
+
+def test_partial_ocr_or_unbound_snapshot_is_not_cached():
+    from types import SimpleNamespace
+    from assistant_x.server import scan_cache
+
+    session = SimpleNamespace()
+    repeat = scan_cache.Repeat(SimpleNamespace(request_context=SimpleNamespace(session=session)))
+    assert repeat.lookup(None, "s", "x", 1, [0, 0, 1, 1], 0, True) is None
+    repeat.remember(dict(status="ocr_candidates", ocr=dict(words=["A"])))
+    repeat.key = ("key",)
+    repeat.remember(dict(status="review_required", ocr=dict(sheet_check=dict(gpu_check=dict(status="unavailable")))))
+    assert not hasattr(session, "_ax_scan")
+
+
+def test_repeat_keeps_fixed_grid_retry_caps_only():
+    from assistant_x.server.scan_cache import _checked
+
+    assert _checked({"grid": [[{"retry": {"status": "limit"}}, {"retry": {"status": "candidate"}}]]})
+    assert not _checked({"sheet_check": {"status": "limit"}})
+    assert not _checked({"grid": [[{"retry": {"status": "timeout"}}]]})
