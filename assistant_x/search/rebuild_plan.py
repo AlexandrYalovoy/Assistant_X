@@ -149,6 +149,13 @@ def verify_candidate(cfg, approved, *, pending=False):
     actual, _, _ = _active(cfg)
     if actual != expected or check_index.storage_issues(cfg, deep=True):
         raise SystemExit("Rebuilt database differs from its inputs. The active database was not switched.")
+    from assistant_x.search import rebuild_sheets
+
+    try:
+        with closing(common.connect(cfg["db"], readonly=True)) as con:
+            rebuild_sheets.verify(cfg, con)
+    except (ValueError, OSError, KeyError, TypeError, sqlite3.Error) as exc:
+        raise SystemExit("Sheet review differs from the approved sources. The active index was not switched.") from exc
     if pending:
         with closing(common.connect(cfg["db"], readonly=True)) as con:
             dim = int(common.meta(con, "dim", 0))

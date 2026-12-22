@@ -303,10 +303,13 @@ def main():
         "--expect-plan", metavar="ID", help="require the reviewed preview for --full and verify before switching"
     )
     ap.add_argument("--cancel-plan", metavar="ID", help="detach only the matching pending guarded rebuild")
+    ap.add_argument("--review-sheets", metavar="JSON", help="attach local PDF observations to a guarded full build")
     ap.add_argument("--full", action="store_true")
     ap.add_argument("--no-check", action="store_true", help="do not check the cards and texts before building")
     ap.add_argument("--repair", action="store_true", help="check and rebuild damaged document rows in the target base")
     a = ap.parse_args()
+    if a.review_sheets is not None and (not a.review_sheets or not a.expect_plan):
+        ap.error("--review-sheets needs --full and --expect-plan")
     if a.expect_plan is not None and (not a.expect_plan or not a.full or a.no_check):
         ap.error("--expect-plan needs --full with checks enabled")
     if (a.plan or a.cancel_plan is not None) and (
@@ -343,6 +346,14 @@ def build(a):
     if pending_id:
         raise SystemExit("Guarded rebuild pending. Finish with embed or review build --plan before canceling.")
     approved = getattr(a, "expect_plan", None)
+    manifest = None
+    if getattr(a, "review_sheets", None):
+        from assistant_x.search import rebuild_sheets
+
+        try:
+            manifest = rebuild_sheets.load(a.review_sheets, approved)
+        except (ValueError, OSError, RecursionError) as exc:
+            raise SystemExit("Sheet review manifest rejected. Check the plan, PDF hashes and page selections.") from exc
     if approved:
         if rebuild_plan.plan(cfg).get("plan_id") != approved:
             raise SystemExit("Full rebuild refused. Run build --plan again and review changes or blockers.")
@@ -392,6 +403,11 @@ def build(a):
     try:
         cards = _populate(cfg, con, a)
         if approved:
+            if manifest:
+                try:
+                    rebuild_sheets.populate(cfg, con, manifest)
+                except (ValueError, OSError, RuntimeError, MemoryError) as exc:
+                    raise SystemExit("Sheet review failed. The active index was not switched.") from exc
             con.execute("INSERT INTO meta VALUES(?,?)", (rebuild_plan.PLAN_KEY, approved))
             con.commit()
     finally:

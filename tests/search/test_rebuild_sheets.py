@@ -1,0 +1,104 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+from contextlib import closing
+import hashlib
+import json
+from pathlib import Path
+
+import pytest
+
+from assistant_x.core import common
+from assistant_x.core.formats import place_path
+from assistant_x.intake.tools import region_ocr
+from assistant_x.search import rebuild_plan, rebuild_sheets
+from tests.search.conftest import make_library
+from tests.search.fake_embedder import embed
+from tests.search.test_rebuild import run
+from tests.search.test_rebuild_plan import invoke
+
+
+@pytest.fixture
+def trial(tmp_path, monkeypatch):
+    config = make_library(str(tmp_path / "copy"))
+    run(config)
+    embed(config)
+    cfg = common.load_config(config)
+    with closing(common.connect(cfg["db"], readonly=True)) as con:
+        rel = con.execute("SELECT file FROM docs WHERE code='N-00001'").fetchone()[0]
+    path = Path(place_path(cfg["library_root"], rel))
+    job = dict(code="N-00001", page=1, sha256=hashlib.sha256(path.read_bytes()).hexdigest(), region=[0.1, 0.1, 0.8, 0.7])
+    plan = rebuild_plan.plan(cfg)["plan_id"]
+    manifest = tmp_path / "selection.json"
+    manifest.write_text(json.dumps(dict(plan_id=plan, engine="cpu", sheets=[job])), encoding="utf8")
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *args: ([(0.2, 0.3, 0.4, 0.5, "OCR-UNVERIFIED")], "eng"))
+    return config, cfg, path, manifest, plan
+
+
+@pytest.mark.parametrize("case", ["ok", "source", "payload", "missing"])
+def test_only_complete_bound_evidence_can_switch(trial, monkeypatch, case):
+    config, cfg, path, manifest, plan = trial
+    invoke(config, monkeypatch, "--full", "--expect-plan", plan, "--review-sheets", str(manifest))
+    pending = common.next_db(cfg["index_dir"])
+    assert pending and common.current_db(cfg["index_dir"]) == cfg["db"]
+    assert rebuild_sheets.lookup(cfg, "N-00001", 1) is None
+    if case == "source":
+        path.write_bytes(path.read_bytes() + b"changed")
+    if case in ("payload", "missing"):
+        with closing(common.connect(pending)) as con:
+            con.execute("DELETE FROM sheet_evidence" if case == "missing" else "UPDATE sheet_evidence SET payload='{}'")
+            con.commit()
+    if case != "ok":
+        with pytest.raises(SystemExit, match="Sheet review"):
+            embed(config)
+        assert common.current_db(cfg["index_dir"]) == cfg["db"]
+        return
+    embed(config)
+    active = common.load_config(config)
+    assert active["db"] == pending
+    result = rebuild_sheets.lookup(active, "N-00001", 1)["readings"]["cpu"]
+    assert result["detail"]["boxes"][0][1] == "OCR-UNVERIFIED" and result["status"] == "review_required"
+    with closing(common.connect(pending, readonly=True)) as con:
+        assert not con.execute("SELECT 1 FROM pages WHERE text LIKE '%OCR-UNVERIFIED%'").fetchone()
+    path.write_bytes(path.read_bytes() + b"drift")
+    with pytest.raises(ValueError):
+        rebuild_sheets.lookup(active, "N-00001", 1)
+
+
+@pytest.mark.parametrize("case", ["stale", "failed", "wrong_page", "wrong_pdf", "no_guard", "no_gpu"])
+def test_failed_selection_preserves_active_pointer(trial, monkeypatch, case):
+    config, cfg, path, manifest, plan = trial
+    data = json.loads(manifest.read_bytes())
+    if case == "stale":
+        data["plan_id"] = "old"
+    if case == "failed":
+
+        def fail(*args):
+            raise OSError("offline")
+
+        monkeypatch.setattr(region_ocr, "tesseract", fail)
+    if case == "wrong_page":
+        data["sheets"][0]["page"] = 300
+    if case == "wrong_pdf":
+        data["sheets"][0]["sha256"] = "b" * 64
+    if case == "no_gpu":
+        data["engine"] = "compare"
+        monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    manifest.write_text(json.dumps(data), encoding="utf8")
+    options = [] if case == "no_guard" else ["--full", "--expect-plan", plan]
+    with pytest.raises(SystemExit):
+        invoke(config, monkeypatch, *options, "--review-sheets", str(manifest))
+    assert not common.next_db(cfg["index_dir"]) and common.current_db(cfg["index_dir"]) == cfg["db"]
+
+
+@pytest.mark.parametrize(
+    "bad",
+    [dict(page=True), dict(page=2**64), dict(turn=45), dict(path="other.pdf"), dict(region=[0, 0, 1, 2]), dict(code="../a")],
+)
+def test_manifest_cannot_choose_files_or_invalid_regions(tmp_path, bad):
+    job = dict(code="N-00001", page=1, sha256="f" * 64)
+    job.update(bad)
+    path = tmp_path / "requests.json"
+    path.write_text(json.dumps(dict(engine="cpu", plan_id="id", sheets=[job])), encoding="utf8")
+    with pytest.raises(ValueError):
+        rebuild_sheets.load(path, "id")

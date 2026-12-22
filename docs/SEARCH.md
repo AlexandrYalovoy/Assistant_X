@@ -556,3 +556,18 @@ When the question gives a complete title in quotes and a passage, selective sear
 The primary word index and optional OCR index can search for both `mg/dm3` and `mg/dm³`, including ratios with a squared or cubed numerator. Up to eight exact phrases cover supported unit variants within the existing OCR term budget. No index rebuild is required. Use the page spelling to verify a quote. A search hit cannot settle the dimension or exponent.
 
 For manuals and data sheets the catalog year may come from a standard reference. On PDF 1, a different standalone year after a matching title can raise `year_conflict`. At least four title terms and 60% of the significant title words must appear before it. Ignore ISO reference dates when counting candidate years. `standard_year_match` indicates whether one matches the catalog. Report both years and check the cover image before citing a revision. No catalog entry changes.
+
+### Trial rebuild with sheet evidence
+
+Use an isolated workspace. Run `assistant-x build --plan` there first. Prepare a local JSON manifest with the reviewed plan ID and original PDF digests. Keep it outside version control.
+
+```json
+{"plan_id":"<ID>","engine":"cpu","sheets":[
+  {"code":"N-00001","page":1,"sha256":"<64 lowercase hex digits>"},
+  {"code":"E-00001-02","page":2,"sha256":"<64 lowercase hex digits>","region":[0.1,0.15,0.9,0.8],"turn":0}
+]}
+```
+
+Run `assistant-x build --full --expect-plan ID --review-sheets selections.json`. The opt-in step reads 1–64 distinct indexed PDF pages of up to 64 MiB per file. Page numbers start at one. Omit the region for automatic title frame selection. See [sheet review](INTAKE.md#drawing-and-table-review) for displayed coordinates and manual rotation. Set the manifest engine to `compare` only with a configured full CUDA comparison. An unavailable requested engine stops the build. A completed but unreadable area remains marked `unread`.
+
+`build --plan` describes the base rebuild only. The extra step depends on the supplied manifest. Local observations go to the candidate's separate `sheet_evidence` table. Neither page text, quotations nor searchable chunks receive these readings. A vector rebuild waits for `assistant-x embed` as before. Before switching, the verifier checks the bound PDFs, page and card hashes, row count and payload digests. In a local diagnostic job use `rebuild_sheets.lookup(cfg, code, page)` for a checked record. Treat all readings as review material. Another full rebuild without a manifest does not carry them forward.
