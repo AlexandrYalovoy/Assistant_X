@@ -14,6 +14,7 @@ import argparse, json
 from assistant_x.core import env
 from assistant_x.core.formats import escape_marker, page_marker
 from assistant_x.search.evidence import risks
+from assistant_x.search.project_lookup import paired_tax_totals, unconfirmed_attachment_dates
 
 MODES = {"fast": (3, 1, 12000), "balanced": (4, 2, 24000), "deep": (8, 5, 40000)}
 INSTRUCTION = (
@@ -263,6 +264,21 @@ def for_agent(result):
     if not result.get("pages"):
         return result
     selected = {(p["code"], p["pdf_page"]): dict(p) for p in result["pages"]}
+    query = result.get("query") or ""
+    unconfirmed = unconfirmed_attachment_dates(query, selected.values())
+    for (code, _), page in selected.items():
+        if paired_tax_totals(query, page.get("text") or ""):
+            page["totals_check"] = (
+                "Check printed net and gross totals on the image. Recalculate with the stated tax rate only "
+                "for the same scope and currency. Report any discrepancy separately. Keep the printed total."
+            )
+        if code in unconfirmed:
+            page["date_check"] = (
+                "Query date matches the catalog but is missing from the returned attachment text. "
+                "Check page_image on PDF 1 of this part. Report any different printed date. "
+                "If illegible, leave the date unverified."
+            )
+            unconfirmed.remove(code)
     other = []
     # Keep the evidence pages in full. Unrelated previews cost a new copy on every model turn.
     focused = (result.get("search") or {}).get("primary_cue") == "short_project" and not any(

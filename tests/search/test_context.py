@@ -111,3 +111,43 @@ def test_focused_agent_keeps_both_pages_and_conflicts_but_skips_unrelated_previe
         changed = dict(result, pages=[dict(pages[0], **{key: True})])
         assert context.for_agent(changed)["matches"][0]["text"] == hit["text"]
     assert context.for_agent(dict(result, search={}))["matches"][0]["text"] == hit["text"]
+
+
+def test_parent_date_cannot_confirm_attachment_and_only_warns_once():
+    parent = dict(code="E-10000", pdf_page=1, title="Offer 02.03.2025", text="Offer of 2.3.2025")
+    part = dict(parent, code="E-10000-02", text="Scope of delivery", pdf_page=2)
+    cover = dict(part, text="Attachment issued 12.03.2025", pdf_page=1)
+    other = dict(part, code="E-10000-03", text="Signed 2.3.2025")
+    result = dict(query="Scope of offer 2.03.2025?", pages=[part, cover, parent, other], matches=[])
+    pages = context.for_agent(result)["pages"]
+    assert "page_image" in pages[0]["date_check"] and "PDF 1" in pages[0]["date_check"]
+    assert not any("date_check" in p for p in pages[1:] + result["pages"])
+    for query in ("Scope?", "Offer 12.03.2025?"):
+        assert not any("date_check" in p for p in context.for_agent(dict(result, query=query))["pages"])
+    cover["text"] = "Issued 2.3.2025"
+    assert not any("date_check" in p for p in context.for_agent(result)["pages"])
+
+
+def test_tax_totals_need_both_labels_on_same_sheet_and_an_explicit_request():
+    net = "|Total excl. VAT|1,000.00|"
+    gross = "|Total including VAT|1,201.00|"
+    first = dict(code="E-00101", pdf_page=1, text=net)
+    second = dict(first, pdf_page=2, text=gross)
+    result = dict(query="Amount including VAT?", pages=[first, second], matches=[])
+    assert not any("totals_check" in p for p in context.for_agent(result)["pages"])
+    first["text"] += "\n" + gross
+    out = context.for_agent(result)["pages"]
+    assert "printed total" in out[0]["totals_check"] and "totals_check" not in out[1]
+    assert out[0]["text"] == first["text"] and "totals_check" not in first
+    assert "totals_check" not in context.for_agent(dict(result, query="Lead time?"))["pages"][0]
+
+
+def test_split_tax_labels_in_ocr_table():
+    from assistant_x.search.project_lookup import paired_tax_totals
+
+    vat = "\u041d\u0414\u0421"
+    total = "\u0418\u0422\u041e\u0413\u041e"
+    net = f"|**{total}**|\u0431\u0435\u0437\u0443\u0447\u0435\u0442\u0430|{vat} 20%|100|"
+    gross = f"|**{total}**|\u0441 \u0443\u0447\u0451\u0442\u043e\u043c|{vat} 20%|120|"
+    assert paired_tax_totals(vat, net + "\n" + gross)
+    assert not paired_tax_totals(vat, net + "\n" + net)

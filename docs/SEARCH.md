@@ -583,3 +583,7 @@ The stdio bridge reconnects once if the service disappears or a session expires.
 Selective balanced lookups can rank a short attachment by its title, date, printed tag and requested appendix. The search rechecks the active filters and limits expansion to 36 short documents and 18 candidate pages. A shared drawing number requires distinctive page evidence. A literal long drawing title can come before generic recommendations for a standard mentioned in it. Check both variants against the original before using a quantity.
 
 For a focused short project match the agent receives both selected pages unchanged. Unrelated excerpts may be marked `preview_omitted`. Read that page before citing it. This reduction is disabled for truncated or suspect pages, publication warnings and OCR alternatives.
+
+When a date in the question matches the catalog title but is absent from the returned pages of a particular attachment, `date_check` requests an image check on its first page. A parent or sibling date cannot clear this reminder. Missing text alone does not prove a discrepancy.
+
+For a VAT question, `totals_check` flags paired net and gross labels on the same page. Verify amounts on the image and compare like-for-like totals using only the printed rate. Preserve the printed answer and report differences separately. The cue performs no tax calculation.

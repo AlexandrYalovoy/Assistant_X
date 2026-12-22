@@ -30,6 +30,42 @@ def _dates(text):
     return {tuple(map(int, m)) for m in DATE.findall(text)}
 
 
+def unconfirmed_attachment_dates(query, pages):
+    """A parent's catalog date is not evidence of the issue date printed on an attachment."""
+    asked = _dates(query)
+    if not asked:
+        return set()
+    pending = {}
+    for page in pages:
+        code = page["code"]
+        if len(code) > 7 and code[7] == "-":
+            pending.setdefault(code, set()).update(asked & _dates(page.get("title") or ""))
+    for page in pages:
+        if pending.get(page["code"]):
+            pending[page["code"]].difference_update(_dates(page.get("text") or ""))
+    return {code for code, dates in pending.items() if dates}
+
+
+def paired_tax_totals(query, text):
+    """Require a cross-check only for a requested tax total with both labels on one page."""
+    if not re.search(r"\b(?:vat|\u043d\u0434\u0441)\b", query, re.I):
+        return False
+    lines = (re.sub(r"[\s|*_]+", "", line.casefold()) for line in text.splitlines())
+    labels = set()
+    for line in lines:
+        if not any(c.isdigit() for c in line):
+            continue
+        labels.update(
+            re.findall(
+                r"(?:\u0438\u0442\u043e\u0433\u043e|\u0441\u0443\u043c\u043c\u0430)"
+                r"(\u0431\u0435\u0437|\u0441)(?:\u0443\u0447[\u0435\u0451]\u0442(?:\u0430|\u043e\u043c))?\u043d\u0434\u0441",
+                line,
+            )
+        )
+        labels.update(re.findall(r"total(excl|incl)(?:uding|\.)?vat", line))
+    return {"\u0431\u0435\u0437", "\u0441"} <= labels or {"excl", "incl"} <= labels
+
+
 def _words(text):
     return {w for w in common.tokens(text, drop_stop=True) if len(w) >= 3 and w not in common.STOP}
 
