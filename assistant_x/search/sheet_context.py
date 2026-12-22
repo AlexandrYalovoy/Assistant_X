@@ -120,9 +120,14 @@ def at_point(record, x, y):
         for view in ("detail", "sheet"):
             if value := _point(reading, view, x, y):
                 readings.setdefault(engine, {})[view] = value
-    return dict(
+    result = dict(
         status="review_required" if readings else "unmapped", request=record["request"], point=[x, y], readings=readings
     )
+    # Surface differing literal readings without taking a majority vote or inferring a correction.
+    targets = {item["target"][1] for views in readings.values() for item in views.values() if "target" in item}
+    if len(targets) > 1:
+        result["different_readings"] = sorted(targets)
+    return result
 
 
 def main():

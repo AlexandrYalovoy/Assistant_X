@@ -133,3 +133,15 @@ def test_point_unit_options_keep_provenance_without_extracting_a_suffix(record):
     ]
     assert result["witnesses"][0]["text"] == running
     assert len(link["unit_options"]) == 3
+
+
+def test_point_surfaces_different_readings_without_choosing(record):
+    cpu = record["readings"]["cpu"]
+    cpu["links"] = dict(detail=dict(values=[dict(source=4)]))
+    gpu = record["readings"]["gpu"]
+    gpu.update(links=dict(sheet=dict(values=[dict(source=0)])), sheet=cpu["sheet"])
+    result = sheet_context.at_point(record, 0.5, 0.5)
+    assert result["status"] == "review_required"
+    assert result["different_readings"] == ["+15", "-15"]
+    gpu["sheet"] = dict(boxes=[cpu["detail"]["boxes"][4]])
+    assert "different_readings" not in sheet_context.at_point(record, 0.5, 0.5)

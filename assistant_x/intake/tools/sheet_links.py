@@ -17,7 +17,7 @@ UNIT = re.compile(
     r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|Piece|EA|meter|[\u043a\u041aK]-[\u0442\u0422T]|"
     r"[\u043a\u041c]?\u0412\u0442/(?:\u0441\u0443\u0442|\u0447)|\u043e\u0431/\u043c\u0438\u043d|"
     r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
-    r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0435\u0434|\u0440\u0443\u0431|"
+    r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|(?i:\u0448\u0442)|\u0435\u0434|\u0440\u0443\u0431|"
     r"\u00b0[C\u0421]|%)(?![\w/]|[^\s\w]/)"
 )
 TAG = re.compile(r"[A-Z]{1,6}-[0-9]{2,8}[A-Z]?")
@@ -65,6 +65,8 @@ def _unit_sources(sources):
 
 def _units(text):
     # Preserve the exponent, prefix case and literal spelling. Never split a ratio into a standalone unit.
+    if text.endswith("%") and NUMBER.fullmatch(text[:-1]):
+        return ["%"]
     units = []
     for regex in (UNIT_RATIO, UNIT):
         for m in regex.finditer(text):
@@ -353,6 +355,13 @@ def _structure(path, tokens, view):
     cursor = target["bounds"][0]
     barrier = None
     section = max((c["bounds"][0] for c in labels if c["bounds"][2] > target["bounds"][2]), default=0)
+
+    def option(cell):
+        return re.fullmatch(
+            r"(?i)(?:option|variant|\u0432\u0430\u0440\u0438\u0430\u043d\u0442)\s+\d{1,3}",
+            " ".join(a.text for a in words(cell)),
+        )
+
     for cell in reversed(above):
         i, j, k, l = cell["bounds"]
         if k + 1 != cursor or not words(cell):
@@ -361,6 +370,17 @@ def _structure(path, tokens, view):
             cursor = i
             continue
         title = " ".join(a.text for a in words(cell))
+        if not heads and option(cell):
+            heads.append(cell)
+            break
+        if (
+            not heads
+            and NUMBER.match(title)
+            and "/" in title
+            and any(c["bounds"][1::2] == cell["bounds"][1::2] and c["bounds"][2] == i - 1 and option(c) for c in above)
+        ):
+            cursor = i
+            continue
         if heads and re.fullmatch(r"\+[\d ()-]{8,}", title):
             break
         # Ignore item-wide section labels between a purchasing column and its readings.
@@ -460,10 +480,19 @@ def _column_units(row, t, headers, context):
         re.I,
     ):
         return headers
-    if any(a.text.lower().rstrip(".") in ("qty", "quantity") for a in headers):
-        right = next((a for a in row if a.box[0] >= t.box[2]), None)
+    right = next((a for a in row if a.box[0] >= t.box[2] and a.text != "|"), None)
+    if any(a.text.lower().rstrip(".") in ("qty", "quantity", "\u043a\u043e\u043b-\u0432\u043e") for a in headers):
         if right and right.box[0] - t.box[2] <= 0.04 and right.text in ("meter", "EA", "Piece"):
             return [right]
+        return [a for a in context if a in headers or UNIT.fullmatch(a.text.rstrip("."))]
+    if (
+        right
+        and right.box[0] - t.box[2] < 0.014
+        and UNIT_RATIO.fullmatch(right.text)
+        and any(a.text.lower() == "flow" for a in context)
+        and not any(_units(a.text) for a in context)
+    ):
+        return [right]
     # A count column cannot supply the unit for another number past an intervening reading.
     return [
         a
@@ -592,6 +621,14 @@ def links(result, view):
                 direct or scoped and label and not tolerance or (tolerance and any(_units(a.text) for a in headers))
             ):
                 continue
+            row_title = " ".join(a.text for a in label)
+            if re.search(r"(?i)\b\u0441\s+\u043d\u0434\u0441\b", row_title) and re.search(
+                r"(?i)\b\u0431\u0435\u0437\s+\u043d\u0434\u0441\b", " ".join(a.text for a in headers)
+            ):
+                # Preserve separate currency words, never carry a net heading to a gross amount.
+                headers = [a for a in headers if MONEY.search(a.text) and not re.search(r"(?i)\u043d\u0434\u0441", a.text)]
+                if "header_path" in structure:
+                    structure["header_path"] = []
             sources = [t] if inline else _column_units(row, t, headers, context)
             if not inline and any(TOTAL.match(a.text) for a in label) and any(MONEY.search(a.text) for a in label):
                 # Row totals can explicitly reverse the tax basis of the body column.

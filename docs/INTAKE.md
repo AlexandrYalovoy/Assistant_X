@@ -787,3 +787,5 @@ Closed cells that mix numbers and descriptions can block a heading inferred thro
 In a ruled purchase table, a numbered section across product and quantity columns cannot set the unit. A quantity heading can scope a nearby unit on the right. Keep prices separate from item counts and withhold links to isolated fragments of a split decimal amount in one cell. Original boxes remain available for review.
 
 A total with its own currency keeps its printed tax basis. A per-piece count in a price heading stays in the heading, separate from the currency. Unruled totals with tightly spaced groups of digits may lose individual links. Check the original before using a total.
+
+At a review point, `different_readings` lists distinct literal targets across engines and scales when they differ. Formatting alone can cause differences. Check the original. A quantity does not inherit the volume in an equipment description. A gross amount cannot inherit a net tax heading.

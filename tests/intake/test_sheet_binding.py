@@ -133,3 +133,53 @@ def test_tax_inclusive_total_does_not_inherit_a_net_column():
     assert v[1]["units"] == [dict(source=0, text=rub)]
     assert v[3]["units"] == [dict(source=2, text=rub)]
     assert not v[3]["above"] and not v[3]["header_path"]
+
+
+def test_count_never_inherits_a_product_volume():
+    words = [
+        at(0.7, 0.05, "\u041a\u043e\u043b-\u0432\u043e"),
+        at(0.2, 0.15, "Tank 50 m3"),
+        at(0.7, 0.15, "12"),
+        at(0.7, 0.25, "1"),
+    ]
+    assert not read(words)[2]["units"]
+    assert sheet_links._units("\u0428\u0422.") == ["\u0428\u0422"]
+    assert sheet_links._units("90%") == ["%"]
+
+
+def test_gross_row_keeps_separate_currency_without_net_header():
+    vat = "\u041d\u0414\u0421"
+    words = [
+        at(0.7, 0.05, "\u0431\u0435\u0437 " + vat),
+        at(0.7, 0.1, "\u0440\u0443\u0431."),
+        at(0.7, 0.15, "300"),
+        at(0.2, 0.2, "\u0441 " + vat),
+        at(0.7, 0.2, "360"),
+    ]
+    assert read(words)[4]["above"] == [1]
+
+
+def test_flow_unit_on_right_requires_flow_label_and_proximity():
+    words = [
+        at(0.2, 0.15, "Flow"),
+        at(0.5, 0.15, "57.76"),
+        at(0.533, 0.15, "|"),
+        at(0.56, 0.15, "kg/h"),
+        at(0.5, 0.25, "31.4"),
+    ]
+    assert read(words)[1]["units"] == [dict(source=3, text="kg/h")]
+    words[3] = at(0.75, 0.15, "kg/h")
+    assert not read(words)[1]["units"]
+
+
+def test_numbered_option_above_a_split_rate_is_the_heading():
+    words = [
+        at(0.6, 0.05, "Option"),
+        at(0.68, 0.05, "2"),
+        at(0.6, 0.15, "8"),
+        at(0.68, 0.15, "000 m3/h"),
+        at(0.25, 0.25, "Water"),
+        at(0.65, 0.25, "90%"),
+    ]
+    v = read(words, [cell(1, 2, 0, 1), cell(2, 2, 2, 3), cell(3, 1, 4), cell(3, 2, 5)])[5]
+    assert v["above"] == [0, 1] and v["units"] == [dict(source=5, text="%")]
