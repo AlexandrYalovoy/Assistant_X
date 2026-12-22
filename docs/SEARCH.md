@@ -597,3 +597,5 @@ In selective OCR search a short project file leading word search can retain a pa
 For selected sheets during a guarded rebuild, CPU review opens no GPU session. Comparison shares one session across the batch and closes it even if a sheet fails validation. The search index still checks each CPU and GPU image hash before accepting the review record.
 
 With `AX_LOG_LEVEL=DEBUG`, bridges serialize writes to their shared trace. If the trace lock stays busy for 200 ms, the bridge skips that entry. Match reconnects to completed calls by process and request ID. Check the returned content separately.
+
+The agent context includes an `identity_check` when a number shared by the question and catalog is missing on the returned sheet, or when a supplier field or article title needs verification. Check the relevant original before attributing a number, company or title. Missing OCR text alone does not establish a conflict.
