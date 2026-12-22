@@ -53,6 +53,24 @@ def has(groups, ws):
     return all(any(any(w.startswith(s) for w in ws) for s in g) for g in groups)
 
 
+def _excerpt(text, kind, full, value):
+    if len(full) > quotes.QUOTE_CHARS:
+        return ""
+    if quotes.cached_on_page(text, full):
+        return full
+    if kind == "text":
+        # Formatting removed for topic matching can be part of a variable or a mark next to the value.
+        # Keep the original sentence, including its formatting, only if the value itself still matches.
+        for line in text.splitlines():
+            if line.lstrip().startswith("|"):
+                continue
+            for sentence in quotes.SENTENCE.split(line.strip()):
+                if len(sentence) <= quotes.QUOTE_CHARS and quotes.clean(sentence) == full:
+                    if value.search(sentence) and quotes.cached_on_page(text, sentence):
+                        return sentence
+    return ""
+
+
 def evidence(topic, text):
     """The quote of a page that proves the topic: the sentence or table row with a value (topic["value"]) and the most
     words of the topic's searches; "" when the page shows no value or lacks the words of the topic."""
@@ -69,9 +87,11 @@ def evidence(topic, text):
         if not has(topic["verify"], words(full)):  # the value must be of the topic, not one elsewhere on the page
             continue
         sc = len(quotes.found(want, full)) + (0.5 if kind == "row" else 0)
-        if sc > score:
-            best, score = full, sc
-    return quotes.cut(best, quotes.QUOTE_CHARS) if score > 0 else ""
+        # Never turn a clipped sentence, partial value or truncated row into a stored quotation.
+        # A lower-ranked complete extract can still support this topic.
+        if sc > score and (excerpt := _excerpt(text, kind, full, value)):
+            best, score = excerpt, sc
+    return best if score > 0 else ""
 
 
 def _profile_key(cfg, topics):
@@ -172,25 +192,26 @@ def update(cfg, db=None, say=print):
         }
         seen = data.get("seen")
         if seen is None:
-            # Imported lists may have remapped codes. Never bless a stale excerpt on migration.
             seen = {c: r[1] for c, r in docs.items()}
-            for topic in data.get("topics", []):
-                for e in topic.get("entries", []):
-                    row = con.execute(
-                        "SELECT text FROM pages WHERE code=? AND page=?", (e["code"], e["pdf_page"])
-                    ).fetchone()
-                    if not row or not quotes.cached_on_page(row[0], e.get("quote", "")):
-                        seen[e["code"]] = "stale"
         gone = {c for c in seen if c not in docs or (docs[c][1] or "") != seen[c]}
-        fresh = [c for c, r in docs.items() if seen.get(c) != (r[1] or "") or c in gone]
         prof = config.profile_dir(cfg.get("profile")) if cfg.get("profile") else None
         hier = hierarchy.load(cfg.get("workspace"), prof)
         jur = jurisdiction.load(cfg.get("profile"))
-        dropped = 0
+        # Fingerprints cover the sources, not excerpts made by earlier versions. Preserve other
+        # verified topics of the same unchanged document, including those imported from a package.
+        dropped, retry = 0, set()
         for t in data.get("topics", []):
-            keep = [e for e in t.get("entries", []) if e["code"] in docs and e["code"] not in gone]
+            keep = []
+            for e in t.get("entries", []):
+                if e["code"] not in docs or e["code"] in gone:
+                    continue
+                if _problem(con, e):
+                    retry.add(e["code"])
+                else:
+                    keep.append(e)
             dropped += len(t.get("entries", [])) - len(keep)
             t["entries"] = keep
+        fresh = [c for c, r in docs.items() if seen.get(c) != (r[1] or "") or c in retry]
         added = 0
         by_id = {t["id"]: t for t in data.get("topics", [])}
         for code in fresh:
@@ -239,6 +260,18 @@ def update(cfg, db=None, say=print):
     return added, dropped
 
 
+def _problem(con, entry, topic=None):
+    row = con.execute("SELECT text FROM pages WHERE code=? AND page=?", (entry["code"], entry["pdf_page"])).fetchone()
+    if row is None:
+        return "is not in the base"
+    if not quotes.cached_on_page(row[0], entry.get("quote", "")):
+        return "no longer contains the quoted extract"
+    # Imported topic keywords can differ from the local profile. Report that separately from source drift.
+    if topic and not has(topic.get("ask") or [], words(row[0])):
+        return "no longer has the words of the topic"
+    return ""
+
+
 def check(cfg, con):
     """[warnings] of index/key_norms.json against the base: a code not in it, a page it lacks, a quote no longer on
     its page; [] when the library has no key norms."""
@@ -248,13 +281,8 @@ def check(cfg, con):
     out = []
     for t in data.get("topics", []):
         for e in t.get("entries", []):
-            row = con.execute("SELECT text FROM pages WHERE code=? AND page=?", (e["code"], e["pdf_page"])).fetchone()
-            if row is None:
-                out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} is not in the base")
-            elif not quotes.cached_on_page(row[0], e.get("quote", "")):
-                out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} no longer contains the quoted extract")
-            elif not has(t.get("ask") or [], words(row[0])):
-                out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} no longer has the words of the topic")
+            if reason := _problem(con, e, t):
+                out.append(f"key norms, {t['id']}: {e['code']} PDF {e['pdf_page']} {reason}")
     return out
 
 

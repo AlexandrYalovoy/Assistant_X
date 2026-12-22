@@ -95,6 +95,13 @@ build minimum or the current database, WAL and vectors, whichever is greater. Al
 temporary files, the vector cache and ANN. The ID identifies the index inputs and active generation. It does not
 certify the original files, approve a build or guarantee search quality.
 
+### Cached quotations
+
+The build checks cached key norms against their pages even if the card and text hashes still match. An outdated
+quotation triggers another review of that document. Only complete, verifiable sentences or rows within the quote
+budget qualify. If a formatted sentence needs its original markup to match, the stored quote keeps it. A missing
+shortcut does not remove the source page from normal search. Read that page before relying on a value.
+
 ### Separate OCR review
 
 `assistant-x check --ocr-queue` reads one **active** database snapshot and reports JSON counts. It does not run OCR.

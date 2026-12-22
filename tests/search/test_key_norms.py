@@ -32,6 +32,17 @@ PAGE = """6.2.1.9 Скорости движения технологически
 """
 
 
+def test_store_complete_excerpts_including_original_markup():
+    topic = dict(ask=[["gas"]], verify=[["rate"]], value=r"\d+ m/s", queries=["gas rate"])
+    long = "Gas rate " + "recommended " * 32 + "12 m/s."
+    marked = "Gas **rate** at the inlet is 12 m/s."
+    assert not K.evidence(topic, long)
+    assert not K.evidence(topic, "| Gas | Rate |\n| test | " + "number " * 52 + "12 m/s |")
+    assert K.evidence(topic, long + "\n" + marked) == marked
+    assert K.quotes.cached_on_page(marked, K.evidence(topic, marked))
+    assert not K.evidence(topic, "Gas rate is 12_m/s.")
+
+
 def test_a_page_is_kept_only_with_a_value_of_the_topic():
     assert K.evidence(TOPIC, PAGE) == "Наименование потоков | Скорость, м/с: Газуглеводородный в трубопроводах | 5-20"
     assert K.evidence(TOPIC, "Скорость газа выбирают по расчёту.") == ""  # no value
@@ -212,6 +223,16 @@ def test_a_build_adds_the_key_norms_of_a_new_norm_and_drops_those_of_one_taken_o
     )
     rep, _ = check_index.check(load_config(path))
     assert any("N-00009 PDF 77 is not in the base" in t for k, ts in rep.items.items() for t in ts)
+    # The source fingerprint is still current. The old quotation itself is not.
+    other = dict(got["topics"][0], id="imported", entries=[dict(got["topics"][0]["entries"][0])])
+    got["topics"].append(other)
+    got["topics"][0]["entries"][0]["quote"] = "truncated..."
+    K.write(K.path_of(cfg), got)
+    build(path)
+    repaired = K.read(K.path_of(cfg))
+    assert repaired["topics"][0]["entries"][0]["quote"] == K.evidence(TOPIC, PAGE)
+    assert repaired["topics"][1] == other
+    assert repaired["seen"] == got["seen"]
     os.remove(os.path.join(idx, "cards", "N-00009.json"))
     os.remove(os.path.join(idx, "texts", "N-00009.md"))
     build(path)
