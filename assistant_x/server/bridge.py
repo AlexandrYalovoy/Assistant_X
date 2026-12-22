@@ -78,8 +78,18 @@ class Bridge:
         name = ((msg.get("params") or {}).get("name") or "") if what == "tools/call" else ""
         line = f"{time.strftime('%Y-%m-%d %H:%M:%S')}\tpid {os.getpid()}\t{what} {name}\tid {msg.get('id')}\t{seconds:.3f} s\t{outcome}\n"
         try:
-            with open(self.trace, "a", encoding="utf-8") as f:
-                f.write(line)
+            # Several bridge processes append to one trace. Concurrent Windows appends can overwrite each other.
+            # Use a separate byte lock so a long trace never overlaps the locked byte. Keep diagnostics bounded.
+            until = time.monotonic() + 0.2
+            while True:
+                guard = lock.exclusive(f"{self.trace}.lock")
+                if guard is not None:
+                    with guard, open(self.trace, "a", encoding="utf-8") as f:
+                        f.write(line)
+                    return
+                if time.monotonic() >= until:
+                    return
+                time.sleep(0.002)
         except OSError:
             pass
 

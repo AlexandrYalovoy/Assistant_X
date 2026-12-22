@@ -214,14 +214,30 @@ def test_the_service_files_are_per_workspace(tmp_path, monkeypatch):
     assert service.key(tmp_path / "One") == service.key(tmp_path / "one") or os.name != "nt"
 
 
+def test_trace_contention_is_bounded(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    client = bridge.Bridge(root=str(tmp_path))
+    client.trace = str(tmp_path / "trace.log")
+    msg = {"method": "tools/list", "id": 42}
+    with bridge.lock.exclusive(client.trace + ".lock"), monkeypatch.context() as patch:
+        ticks = iter([1.0, 1.3])
+        patch.setattr(bridge, "time", SimpleNamespace(monotonic=ticks.__next__, strftime=time.strftime))
+        client.note(msg, 0, "reconnect")
+        assert not os.path.exists(client.trace)
+    client.note(msg, 0, "ok")
+    assert (tmp_path / "trace.log").read_text(encoding="utf-8").endswith("\tok\n")
+
+
 @pytest.mark.slow
-def test_concurrent_reader_recovery_under_load(place, mini):
+def test_concurrent_reader_recovery_under_load(place, mini, monkeypatch):
     """Keep six real clients open across three losses of their shared temporary service."""
     from concurrent.futures import ThreadPoolExecutor
     from tests.search.conftest import TEXTS
 
     since = time.time()
-    clients = 6
+    clients, cycles, reads_per_cycle = 6, 3, 10
+    monkeypatch.setenv("AX_LOG_LEVEL", "DEBUG")
     for _ in range(clients):
         place.append(App("--tools", "reader"))
     request = {"name": "read_pages", "arguments": {"code": "N-00001", "start_page": 1, "end_page": 1}}
@@ -250,14 +266,14 @@ def test_concurrent_reader_recovery_under_load(place, mini):
         expected = initial[0][0][1]
         assert TEXTS["N-00001"][0].splitlines()[2][:35] in expected[0]["text"]
         assert all(batch[0][1] == expected for batch in initial)
-        for cycle in range(3):
+        for cycle in range(cycles):
             info = service.read_info(mini["root"])
             assert info and info["workspace"] == mini["root"] and services(since) == [info["pid"]]
             process = psutil.Process(info["pid"])
             assert process.environ().get("AX_MACHINE_DIR") == os.environ["AX_MACHINE_DIR"]
             process.kill()
             gone(info["pid"])
-            reads = burst(pool, 10)
+            reads = burst(pool, reads_per_cycle)
             after = service.read_info(mini["root"])
             assert after and after["pid"] != info["pid"] and services(since) == [after["pid"]]
             assert all(body == expected for batch in reads for _, body in batch)
@@ -280,3 +296,17 @@ def test_concurrent_reader_recovery_under_load(place, mini):
         place[-1].hello()
         assert all(batch[0][1] == expected for batch in burst(pool, 1))
         assert service.read_info(mini["root"])["pid"] == after["pid"]
+        trace = service.files(mini["root"])["log"].replace("service-", "bridge-")
+        total = clients * (2 + cycles * reads_per_cycle)  # Initial baseline and final client replacement.
+        deadline = time.monotonic() + 5
+        while True:
+            with open(trace, encoding="utf-8") as f:
+                lines = [line.split("\t") for line in f if "\ttools/call read_pages\t" in line]
+            done = [(fields[1], fields[3]) for fields in lines if fields[-1] == "ok\n"]
+            if len(done) >= total or time.monotonic() >= deadline:
+                break
+            time.sleep(0.05)
+        retries = [(fields[1], fields[3]) for fields in lines if fields[-1] == "reconnect\n"]
+        assert len(set(done)) == len(done) == total
+        assert len(set(retries)) == len(retries) == clients * cycles
+        assert set(retries) <= set(done)

@@ -595,3 +595,5 @@ Run `python -m pytest -s tests/search/test_service.py::test_concurrent_reader_re
 In selective OCR search a short project file leading word search can retain a page when its title is unique among the candidates, a number or acronym supports it, and at least three additional terms identify a single best page. An exact designation with an explicit appendix can also recover a missing sheet. Date, scope, ambiguity and visibility checks still apply.
 
 For selected sheets during a guarded rebuild, CPU review opens no GPU session. Comparison shares one session across the batch and closes it even if a sheet fails validation. The search index still checks each CPU and GPU image hash before accepting the review record.
+
+With `AX_LOG_LEVEL=DEBUG`, bridges serialize writes to their shared trace. If the trace lock stays busy for 200 ms, the bridge skips that entry. Match reconnects to completed calls by process and request ID. Check the returned content separately.
