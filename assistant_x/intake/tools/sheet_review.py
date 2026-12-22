@@ -88,6 +88,32 @@ def _read(scan, session, *, detail, turn=0):
     return meta
 
 
+def _designations(result):
+    """Keep scale and printed location separate, even for an apparent filename repeat."""
+    from assistant_x.core.common import skeleton
+
+    x, y, u, v = result["region"]
+    evidence = []
+    for view in ("sheet", "detail"):
+        for box, text in result[view].get("boxes", ()):
+            a, b, c, d = box
+            if not (x <= (a + c) / 2 <= u and y <= (b + d) / 2 <= v):
+                continue
+            for token in text.split():
+                if not 6 <= len(token) <= 96:
+                    continue
+                raw = token.partition("_")[0]
+                key = skeleton(raw)
+                if not (any(t.isalpha() for t in raw) and any(t.isdigit() for t in raw)):
+                    continue
+                if not re.fullmatch(r"[^\W_]+(?:[-./][^\W_]+){2,}", key):
+                    continue
+                evidence.append(dict(view=view, region=box, printed=token, key=key, suffix=raw != token))
+                if len(evidence) == 64:
+                    return evidence
+    return evidence
+
+
 def review(page, digest, *, region=None, session=None, turn=0):
     """Call inside heavy_task with a bound PDF. Supply a full comparison session for a separate GPU run."""
     if type(turn) is not int or turn not in (0, 90, 180, 270):
@@ -115,4 +141,43 @@ def review(page, digest, *, region=None, session=None, turn=0):
         result["detail"] = _read(focus, session, detail=True, turn=turn) if focus else dict(status="limit")
     except (OSError, RuntimeError, ValueError, MemoryError):
         result["detail"] = dict(status="unavailable")
+    result["designation_candidates"] = _designations(result)
     return result
+
+
+def main(argv=None):
+    """Inspect one frozen PDF page locally. A missing engine must be visible to the caller."""
+    import argparse
+    from contextlib import closing, nullcontext
+    import json
+    from pathlib import Path
+
+    from assistant_x.core import lock
+    from assistant_x.server.page_layout import snapshot
+
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("pdf", type=Path)
+    parser.add_argument("--page", type=int, required=True)
+    parser.add_argument("--region", nargs=4, type=float)
+    parser.add_argument("--turn", choices=[0, 90, 180, 270], type=int, default=0)
+    parser.add_argument("--gpu", action="store_true")
+    args = parser.parse_args(argv)
+    try:
+        if not args.pdf.is_file():
+            raise ValueError("Expected a local PDF file")
+        with lock.heavy_task("Sheet review"), snapshot(args.pdf, lambda: None, bind=True) as (doc, digest):
+            if not digest or not doc.is_pdf or doc.needs_pass or not 1 <= args.page <= doc.page_count:
+                raise ValueError("Expected an accessible PDF up to 64 MiB and a valid page")
+            with closing(cell_gpu.Session()) if args.gpu else nullcontext() as session:
+                result = review(doc[args.page - 1], digest, region=args.region, turn=args.turn, session=session)
+    except lock.Busy:
+        return 3
+    except (OSError, RuntimeError, ValueError, MemoryError) as exc:
+        parser.error(str(exc))
+    print(json.dumps(result, allow_nan=False))
+    key = "gpu_check" if args.gpu else "cpu"
+    return 0 if all(result.get(k, {}).get(key, {}).get("status") == "checked" for k in ("sheet", "detail")) else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -189,3 +189,38 @@ def test_only_enclosed_decimal_groups_keep_a_printed_space(case):
         assert result == dict(text="127 806,03", parts=words, state="grouped_candidate")
     else:
         assert result is None
+
+
+def test_codes_keep_distinct_scale_and_printed_suffix():
+    rows = sheet_review._designations(
+        dict(
+            region=[0.6, 0.7, 1, 1],
+            sheet=dict(
+                boxes=[([0.7, 0.8, 0.8, 0.9], "TTP\u201301.02\u2013\u041fT.001_0.dwg"), ([0, 0, 0.4, 0.4], "AX-13.45")]
+            ),
+            detail=dict(boxes=[([0.7, 0.8, 0.8, 0.9], "TTP-01.02-PT.001"), ([0.7, 0.8, 0.8, 0.9], "11.05.2021")]),
+        )
+    )
+    assert [r["view"] for r in rows] == ["sheet", "detail"]
+    assert rows[0]["suffix"] and rows[0]["printed"].endswith("_0.dwg")
+    assert rows[0]["key"] == "ttp-01.02-\u043ft.001" and rows[1]["key"] == "ttp-01.02-pt.001"
+
+
+def test_local_command_binds_original_page_and_reports_unread(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import json
+    from assistant_x.core import lock
+
+    monkeypatch.setattr(lock, "lock_path", lambda: tmp_path / "heavy.lock")
+    monkeypatch.setattr(region_ocr, "tesseract", lambda *a: ([], "eng"))
+    path = tmp_path / "sheet.pdf"
+    with fitz.open() as doc:
+        doc.new_page()
+        doc.save(path)
+    before = path.read_bytes()
+    assert sheet_review.main([str(path), "--page", "1"]) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["pdf_sha256"] == hashlib.sha256(before).hexdigest()
+    assert path.read_bytes() == before and result["sheet"]["cpu"]["status"] == "unread"
+    with pytest.raises(SystemExit):
+        sheet_review.main([str(path), "--page", "0"])
