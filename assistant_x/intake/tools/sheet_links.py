@@ -1,0 +1,206 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Review-only links in partly ruled tables. Keep the two OCR scales and the printed grid independent."""
+
+from dataclasses import dataclass
+import re
+
+from assistant_x.core.textmap import UNIT_RATIO
+
+NUMBER = re.compile(
+    r"[+\-\u2212\u2013\u00b1]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)"
+    r"(?:[.,]\d+)?(?:[Ee][+\-]?\d+)?(?:\u00b1\d+(?:[.,]\d+)?)?"
+)
+UNIT = re.compile(
+    r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|"
+    r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
+    r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0440\u0443\u0431|"
+    r"\u00b0[C\u0421]|%)(?![\w/])"
+)
+MAX_WORDS = 1200
+MAX_LINKS = 320
+
+
+@dataclass(frozen=True)
+class _Token:
+    index: int
+    box: list
+    text: str
+
+    @property
+    def x(self):
+        return (self.box[0] + self.box[2]) / 2
+
+    @property
+    def y(self):
+        return (self.box[1] + self.box[3]) / 2
+
+    @property
+    def height(self):
+        return self.box[3] - self.box[1]
+
+
+def _units(text):
+    # Preserve the exponent, prefix case and literal spelling. Never split a ratio into a standalone unit.
+    return [m[0] for regex in (UNIT_RATIO, UNIT) for m in regex.finditer(text)]
+
+
+def _numeric(token):
+    match = NUMBER.match(token.text)
+    if not match:
+        return False
+    rest = token.text[match.end() :].strip()
+    return not rest or bool(UNIT.fullmatch(rest) or UNIT_RATIO.fullmatch(rest))
+
+
+def _lines(tokens):
+    rows = []
+    for t in sorted(tokens, key=lambda t: t.y):
+        # Compare against a fixed baseline so a tall token cannot connect two lines.
+        if not rows or t.y - rows[-1][0].y > 0.52 * min(t.height, rows[-1][0].height):
+            rows.append([])
+        rows[-1].append(t)
+    return [sorted(row, key=lambda t: t.x) for row in rows]
+
+
+def _aligned(t, other):
+    return abs(t.x - other.x) <= min(0.022, max(0.006, (t.box[2] - t.box[0]) * 0.48))
+
+
+def _axis(rows, i, t):
+    """Require a repeated numeric column. Stop at an intervening header or a large break."""
+    support = []
+    header = []
+    for step in (-1, 1):
+        last = t
+        for j in range(i + step, i + 17 * step, step):
+            if not 0 <= j < len(rows):
+                break
+            row = rows[j]
+            if abs(last.y - row[0].y) > 6 * max(last.height, t.height):
+                break
+            peers = [u for u in row if _aligned(t, u)]
+            if len(peers) > 1:
+                break
+            if not peers:
+                continue
+            peer = peers[0]
+            if _numeric(peer):
+                if header and step < 0:
+                    break
+                support.append(peer.index)
+                last = peer
+            elif peer.text in ("o", "O", "\u043e", "\u041e"):
+                # A ring among zero readings is neither a heading nor proof of a zero.
+                last = peer
+                continue
+            elif step > 0:
+                break
+            elif sum(c.isalpha() for c in peer.text) >= 2 or _units(peer.text):
+                header.append(peer)
+                last = peer
+                if len(header) == 3:
+                    break
+            else:
+                continue
+    return support, header[::-1]
+
+
+def _label(row, target):
+    """Prefer a local descriptor and its unit. A number to the left is never a parameter name."""
+    before = [t for t in row if t.box[2] <= target.box[0]]
+    end = next(
+        (j for j in range(len(before) - 1, -1, -1) if any(c.isalpha() for c in before[j].text) or before[j].text == "%"),
+        None,
+    )
+    if end is None:
+        return []
+    selected = []
+    for item in reversed(before[max(0, end - 11) : end + 1]):
+        if not any(c.isalpha() for c in item.text) and item.text != "%":
+            break
+        if selected and selected[-1].box[0] - item.box[2] > 0.18:
+            break
+        selected.append(item)
+    return selected[::-1]
+
+
+def _titles(rows, result):
+    cells = result.get("cell_map", {}).get("cells", [])
+    if not cells:
+        return []
+    top = min(cell["region"][1] for cell in cells)
+    region = result["region"]
+    center = (region[0] + region[2]) / 2
+    out = []
+    for row in rows:
+        if not 0 < top - row[0].y < 5 * row[0].height:
+            continue
+        if abs((row[0].box[0] + row[-1].box[2]) / 2 - center) > 0.07:
+            continue
+        if len(row) <= 16 and sum(c.isalpha() for t in row for c in t.text) >= 8 and not any(map(_numeric, row)):
+            out.append([t.index for t in row])
+    return out[-2:]
+
+
+def corroborate(page, result):
+    """Compare a pixel-based sign suggestion with one coincident PDF word. Text layers are untrusted."""
+    signs = result["detail"].get("sign_review", [])
+    if not 1 <= len(signs) <= 32 or page.rotation:
+        return
+    width, height = page.rect.width, page.rect.height
+    for sign in signs:
+        x, y, u, v = sign["region"]
+        dx, dy = u - x, v - y
+        clip = ((x - dx) * width, (y - dy) * height, (u + dx) * width, (v + dy) * height)
+        words = [
+            word[4]
+            for word in page.get_text("words", clip=clip)
+            if x < (word[0] + word[2]) / (2 * width) < u and y < (word[1] + word[3]) / (2 * height) < v
+        ]
+        if len(words) == 1:
+            sign["pdf_word_agrees"] = words[0] == sign["suggestion"]
+
+
+def links(result, view):
+    """Indices always refer to the original boxes of this view, including all possible sign corrections."""
+    raw = result[view].get("boxes", [])
+    x, y, u, v = result["region"]
+    tokens = [
+        _Token(i, b, text.strip())
+        for i, (b, text) in enumerate(raw)
+        if text.strip() and len(text) <= 256 and x <= b[0] < b[2] <= u and y <= b[1] < b[3] <= v
+    ]
+    if len(tokens) > MAX_WORDS:
+        return dict(status="limit", values=[], titles=[])
+    signs = {tuple(s["region"]): i for i, s in enumerate(result[view].get("sign_review", []))}
+    rows = _lines(tokens)
+    values = []
+    for i, row in enumerate(rows):
+        for t in row:
+            if not _numeric(t) or any(other is not t and _aligned(t, other) for other in row):
+                continue
+            if any(a.text in ("+", "-", "\u2212", "\u00b1") and 0 <= t.box[0] - a.box[2] < 0.012 for a in row):
+                continue
+            support, headers = _axis(rows, i, t)
+            if not support:
+                continue
+            label = _label(row, t)
+            units = [dict(source=a.index, text=unit) for a in [t, *label, *headers] for unit in _units(a.text)]
+            link = dict(
+                source=t.index,
+                line=i + 1,
+                peers=support[:4],
+                left=[a.index for a in label],
+                above=[a.index for a in headers],
+                units=units,
+                unit_conflict=len({a["text"] for a in units}) > 1,
+                check_power=any(re.search(r"[23\u00b2\u00b3]", a["text"]) for a in units),
+            )
+            if tuple(t.box) in signs:
+                link["sign_review"] = signs[tuple(t.box)]
+            values.append(link)
+            if len(values) >= MAX_LINKS:
+                return dict(status="limit", values=values, titles=[])
+    return dict(status="review_required", values=values, titles=_titles(rows, result))

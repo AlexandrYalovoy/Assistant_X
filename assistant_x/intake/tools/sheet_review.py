@@ -8,7 +8,7 @@ import hashlib
 import math
 import re
 
-from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_numbers, sheet_ocr, sheet_stamp
+from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_grid, sheet_links, sheet_numbers, sheet_ocr, sheet_stamp
 
 
 def title_block(rect):
@@ -164,6 +164,11 @@ def review(page, digest, *, region=None, session=None, turn=0):
             result["cell_map"] = sheet_grid.locate(expanded, result) if expanded else dict(status="limit")
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["cell_map"] = dict(status="unavailable")
+        result["links"] = {view: sheet_links.links(result, view) for view in ("detail", "sheet")}
+        try:
+            sheet_links.corroborate(page, result)
+        except (OSError, RuntimeError, ValueError, MemoryError):
+            result["detail"]["pdf_sign_check"] = "unavailable"
     result["designation_candidates"] = _designations(result)
     return result
 

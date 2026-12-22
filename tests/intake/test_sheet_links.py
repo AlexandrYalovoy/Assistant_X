@@ -1,0 +1,90 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+from types import SimpleNamespace
+
+import pytest
+
+from assistant_x.intake.tools import sheet_links
+
+
+def word(x, y, text):
+    return ([x - 0.03, y - 0.01, x + 0.03, y + 0.01], text)
+
+
+def table(*tokens, signs=()):
+    return dict(region=[0, 0, 1, 1], detail=dict(boxes=tokens, sign_review=signs))
+
+
+def test_literal_pressure_units_and_independent_header():
+    r = table(
+        word(0.6, 0.1, "Outlet"),
+        word(0.25, 0.2, "Pressure"),
+        word(0.4, 0.2, "MPa"),
+        word(0.6, 0.2, "-0.15"),
+        word(0.6, 0.3, "-0.12"),
+        word(0.8, 0.2, "20"),
+    )
+    value = sheet_links.links(r, "detail")["values"][0]
+    assert value["source"] == 3 and value["peers"] == [4]
+    assert value["above"] == [0] and value["left"] == [1, 2]
+    assert value["units"] == [dict(source=2, text="MPa")]
+
+
+def test_power_conflict_and_missing_rules_are_review_only():
+    r = table(word(0.7, 0.1, "m\u00b2/kg"), word(0.3, 0.2, "Volume, m3/kg"), word(0.7, 0.2, "0.12"), word(0.7, 0.3, "0.13"))
+    result = sheet_links.links(r, "detail")
+    v = result["values"][0]
+    assert result["status"] == "review_required" and "cell_map" not in r
+    assert v["unit_conflict"] and v["check_power"]
+    assert [a["text"] for a in v["units"]] == ["m3/kg", "m\u00b2/kg"]
+
+
+def test_numbers_are_not_labels_and_a_zero_lookalike_is_not_a_heading():
+    r = table(
+        word(0.7, 0.1, "Depth"),
+        word(0.7, 0.14, "(m)"),
+        word(0.7, 0.2, "O"),
+        word(0.4, 0.26, "--0.08"),
+        word(0.7, 0.26, "100"),
+        word(0.7, 0.33, "125"),
+    )
+    v = sheet_links.links(r, "detail")["values"][0]
+    assert v["above"] == [0, 1] and not v["left"]
+
+
+@pytest.mark.parametrize("neighbor", [word(0.6, 0.2, "64"), word(0.5, 0.8, "76"), word(0.5, 0.2, "description")])
+def test_no_alignment_or_isolated_number(neighbor):
+    assert not sheet_links.links(table(word(0.5, 0.1, "12"), neighbor), "detail")["values"]
+
+
+def test_cannot_turn_a_detached_minus_into_a_positive_value():
+    t = table(word(0.338, 0.1, "-"), word(0.4, 0.1, "37"), word(0.4, 0.2, "45"))
+    assert all(v["source"] != 1 for v in sheet_links.links(t, "detail")["values"])
+
+
+@pytest.mark.parametrize("native,agree", [("\u00b112", True), ("+12", False), ("untrusted", False)])
+def test_pdf_text_can_corroborate_but_cannot_replace_an_ocr_word(native, agree):
+    box = word(0.5, 0.2, "+12")
+    signs = [dict(region=box[0], text="+12", suggestion="\u00b112")]
+    r = table(box, word(0.5, 0.3, "+14"), signs=signs)
+    page = SimpleNamespace(
+        rotation=0, rect=SimpleNamespace(width=100, height=100), get_text=lambda *a, **k: [(47, 19, 53, 21, native)]
+    )
+    sheet_links.corroborate(page, r)
+    link = sheet_links.links(r, "detail")["values"][0]
+    assert link["sign_review"] == 0 and signs[0]["pdf_word_agrees"] is agree
+    assert r["detail"]["boxes"][0][1] == "+12" and signs[0]["suggestion"] == "\u00b112"
+
+
+def test_title_above_grid_is_not_a_value():
+    r = table(word(0.5, 0.16, "Manufacturing specification"), word(0.2, 0.23, "Diameter"))
+    r["cell_map"] = dict(cells=[dict(region=[0, 0.2, 1, 0.4])])
+    data = sheet_links.links(r, "detail")
+    assert data["titles"] == [[0]] and not data["values"]
+
+
+def test_dense_inputs_report_a_limit(monkeypatch):
+    monkeypatch.setattr(sheet_links, "MAX_WORDS", 1)
+    r = table(word(0.4, 0.1, "12"), word(0.4, 0.2, "13"))
+    assert sheet_links.links(r, "detail")["status"] == "limit"
