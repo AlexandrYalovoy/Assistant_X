@@ -200,3 +200,61 @@ def test_register_is_not_a_drawing_and_repeated_tags_need_topic_support(sheets):
     q = 'PR-349 "Atlas" AB.11.02 Graphic part 2 PX-320 DT-111'
     assert not find(q)[1]
     assert find(q + " external instrument wiring diagram")[1] == [2]
+
+
+def test_spaced_caption_and_numbered_continuation_need_matching_rows(sheets):
+    put, find = sheets
+    put("A", "Standard", "T a b l e 4\n|limit|pressure|gas|density|ratio|value|")
+    assert find("Table 4 gas pressure density limit", ["A"])[1] == [1]
+    first = "Table 7 gas component molecular weight\n|1|Argon|15|A|\n|2|Helium|22|B|"
+    second = "|3|Methanol|33|A|\n|4|Benzene|55|C|"
+    put("B", "Standard", first, second)
+    q = "Molecular weight of methanol and benzene in the component tables"
+    assert find(q, ["B"]) == ("continued_sheet", [3, 2])
+    put("Z", "Standard", first, second.replace("Methanol", "Methanol Benzene").replace("|Benzene|", "|Other|"))
+    assert not find(q, ["Z"])[1]
+    assert not find(q.replace("benzene", "zinc"), ["B"])[1]
+    for i, bad in enumerate([second.replace("|3|", "|9|"), second.replace("|33|", "|3|3|"), "Table 8\n" + second]):
+        code = f"C{i}"
+        put(code, "Standard", first, bad)
+        assert not find(q, [code])[1]
+    put("D", "Standard", first, second, first, second)
+    assert not find(q, ["D"])[1]
+
+
+def test_number_of_wells_must_match_the_requested_block(sheets):
+    put, find = sheets
+    title = "PR-253 Atlas AB.10.21 Graphic part"
+    text = "AB.10.21 specification layout pile support schedule BL-2 for 5 wells\n|Pos|Name|Qty|\n|1|post|4|\n|2|pipe|3|"
+    put("A", title, text.replace("5 wells", "7 wells") + "\nStation for 5 wells", text)
+    q = 'PR-253 "Atlas" AB.10.21 Graphic part specification layout pile support schedule BL-2 for 5 wells'
+    assert find(q, anchors=["title"]) == ("schedule_sheet", [2])
+    assert not find(q.replace("BL-2", "BL-3"))[1]
+    assert not find(q.replace("5 wells", "6 wells"))[1]
+
+
+def test_missing_wiring_tags_only_give_a_bound_register_lead(sheets):
+    put, find = sheets
+    title = "PR-253 Atlas AB.10.21 Graphic part 3"
+    register = "|31|Terminal Diagram external wiring connections||"
+    text = "AB.10.21-GR03-031 Terminal diagram external wiring connections"
+    put("A", title, register, text.replace("031", "032"), text)
+    q = 'PR-253 "Atlas" AB.10.21 Graphic part 3 terminal diagram external wiring connections TT-450 PT-502'
+    assert find(q) == ("register_lead", [3])
+    assert not find(q.replace("terminal", "unit"))[1]
+    assert not find(q, year=2024)[1]
+    put("B", title.replace("253", "259"), register, text.replace("GR03", "GR04"))
+    assert not find(q.replace("253", "259"))[1]
+
+
+def test_partial_tag_family_cannot_override_full_evidence(sheets):
+    put, find = sheets
+    title = "PR-253 Atlas AB.10.21 Graphic part 3"
+    row = "AB.10.21 |TT301|TT302|TT303|level|input|frequency|signals|"
+    put("A", title, row)
+    q = 'PR-253 "Atlas" AB.10.21 Graphic part 3 TT301 TT310 level input frequency signals'
+    assert find(q) == ("signal_lead", [1])
+    assert not find(q.replace("TT310", "PT310"))[1]
+    assert not find(q.replace("301", "390"))[1]
+    put("B", title.replace("253", "259"), row, row + " TT310")
+    assert find(q.replace("253", "259")) == ("drawing_sheet", [3])

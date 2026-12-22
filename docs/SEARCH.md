@@ -615,3 +615,9 @@ The evidence reader uses its own read-only instructions if a follow-up opens a f
 For one eligible manual in selective search, an explicit list of family and size pairs must agree with the title. A hyphenated variant must occur in full on the page, even when only the family appears in the title. Keep signs and units when matching requested temperatures. A named English section needs both its heading and independent topic matches in the body. Tied pages keep the regular ranking. Check the actual model, revision, exception and operating limits on the original.
 
 A drawing can use compact or hyphenated tags. In a tagged project, keep the project number separate and use topic words to distinguish repeated pairs. For an unnumbered graphic part, a quoted project, section code, specification and matching count of node headings can locate a schedule. Check the node labels on the image even when the OCR drops them. An unmarked page or crop renders directly from the locked PDF snapshot. Highlights use an isolated copy.
+
+### Table continuations and instrument leads
+
+A spaced table label can match its printed number. For an unnumbered request, a continuation needs a matching caption, consecutive row numbers across adjacent pages, the same column count and at least two matching row labels. Check both images for the header, precision and units.
+
+For block schedules, match the block and well count together. A unique wiring register entry tied to a printed drawing ID or an incomplete signal family can locate a possible sheet. These leads require image verification. Never fill in an unread instrument number from neighboring rows.

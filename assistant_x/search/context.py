@@ -184,6 +184,15 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.insert(
             0, "Check tag spelling, both rows and the lower right title block on the original. OCR may mix scripts."
         )
+    if stats.get("primary_cue") in ("register_lead", "signal_lead"):
+        notes.insert(
+            0,
+            "Possible drawing only. Missing instrument tags in OCR. Confirm every tag, row and title block on page_image. Never infer missing digits.",
+        )
+    if stats.get("primary_cue") == "continued_sheet":
+        notes.insert(
+            0, "Possible table continuation. Verify the heading, row numbers, units and spelling against both images."
+        )
     if stats.get("primary_cue") == "schedule_sheet":
         notes.insert(
             0, "Check the specification rows, node labels and title block on the original. OCR may omit node numbers."
