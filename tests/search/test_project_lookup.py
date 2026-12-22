@@ -15,6 +15,7 @@ def project():
     db.executescript("""
     CREATE TABLE docs(code,title,pages,year);
     CREATE TABLE chunks(id INTEGER PRIMARY KEY,code,page,kind,text);
+    CREATE VIEW pages AS SELECT code,page,text FROM chunks;
     """)
     rows = {}
 
@@ -35,8 +36,8 @@ def project():
     def find(q, named=(), lexical=(), **filters):
         return lookup.select(lib, q, rows, filters, named, lexical)
 
-    find.passage = lambda q, named=(), **flt: long_passage.find(
-        lib, q, rows, flt, named, [r[0] for r in db.execute("SELECT id FROM chunks ORDER BY id")]
+    find.passage = lambda q, named=(), stats=None, **flt: long_passage.find(
+        lib, q, rows, flt, named, [r[0] for r in db.execute("SELECT id FROM chunks ORDER BY id")], stats=stats
     )
 
     try:
@@ -198,3 +199,36 @@ def test_volume_uses_filtered_lexical_pages_and_keeps_the_edition(project):
     assert not find.passage(q)
     assert not find.passage(q, ["L-00001", "L-00002"])
     assert find.passage(q, ["L-00002"]) == [11]
+
+
+def test_transposed_company_needs_a_distinct_manual_and_page(project):
+    put, find = project
+    title = "Overland industrial compressor installation manual"
+    put("L-00001", title, "Pump cable color", *(["Valves"] * 8))
+    put("L-00002", "Overland compressor catalog", "Pump cable color", *(["Valves"] * 8))
+    q = 'In "Ovelrand" industrial compressor installation manual, what is the pump cable color?'
+    assert find.passage(q) == [1]
+    assert not find.passage('In "Ovelrand" what is the pump cable color?')
+    put("L-00003", title + " edition 2", "Pump cable color", *(["Valves"] * 8))
+    assert not find.passage(q)
+
+
+def test_repeated_limits_keep_distinct_pages_without_inventing_one_value(project):
+    put, find = project
+    label = "Shaft seal leakage operating pressure limit"
+    put("L-00001", "Overland pumps", label + "<br>2 <!-- image -->3", label + " < 2", *(["Motor"] * 16), label + " <= 8")
+    stats = {}
+    assert find.passage('In "Overland" ' + label, stats=stats) == [2, 19]
+    assert stats == {"limit_pages": {"code": "L-00001", "pages": [2, 19]}}
+    assert not find.passage('In "Overland" shaft seal')
+    assert not find.passage('In "Overland" ' + label, year=2024)
+
+
+def test_volume_lookup_checks_a_bounded_set_and_preserves_word_order(project):
+    put, find = project
+    put(
+        "L-00001", "Overland pumps", "Motor cable pressure", "Motor cable pressure rating", *(["Oil"] * 14), "Oil valve test"
+    )
+    assert find.passage('In "Overland" motor cable pressure rating') == [2]
+    assert find.passage('In "Overland" motor cable pressure') == [1]
+    assert not find.passage('In "Overland" oil valve test')

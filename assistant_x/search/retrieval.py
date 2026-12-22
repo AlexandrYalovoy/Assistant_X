@@ -725,7 +725,7 @@ class Library:
             preferred = project_lookup.select(self, query, rows, flt, named, lexical=lists[0])
             cue = "short_project"
             if not preferred:
-                preferred = long_passage.find(self, query, rows, flt, named, lists[0])
+                preferred = long_passage.find(self, query, rows, flt, named, lists[0], stats=stats)
                 cue = "volume_passage"
             if preferred:
                 rows.update(self._search_rows([i for i in preferred if i not in rows]))

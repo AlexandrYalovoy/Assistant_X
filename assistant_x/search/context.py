@@ -176,6 +176,12 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         matches.append(item)
     notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible)) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
+    if (limits := stats.get("limit_pages")) and any(p["code"] == limits["code"] for p in page_rows):
+        notes.insert(
+            0,
+            f"Possible numerical limits in {limits['code']}, PDF pages {limits['pages']}. "
+            "Check the original examples, distinguish operating conditions and verify exponents before quoting.",
+        )
     if stats.get("primary_cue") == "source_year_mismatch":
         notes.insert(
             0,
