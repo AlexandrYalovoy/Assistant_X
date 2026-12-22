@@ -115,3 +115,24 @@ def test_clipped_unit_can_support_a_repeated_total_but_cannot_add_an_outside_val
     last = next(v for v in links if v["source"] == 4)
     assert last["units"] == [dict(source=0, text="kg")]
     assert all(v["source"] != 1 for v in links)
+
+
+@pytest.mark.parametrize("prefix,expected", [("at", []), ("Rated,", ["V"]), ("for", ["V"])])
+def test_condition_variable_is_not_a_voltage_unit(prefix, expected):
+    # The separate voltage token in a different row is still relevant.
+    end = 0.33 if prefix != "for" else 0.43
+    tokens = [sheet_links._Token(i, b, t) for i, (b, t) in enumerate([point(0.2, 0.33, prefix), point(0.4, end, "V")])]
+    assert [w["text"] for w in sheet_links._unit_sources(tokens)] == expected
+
+
+def test_damaged_exponent_is_not_returned_as_a_linear_unit():
+    for suffix in ("\u201c", "\u2019", "?"):
+        assert sheet_links._units("kg/m" + suffix + ",") == []
+    assert sheet_links._units("kg/m,") == ["kg/m"]
+
+
+def test_options_remain_separate_from_literals():
+    link = dict(units=[], witnesses=[dict(bounds=[1, 2, 1, 2], basis="pdf_vertical", text="Power, k W")], script_review=[3])
+    digits = {3: dict(kind="power", suggestion="m3/kg", status="conflict")}
+    assert [w["text"] for w in sheet_witness._options(link, digits)] == ["kW", "m3/kg"]
+    assert not link["units"]

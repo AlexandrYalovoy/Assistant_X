@@ -47,11 +47,29 @@ class _Token:
         return self.box[3] - self.box[1]
 
 
+SUSPECT_SUFFIX = re.compile(r"[/][m\u043c][\u2018\u2019\u201c\u201d\u2032\u2033\x60?*]")
+
+
+def _unit_sources(sources):
+    for i, t in enumerate(sources):
+        for unit in _units(t.text):
+            if unit in ("A", "V", "\u0410", "\u0412") and t.text == unit and i:
+                prior = sources[i - 1]
+                if (
+                    prior.text.casefold() in ("at", "for", "\u043f\u0440\u0438")
+                    and abs(t.y - prior.y) <= min(t.height, prior.height) * 0.6
+                ):
+                    continue
+            yield dict(source=t.index, text=unit)
+
+
 def _units(text):
     # Preserve the exponent, prefix case and literal spelling. Never split a ratio into a standalone unit.
     units = []
     for regex in (UNIT_RATIO, UNIT):
         for m in regex.finditer(text):
+            if "/" in m[0] and SUSPECT_SUFFIX.match(text, m.end() - 2):
+                continue
             if m[0] in ("A", "V", "\u0410", "\u0412"):
                 prefix = text[: m.start()].rstrip()
                 if prefix and prefix[-1] not in ",([" and not prefix[-1].isdigit():
@@ -463,7 +481,7 @@ def links(result, view):
             ):
                 continue
             sources = [t] if inline else context
-            units = [dict(source=a.index, text=unit) for a in sources for unit in _units(a.text)]
+            units = list(_unit_sources(sources))
             link = dict(
                 source=t.index,
                 basis="column" if support else "span" if scoped else "label_unit",
@@ -478,6 +496,8 @@ def links(result, view):
                 unit_conflict=len({a["text"] for a in units}) > 1,
                 check_power=any(re.search(r"[23\u00b2\u00b3]", a["text"]) for a in units),
             )
+            if any(SUSPECT_SUFFIX.search(a.text) for a in sources):
+                link.update(check_power=True, unit_conflict=True)
             checks = [scripts[a.index] for a in [*label, *headers] if a.index in scripts]
             if checks:
                 link["script_review"] = [s["source"] for s in checks]

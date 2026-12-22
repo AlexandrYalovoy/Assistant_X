@@ -5,6 +5,8 @@
 
 import re
 
+from assistant_x.intake.tools import sheet_links
+
 # Only comparison candidates. Never normalize an arbitrary single letter or change prefix case.
 MIXED = (
     (re.compile(r"(?<!\w)[p\u0440][y\u0443]\u0431(?!\w)"), "\u0440\u0443\u0431"),
@@ -72,10 +74,28 @@ def _inside(lines, box):
     return [(text, vertical) for (cx, cy), text, vertical in lines if x < cx < u and y < cy < v]
 
 
+def _options(link, scripts):
+    """Keep suggested units separate from literal results, even for unambiguous spelling."""
+    for item in link.get("witnesses", ()):
+        text = item["text"]
+        if item["basis"] == "pdf_vertical":
+            # A rotated unit can be split into individual letters by the PDF text layer.
+            text = text.rsplit(",", 1)[-1].replace(" ", "")
+        for unit in sheet_links._units(text):
+            if any(w["text"] == unit for w in link.get("units", ())):
+                continue
+            yield dict(item, text=unit)
+    for source in link.get("script_review", ()):
+        check = scripts[source]
+        if check["kind"] == "power" and check["status"] == "conflict":
+            yield dict(source=source, basis="glyph", text=check["suggestion"])
+
+
 def attach(page, scan, result):
     """Point to the original box or cell. A text layer must not supply a missing value."""
     lines = _native(page, result["region"])
     boxes = result["detail"]["boxes"]
+    scripts = {s["source"]: s for s in result["detail"].get("script_review", ())}
     cache = {}
     rings = {}
     cells = {tuple(c["bounds"]): c for c in result.get("spans", ())}
@@ -124,3 +144,5 @@ def attach(page, scan, result):
                         link["row_keys"] = key
         if witnesses:
             link["witnesses"] = witnesses[:12]
+        if candidates := list(_options(link, scripts)):
+            link["unit_options"] = candidates[:8]
