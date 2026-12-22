@@ -609,3 +609,5 @@ The read-only `one_evidence` mode limits secondary search previews and lists up 
 ### Matching a sheet in selective OCR search
 
 For one filtered volume of 7 to 320 pages, a table number and topic terms, a set of row coordinates or two alarm limits on one row can locate the sheet. A printed page needs a unique footer with consecutive numbering on a neighbor. A drawing needs a matching project and graphic part, the section code and all requested instrument tags on the same sheet. The locator folds visually similar Latin and Cyrillic letters without changing digits. Ties do not promote a sheet. A shortened manufacturer name on a leading catalog hit is only a lead. Verify the company and date on the original. None of these signals validates a value or replaces image review.
+
+The evidence reader uses its own read-only instructions if a follow-up opens a fresh session. It shortens search previews after the third hit. Focused sheet and volume matches keep the selected pages intact and may omit unrelated previews. Named sources, supplements and OCR conflicts retain their previews. Verify publication dates separately from file and catalog metadata.

@@ -397,6 +397,9 @@ def first_rules(ctx):
         return ""
     _searched.add(key)
     stale = skill_note(None, client_name(ctx), ctx) if key not in _guided else ""
+    if ACTIVE_TOOLSET == "one_evidence":
+        # A stateless bridge can open a new session between the guide and the first follow-up.
+        return "\n\n".join(x for x in (stale, texts.EVIDENCE_GUIDE) if x)
     head = "The rules of the answers, current (library_guide): " + OLD_SKILL
     return "\n\n".join(x for x in (stale, head + "\n\n" + sk.guide()) if x)
 
@@ -820,7 +823,8 @@ def _preview(query, hit, evidence, position):
         return text if hit.get("kind") == "card" else quotes_mod.window(query, text)
     if hit.get("kind") == "card":
         return quotes_mod.cut(text, 300)
-    return quotes_mod.window(query, text, n=600 if position == 0 else 340)
+    size = 600 if position == 0 else 340 if position < 3 else 160
+    return quotes_mod.window(query, text, n=size)
 
 
 def find_fragments(

@@ -298,7 +298,15 @@ def for_agent(result):
             unconfirmed.remove(code)
     other = []
     # Keep the evidence pages in full. Unrelated previews cost a new copy on every model turn.
-    focused = (result.get("search") or {}).get("primary_cue") == "short_project" and not any(
+    cue = (result.get("search") or {}).get("primary_cue")
+    focused = cue in {
+        "short_project",
+        "volume_passage",
+        "table_sheet",
+        "drawing_sheet",
+        "alarm_sheet",
+        "folio_sheet",
+    } and not any(
         p.get("truncated") or p.get("publication") or p.get("suspect_text") or p.get("ocr_review") for p in selected.values()
     )
     families = {code[:7] for code, _ in selected}
@@ -309,7 +317,7 @@ def for_agent(result):
                 focused
                 and hit["code"][:7] not in families
                 and hit.get("text")
-                and not (hit.get("publication") or hit.get("suspect_text") or hit.get("ocr_review"))
+                and not any(hit.get(key) for key in ("publication", "suspect_text", "ocr_review", "named", "supplement"))
             ):
                 # Keep the locator, applicability and warnings. Never cite a snippet as a read page.
                 hit = dict(hit, text="", preview_omitted=True)

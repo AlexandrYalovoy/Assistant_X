@@ -151,3 +151,18 @@ def test_split_tax_labels_in_ocr_table():
     gross = f"|**{total}**|\u0441 \u0443\u0447\u0451\u0442\u043e\u043c|{vat} 20%|120|"
     assert paired_tax_totals(vat, net + "\n" + gross)
     assert not paired_tax_totals(vat, net + "\n" + net)
+
+
+def test_sheet_focus_does_not_suppress_named_sources_or_alternative_readings():
+    page = dict(code="P-10000", pdf_page=12, text="PT200 row")
+    hit = dict(code="P-20000", pdf_page=4, text="baseline")
+    result = dict(pages=[page], matches=[hit, dict(hit, named=True), dict(hit, supplement="extra")])
+    for cue in ("drawing_sheet", "alarm_sheet", "folio_sheet", "volume_passage", "table_sheet"):
+        out = context.for_agent(dict(result, search=dict(primary_cue=cue)))
+        assert out["pages"] == [page]
+        assert out["matches"][0].get("preview_omitted")
+        assert all(m["text"] == "baseline" for m in out["matches"][1:])
+        review = dict(page, ocr_review={"gpu": "alternative"})
+        out = context.for_agent(dict(result, pages=[review], search=dict(primary_cue=cue)))
+        assert out["matches"][0]["text"] == "baseline"
+    assert hit["text"] == "baseline"

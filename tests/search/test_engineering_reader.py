@@ -202,3 +202,25 @@ def test_headers_as_json_list_match_csv_and_preserve_cell_limits(folder):
 def test_header_error_describes_the_expected_argument(folder, bad):
     result = call(sheet="Plant", cell_range="T15", header_cells=bad)
     assert "header_cells" in result["error"]
+
+
+def test_stateless_evidence_search_recovers_only_the_read_only_guide(monkeypatch):
+    monkeypatch.setattr(server, "ACTIVE_TOOLSET", "one_evidence")
+    monkeypatch.setattr(server, "COMPACT", False)
+    monkeypatch.setattr(server, "_searched", set())
+    monkeypatch.setattr(server, "skill_note", lambda *a: "")
+    monkeypatch.setattr(server, "client_name", lambda ctx: "test")
+    ctx = SimpleNamespace(request_context=SimpleNamespace(session=object()))
+    assert server.first_rules(ctx) == texts.EVIDENCE_GUIDE
+    assert server.first_rules(ctx) == ""
+    assert "Skip unrequested dates" in texts.EVIDENCE_GUIDE
+    assert "title block" in texts.EVIDENCE_GUIDE
+    assert "read_scan=true and check_sheet=true" in texts.EVIDENCE_GUIDE
+
+
+def test_tail_previews_keep_the_original_evidence_route_for_conflicts():
+    hit = dict(text="valve dimensions " * 200, kind="text")
+    assert len(server._preview("valve", hit, True, 5)) < len(server._preview("valve", hit, True, 2))
+    assert server._preview("valve", dict(hit, publication={"status": "conflict"}), True, 5) == server._preview(
+        "valve", hit, False, 5
+    )
