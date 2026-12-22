@@ -43,6 +43,15 @@ def _read(scan, session, *, detail):
         words = sheet_ocr._cpu(scan, None, meta, psm=11 if detail else 3)
     else:
         words = session.boxes(pixels, [0, 0, 1, 1], meta)
+        if meta.get("gpu_check", {}).get("status") == "inference_failed" and min(pixels.shape) >= 32:
+            # Keep the original for geometry. Sample at pixel centers and retain the hash of each attempt.
+            import numpy as np
+
+            h, w = pixels.shape
+            reduced = pixels[np.ix_(*[np.arange(1, n, 2) for n in (h, w)])]
+            meta["first_attempt"] = meta.pop("gpu_check")
+            meta["retry_size"] = list(reversed(reduced.shape))
+            words = session.boxes(reduced, [0, 0, 1, 1], meta)
     boxes = [(region_ocr._rect(area, box), text) for box, text in words]
     meta.update(boxes=boxes)
     if detail:

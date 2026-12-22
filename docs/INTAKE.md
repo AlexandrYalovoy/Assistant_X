@@ -741,3 +741,5 @@ For a local visual review, save `python -m assistant_x.intake.tools.ocr_review_f
 ### Drawing and table review
 
 In a local `lock.heavy_task` job, call `sheet_review.review(page, digest)` on the same verified PDF snapshot. The first pass covers the entire sheet. The second renders a lower-right title area directly from the PDF, up to 450 dpi. This default is a size estimate. Pass `region=[left, top, right, bottom]` in displayed page fractions for a table, legend or different frame. Supply a full `cell_gpu.Session` for a separate CUDA run. Compare image hashes before comparing results. Each pass keeps its own boxes and engine status. Only one fully enclosed reading per closed cell can become a candidate. Inspect signs, symbols, merged cells and missing readings against the original. The API never changes the index.
+
+A very wide line can cause the CUDA worker to refuse one image. A complete `inference_failed` response with the matching hash allows one half-size retry in sheet review. The log keeps both attempts. Grid boundaries still come from the original raster. A timeout or a mismatched hash disables that worker.

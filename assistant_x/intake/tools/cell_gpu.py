@@ -125,6 +125,10 @@ class Session:
             if self.worker is None:
                 self.worker = cuda_route.Worker(self.folder)
             data = self.worker.send(pixels, timeout=30)
+            # A completed, digest-bound refusal concerns this image only. A broken pipe still ends the session.
+            if data == {"error": "inference_failed", "sha256": hashlib.sha256(pixels).hexdigest()}:
+                meta.update(status="inference_failed", image_sha256=data["sha256"])
+                return []
             readings = _boxes(data, pixels, region)
             meta.update(status="checked", model=data["model"], image_sha256=data["sha256"], device=data["device"])
             return readings

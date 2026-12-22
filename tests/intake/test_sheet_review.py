@@ -61,3 +61,50 @@ def test_no_unbound_partial_or_outside_comparison():
         result = sheet_review.review(page, DIGEST, session=fake_gpu([]), region=[0, 0, 0.0001, 0.0001])
         assert result["detail"]["status"] == "limit"
         assert "sheet" in result
+
+
+@pytest.mark.parametrize("wrong", [False, True])
+def test_only_a_bound_image_failure_can_retry_and_reuse_worker(monkeypatch, tmp_path, wrong):
+    import hashlib
+    from assistant_x.intake.tools import cell_gpu, cuda_ocr, cuda_route
+
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "full")
+    monkeypatch.setenv("AX_OCR_MODELS", str(tmp_path))
+    calls = []
+
+    class Worker:
+        def __init__(self, folder):
+            pass
+
+        def send(self, pixels, timeout):
+            calls.append(pixels.shape)
+            sha = hashlib.sha256(pixels).hexdigest()
+            if len(calls) == 1:
+                return dict(error="inference_failed", sha256="wrong" if wrong else sha)
+            return dict(
+                sha256=sha,
+                device="cuda:0",
+                model=cuda_ocr.MODEL_ID,
+                lines=[dict(box=[4, 6, 20, 25], text="37", confidence=1)],
+            )
+
+        def close(self):
+            calls.append("closed")
+
+    monkeypatch.setattr(cuda_route, "Worker", Worker)
+    session = cell_gpu.Session()
+    with fitz.open() as doc:
+        page = doc.new_page()
+        result = sheet_review.review(page, DIGEST, session=session)
+    session.close()
+    sheet = result["sheet"]
+    if wrong:
+        assert len(calls) == 2 and calls[-1] == "closed"
+        assert result["detail"]["gpu_check"]["status"] == "disabled_after_failure"
+    else:
+        assert len(calls) == 4 and calls[-1] == "closed"
+        assert sheet["first_attempt"]["image_sha256"] == sheet["image_sha256"]
+        assert list(reversed(calls[1])) == sheet["retry_size"]
+        assert sheet["gpu_check"]["status"] == "checked"
+        assert result["detail"]["gpu_check"]["reused"]
