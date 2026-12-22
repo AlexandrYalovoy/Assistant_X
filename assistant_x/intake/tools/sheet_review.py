@@ -1,0 +1,85 @@
+# Assistant X — Copyright (C) 2026 Alexandr Yalovoy
+# SPDX-License-Identifier: AGPL-3.0-or-later
+
+"""Read a drawing or table at two scales in a locked, local review job."""
+
+from dataclasses import replace
+import hashlib
+import math
+
+from assistant_x.intake.tools import cell_gpu, region_ocr, sheet_ocr
+
+
+def title_block(rect):
+    """Suggest the lower right of a displayed sheet. This is a search area, not a detected frame."""
+    width = min(0.68, max(0.18, 210 * 72 / 25.4 / rect.width))
+    height = min(0.30, max(0.14, 90 * 72 / 25.4 / rect.height))
+    return [round(1 - width, 6), round(1 - height, 6), 1, 1]
+
+
+def _focus(page, scan):
+    import numpy as np
+    import pymupdf as fitz
+
+    w, h = page.rect.width, page.rect.height
+    rect = fitz.Rect([x * n for x, n in zip(scan.region, (w, h, w, h))])
+    dpi = min(450, math.floor(72 * 2300 / max(rect.width, rect.height)))
+    scale = dpi / 72
+    if dpi < 12 or min(rect.width, rect.height) * scale < 16:
+        return None
+    pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), clip=rect, colorspace=fitz.csGRAY, alpha=False)
+    # The raster origin is rounded out to a pixel. Keep that offset even on a rotated page.
+    bounds = [pix.x, pix.y, pix.x + pix.width, pix.y + pix.height]
+    area = tuple(x / (n * scale) for x, n in zip(bounds, (w, h, w, h)))
+    pixels = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+    return replace(scan, pixels=pixels, dpi=dpi, region=area)
+
+
+def _read(scan, session, *, detail):
+    area = scan.region if detail else (0, 0, 1, 1)
+    pixels = scan.pixels
+    meta = dict(dpi=scan.dpi, size=list(reversed(pixels.shape)), image_sha256=hashlib.sha256(pixels).hexdigest())
+    if session is None:
+        words = sheet_ocr._cpu(scan, None, meta, psm=11 if detail else 3)
+    else:
+        words = session.boxes(pixels, [0, 0, 1, 1], meta)
+    boxes = [(region_ocr._rect(area, box), text) for box, text in words]
+    meta.update(boxes=boxes)
+    if detail:
+        mask, cols, lines = region_ocr._geometry(pixels)
+        grid = []
+        if 2 <= len(cols) <= 25 and 3 <= len(lines) <= 40 and (len(cols) - 1) * (len(lines) - 1) <= 160:
+            grid = region_ocr._grid(mask, cols, lines, [], area)
+        matches = cell_gpu.enclosed(boxes, grid)
+        for (i, j), value in matches.items():
+            grid[i][j].update(text=value["text"], state="candidate", box=value["region"])
+        meta.update(grid=grid)
+    return meta
+
+
+def review(page, digest, *, region=None, session=None):
+    """Call inside heavy_task with a bound PDF. Supply a full comparison session for a separate GPU run."""
+    if region is None:
+        region = title_block(page.rect)
+    x, y, u, v = region
+    if not (0 <= x < u <= 1 and 0 <= y < v <= 1):
+        raise ValueError("Expected a displayed sheet region")
+    if session is not None and (not session.enabled or session.selective):
+        raise ValueError("A full GPU comparison session is required")
+    scan = sheet_ocr.capture(page, region, (), digest)
+    if scan.status != "ready":
+        return dict(status=scan.status)
+    result = dict(
+        status="review_required",
+        pdf_sha256=digest,
+        page=scan.page,
+        rotation=page.rotation,
+        region=list(region),
+        sheet=_read(scan, session, detail=False),
+    )
+    try:
+        focus = _focus(page, scan)
+        result["detail"] = _read(focus, session, detail=True) if focus else dict(status="limit")
+    except (OSError, RuntimeError, ValueError, MemoryError):
+        result["detail"] = dict(status="unavailable")
+    return result

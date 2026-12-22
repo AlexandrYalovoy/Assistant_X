@@ -53,17 +53,17 @@ def capture(page, region, pair, digest):
     return Scan(*args, dpi, pixels, "ready")
 
 
-def _cpu(scan, image_lock, meta):
+def _cpu(scan, image_lock, meta, *, psm=3):
     import pymupdf as fitz
 
     pixels = scan.pixels
     h, w = pixels.shape
     started = time.monotonic()
-    info = meta["cpu"] = dict(psm=3, dpi=max(70, scan.dpi))
+    info = meta["cpu"] = dict(psm=psm, dpi=max(70, scan.dpi))
     try:
         with image_lock if image_lock is not None else nullcontext():
             png = fitz.Pixmap(fitz.csGRAY, w, h, pixels.tobytes(), False).tobytes("png")
-        words, language = region_ocr.tesseract(png, info["dpi"], 3)
+        words, language = region_ocr.tesseract(png, info["dpi"], psm)
         if len(words) > MAX_WORDS or sum(len(t) for *_, t in words) > 80000:
             info.update(status="limit")
             return []

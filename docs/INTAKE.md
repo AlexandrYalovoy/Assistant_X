@@ -737,3 +737,7 @@ A number after an internal ASCII hyphen can be a field in a code or a range. A s
 For a standalone damaged decimal such as `3.,2` the review can read an enlarged crop again on CUDA. It offers a `gpu_crop` candidate only when the reading passes confidence and orientation checks and preserves the sign and every digit on both sides. The initial readings and the visual warning remain. The retry does not interpret ranges or infer a missing tolerance. A second pass with the same model is not independent confirmation.
 
 For a local visual review, save `python -m assistant_x.intake.tools.ocr_review_find D:/Checks/run1 --html > D:/Checks/priority.html`. The standalone report shows flagged images, page numbers, source hashes and alternative readings. Keep this private file outside the library.
+
+### Drawing and table review
+
+In a local `lock.heavy_task` job, call `sheet_review.review(page, digest)` on the same verified PDF snapshot. The first pass covers the entire sheet. The second renders a lower-right title area directly from the PDF, up to 450 dpi. This default is a size estimate. Pass `region=[left, top, right, bottom]` in displayed page fractions for a table, legend or different frame. Supply a full `cell_gpu.Session` for a separate CUDA run. Compare image hashes before comparing results. Each pass keeps its own boxes and engine status. Only one fully enclosed reading per closed cell can become a candidate. Inspect signs, symbols, merged cells and missing readings against the original. The API never changes the index.
