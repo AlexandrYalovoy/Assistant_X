@@ -88,3 +88,37 @@ def test_dense_inputs_report_a_limit(monkeypatch):
     monkeypatch.setattr(sheet_links, "MAX_WORDS", 1)
     r = table(word(0.4, 0.1, "12"), word(0.4, 0.2, "13"))
     assert sheet_links.links(r, "detail")["status"] == "limit"
+
+
+def test_mixed_column_needs_units_and_an_explicit_descriptor():
+    r = table(word(0.15, 0.1, "Density"), word(0.3, 0.1, "kg/m3"), word(0.78, 0.1, "1250"))
+    (v,) = sheet_links.links(r, "detail")["values"]
+    assert v["left"] == [0, 1] and v["basis"] == "label_unit" and v["check_power"]
+    assert not sheet_links.links(table(word(0.3, 0.1, "kg/m3"), word(0.78, 0.1, "1250")), "detail")["values"]
+
+
+def test_wrapped_descriptor_does_not_take_unit_from_next_measurement():
+    row = [word(0.15, 0.1, "Daily"), word(0.78, 0.1, "42"), word(0.15, 0.125, "production, m3/day")]
+    (v,) = sheet_links.links(table(*row), "detail")["values"]
+    assert v["continuation"] == [2] and v["units"] == [dict(source=2, text="m3/day")]
+    many = sheet_links.links(table(*row, word(0.78, 0.125, "14")), "detail")["values"]
+    assert not many[0]["continuation"] and not many[0]["units"]
+
+
+def test_tags_share_a_label_without_using_each_other_as_labels():
+    rows = [
+        word(0.15, 0.1, "Gauge"),
+        word(0.48, 0.11, "PT-103"),
+        word(0.7, 0.11, "PT-104"),
+        word(0.48, 0.18, "TT-107"),
+        word(0.7, 0.18, "TT-108"),
+    ]
+    a, b, *_ = sheet_links.links(table(*rows), "detail")["values"]
+    assert a["kind"] == b["kind"] == "tag" and a["left"] == b["left"] == [0]
+
+
+def test_named_tolerance_keeps_both_signs_and_heading():
+    data = table(word(0.5, 0.1, "Diameter mm"), word(0.5, 0.2, "d=100\u00b12.5"))
+    (v,) = sheet_links.links(data, "detail")["values"]
+    assert v["kind"] == "tolerance" and v["above"] == [0] and v["units"] == [dict(source=0, text="mm")]
+    assert not sheet_links._units("m`/t")

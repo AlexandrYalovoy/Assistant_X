@@ -14,10 +14,13 @@ NUMBER = re.compile(
 )
 UNIT = re.compile(
     r"(?<![\w/])(?:[kMm]?Pa|bar|[kM]?W|rpm|RPM|kg|mm|m[23\u00b2\u00b3]?|kN|Hz|V|A|"
+    r"[\u043a\u041c]?\u0412\u0442/(?:\u0441\u0443\u0442|\u0447)|\u043e\u0431/\u043c\u0438\u043d|"
     r"[\u043a\u041c\u043c]?\u041f\u0430|\u0431\u0430\u0440|[\u043a\u041c]?\u0412\u0442|"
     r"\u043a?\u0433|\u043c\u043c?[23\u00b2\u00b3]?|\u043a\u041d|\u0410|\u0412|\u0413\u0446|\u0448\u0442|\u0440\u0443\u0431|"
-    r"\u00b0[C\u0421]|%)(?![\w/])"
+    r"\u00b0[C\u0421]|%)(?![\w/]|[^\s\w]/)"
 )
+TAG = re.compile(r"[A-Z]{1,6}-[0-9]{2,8}[A-Z]?")
+TOLERANCE = re.compile(r"[^\W\d_]{1,8}\s*=\s*\d+(?:[.,]\d+)?\u00b1\d+(?:[.,]\d+)?")
 MAX_WORDS = 1200
 MAX_LINKS = 320
 
@@ -58,7 +61,7 @@ def _lines(tokens):
     rows = []
     for t in sorted(tokens, key=lambda t: t.y):
         # Compare against a fixed baseline so a tall token cannot connect two lines.
-        if not rows or t.y - rows[-1][0].y > 0.52 * min(t.height, rows[-1][0].height):
+        if not rows or t.y - rows[-1][0].y > 0.60 * min(t.height, rows[-1][0].height):
             rows.append([])
         rows[-1].append(t)
     return [sorted(row, key=lambda t: t.x) for row in rows]
@@ -86,7 +89,7 @@ def _axis(rows, i, t):
             if not peers:
                 continue
             peer = peers[0]
-            if _numeric(peer):
+            if _numeric(peer) or TAG.fullmatch(peer.text):
                 if header and step < 0:
                     break
                 support.append(peer.index)
@@ -111,19 +114,37 @@ def _label(row, target):
     """Prefer a local descriptor and its unit. A number to the left is never a parameter name."""
     before = [t for t in row if t.box[2] <= target.box[0]]
     end = next(
-        (j for j in range(len(before) - 1, -1, -1) if any(c.isalpha() for c in before[j].text) or before[j].text == "%"),
+        (
+            j
+            for j in range(len(before) - 1, -1, -1)
+            if not TAG.fullmatch(before[j].text) and (any(c.isalpha() for c in before[j].text) or before[j].text == "%")
+        ),
         None,
     )
     if end is None:
         return []
     selected = []
     for item in reversed(before[max(0, end - 11) : end + 1]):
-        if not any(c.isalpha() for c in item.text) and item.text != "%":
+        if TAG.fullmatch(item.text) or not any(c.isalpha() for c in item.text) and item.text != "%":
             break
-        if selected and selected[-1].box[0] - item.box[2] > 0.18:
+        if selected and selected[-1].box[0] - item.box[2] > 0.18 and not _units(selected[0].text):
             break
         selected.append(item)
     return selected[::-1]
+
+
+def _continuation(rows, i, t, label):
+    """A short wrapped line must start at the descriptor and leave the entire value area empty."""
+    if not label or i + 1 == len(rows) or any(_units(a.text) for a in label):
+        return []
+    nxt = rows[i + 1]
+    if len(nxt) > 8 or abs(nxt[0].box[0] - label[0].box[0]) > 0.014:
+        return []
+    if nxt[0].y - t.y > 1.65 * t.height or any(a.box[2] > label[-1].box[2] + 0.04 for a in nxt):
+        return []
+    if not nxt[0].text[0].islower() or not any(_units(a.text) for a in nxt):
+        return []
+    return nxt
 
 
 def _titles(rows, result):
@@ -179,20 +200,27 @@ def links(result, view):
     values = []
     for i, row in enumerate(rows):
         for t in row:
-            if not _numeric(t) or any(other is not t and _aligned(t, other) for other in row):
+            tag = bool(TAG.fullmatch(t.text))
+            tolerance = bool(TOLERANCE.fullmatch(t.text))
+            if not (_numeric(t) or tag or tolerance) or any(other is not t and _aligned(t, other) for other in row):
                 continue
             if any(a.text in ("+", "-", "\u2212", "\u00b1") and 0 <= t.box[0] - a.box[2] < 0.012 for a in row):
                 continue
             support, headers = _axis(rows, i, t)
-            if not support:
+            label = [] if tolerance else _label(row, t)
+            extra = _continuation(rows, i, t, label)
+            direct = any(_units(a.text) for a in label + extra) and any(sum(c.isalpha() for c in a.text) >= 4 for a in label)
+            if not support and not (direct or (tolerance and any(_units(a.text) for a in headers))):
                 continue
-            label = _label(row, t)
-            units = [dict(source=a.index, text=unit) for a in [t, *label, *headers] for unit in _units(a.text)]
+            units = [dict(source=a.index, text=unit) for a in [t, *label, *extra, *headers] for unit in _units(a.text)]
             link = dict(
                 source=t.index,
+                basis="column" if support else "label_unit",
+                kind="tag" if tag else "tolerance" if tolerance else "number",
                 line=i + 1,
                 peers=support[:4],
-                left=[a.index for a in label],
+                left=[a.index for a in label + extra],
+                continuation=[a.index for a in extra],
                 above=[a.index for a in headers],
                 units=units,
                 unit_conflict=len({a["text"] for a in units}) > 1,
