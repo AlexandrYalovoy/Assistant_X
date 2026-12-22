@@ -824,6 +824,12 @@ def find_fragments(
     room = jur.room() if jur and not codes else 0
     primary = dict(kw, selective=True) if selective else kw
     res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes, stats=stats, **primary)
+    exact_project = None
+    if bounded and selective and stats.get("primary_cue") == "short_project" and res:
+        from assistant_x.search.project_lookup import title_in_query
+
+        if res[0].get("page") and title_in_query(query, res[0]["title"]):
+            exact_project = res[0]
     if jur and not codes:
         res = jur.arrange(res, query, k, project_country)
     if norms and not sections and not codes:  # the norms of the object as well (a small model seldom asks for them)
@@ -857,6 +863,9 @@ def find_fragments(
     elif jur and jur.extra and not codes and not narrowed and not wanted and (not bounded or len(res) < k):
         # Supplements are append-only. A full context would discard them after a second search and model pass.
         res = res + supplement(query, jur, res, sections, kw)
+    # A standard mentioned inside a literal drawing title must not hide that drawing.
+    if exact_project and exact_project in res:
+        res = [exact_project] + [r for r in res if r is not exact_project]
     if jur:
         for hit in res:
             recorded = hit.get("jurisdiction")

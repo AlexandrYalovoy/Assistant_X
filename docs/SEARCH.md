@@ -579,3 +579,5 @@ For a sheet rebuilt with layout links, replace the grid arguments with `--at 0.4
 ### Recovering a library connection
 
 The stdio bridge reconnects once if the service disappears or a session expires. After a request might have arrived, only a reader action or a tool listing can be replayed on an interrupted connection. A timeout or a partially delivered stream ends the call with an error. Check an uncertain export or library change before starting it again. A direct stdio server has no independent bridge to recover its process.
+
+Selective balanced lookups can rank a short attachment by its title, date, printed tag and requested appendix. The search rechecks the active filters and limits expansion to 36 short documents and 18 candidate pages. A shared drawing number requires distinctive page evidence. A literal long drawing title can come before generic recommendations for a standard mentioned in it. Check both variants against the original before using a quantity.

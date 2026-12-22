@@ -713,6 +713,23 @@ class Library:
                 if all(i in rows and (not named or rows[i]["code"] in named) for i in preferred):
                     order = preferred + [i for i in order if i not in preferred]
                     stats["primary_cue"] = cue
+        if (
+            selective
+            and review_path
+            and type(stats.get("ocr_review")) is int
+            and not (stats.get("primary_cue") or stats.get("source_anchors"))
+        ):
+            from assistant_x.search import project_lookup
+
+            preferred = project_lookup.select(self, query, rows, flt, named)
+            if preferred:
+                rows.update(self._search_rows([i for i in preferred if i not in rows]))
+                if all(i in rows for i in preferred):
+                    order = preferred + [i for i in order if i not in preferred]
+                    stats["primary_cue"] = "short_project"
+                    # Multiple cards with the same designation could fill the entire budget.
+                    if len(named) > 1:
+                        first = preferred + first
         order = [i for i in first if i in rows] + [i for i in order if i not in first]
         fill = max_per_doc is None  # the default quota gives way to free places; one asked for holds
         max_per_doc = MAX_PER_DOC if fill else max_per_doc
