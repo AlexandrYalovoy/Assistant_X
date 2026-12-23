@@ -12,6 +12,7 @@ MANUAL = re.compile(
 )
 FAMILY = re.compile(r"(?<![\w-])([A-Z\u0410-\u042f]{2,8})[ \t]+(\d{1,6})(?![\w-]|[.,/]\d)")
 MODEL = re.compile(r"(?<![\w-])[A-Z\u0410-\u042f]{2,8}\d{2,6}[ \t]+[A-Z\u0410-\u042f]{2,4}(?![\w-])")
+LETTERS = re.compile(r"(?<![\w-])[A-Z\u0410-\u042f]{2,8}(?:-[A-Z\u0410-\u042f]{1,5}){2,4}(?![\w-])")
 COMPOUND = re.compile(r"(?<![\w-])[A-Z\u0410-\u042f]{1,8}(?:-[A-Z\u0410-\u042f0-9]{1,10}){3,8}(?![\w-]|[./]\d)")
 EDITION = re.compile(r"\b(?:revision|edition|\u0440\u0435\u0434\u0430\u043a\u0446\u0438\w*)\s*(\d+(?:\.\d+)*)\b", re.I)
 TEMPERATURE = re.compile(r"\b(?:\u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\w*|temperature\w*)\b", re.I)
@@ -32,7 +33,15 @@ def _model(query):
     families = set(FAMILY.findall(query))
     models = set(MODEL.findall(query))
     parts = set(COMPOUND.findall(query))
-    if sum(map(bool, (families, models, parts))) != 1:
+    letters = set(LETTERS.findall(query))
+    if (
+        letters
+        and not (families or models or parts)
+        and len(letters) == 1
+        and (MANUAL.search(query) or re.search(r"\b\u0420\u042d\b", query))
+    ):
+        return "letters", letters.pop()
+    if sum(map(bool, (families, models, parts, letters))) != 1:
         return None
     if 2 <= len(families) <= 10 and MANUAL.search(query):
         return "family", families
@@ -46,6 +55,8 @@ def _model(query):
 def _matches(title, mode, key):
     if not MANUAL.search(title):
         return False
+    if mode == "letters":
+        return key in LETTERS.findall(title)
     if mode == "family":
         return key <= set(FAMILY.findall(title))
     if mode == "part":
@@ -89,10 +100,12 @@ def _score(mode, key, text, terms, temperatures):
             return 0
     if mode == "part" and key not in COMPOUND.findall(text):
         return 0
+    if mode == "letters" and key not in LETTERS.findall(text):
+        return 0
     if mode == "model" and key not in MODEL.findall(text):
         return 0
     hits = _support(terms, text)
-    threshold = {"limit": 5, "part": 4, "model": 3, "family": 5}[mode]
+    threshold = {"limit": 5, "letters": 4, "part": 4, "model": 3, "family": 5}[mode]
     return len(hits) if sum(w.isalpha() for w in hits) >= threshold else 0
 
 

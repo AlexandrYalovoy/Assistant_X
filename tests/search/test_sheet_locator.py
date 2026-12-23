@@ -19,8 +19,8 @@ def sheets():
     """)
     rows = {}
 
-    def put(code, title, *pages):
-        db.execute("INSERT INTO docs VALUES (?,?,?,?)", [code, title, max(len(pages), 7), 2025])
+    def put(code, title, *pages, short=False):
+        db.execute("INSERT INTO docs VALUES (?,?,?,?)", [code, title, len(pages) if short else max(len(pages), 7), 2025])
         for p, body in enumerate(pages, 1):
             db.execute("INSERT INTO pages VALUES (?,?,?)", [code, p, body])
             cid = db.execute("INSERT INTO chunks(code,page,kind) VALUES (?,?,'text')", [code, p]).lastrowid
@@ -258,3 +258,136 @@ def test_partial_tag_family_cannot_override_full_evidence(sheets):
     assert not find(q.replace("301", "390"))[1]
     put("B", title.replace("253", "259"), row, row + " TT310")
     assert find(q.replace("253", "259")) == ("drawing_sheet", [3])
+
+
+def test_order_requires_numbered_heading_and_topic(sheets):
+    put, find = sheets
+    body = "|Grade|traceability|length|joint|diameter|thread|"
+    put("A", "Pipe standard", "Place order\n" + body, "# 3 Ordering information\n" + body)
+    q = "Ordering length grade traceability thread diameter joint"
+    assert find(q, ["A"]) == ("order_sheet", [2])
+    assert not find(q, ["A"], year=2024)[1]
+
+
+def test_markdown_table_heading_beats_a_reference_but_not_a_tie(sheets):
+    put, find = sheets
+    rows = "|Length|Diameter|steel|thread|pitch|taper|"
+    q = "Table 2 thread diameter pitch length taper steel"
+    put("A", "Standard", "See table 2 for steel.\n" + rows, "_Table 2_\n" + rows)
+    assert find(q, ["A"], ["caption"]) == ("table_sheet", [2])
+    put("B", "Standard", "Table 2\n" + rows, "Table 2\n" + rows)
+    assert not find(q, ["B"])[1]
+
+
+def test_digit_instead_of_letter_needs_ordered_appendix_evidence(sheets):
+    put, find = sheets
+    q = "Table \u0411.3 molar composition separator condensate 1000"
+    body = "Table 6.3 molar composition separator condensate\n" + "|1000|" * 10
+    prefix = "Appendix \u0411\nTable 6.2"
+    put("A", "Standard", prefix, body)
+    assert find(q, ["A"], ["adjacent"]) == ("appendix_lead", [2])
+    for i, bad in enumerate(["Appendix X\nTable 6.2", "Table 6.2", "Appendix \u0411\nTable 6.1"]):
+        put(f"Z{i}", "Standard", bad, body)
+        assert not find(q, [f"Z{i}"])[1]
+    assert not find(q.replace("1000", "2000"), ["A"])[1]
+    put("B", "Standard", "Appendix \u0411", body + "\nTable 6.2")
+    assert not find(q, ["B"])[1]
+
+
+def test_letters_in_a_manual_and_title_must_agree(sheets):
+    put, find = sheets
+    text = "lubrication duration service record quarterly interval"
+    put("A", "Pump PUMP-G-MO manual", text + " PUMP-G-MX", text + " PUMP-G-MO")
+    put("B", "Pump PUMP-G-MOS manual", text + " PUMP-G-MO")
+    assert find("PUMP-G-MO manual " + text) == ("volume_passage", [2])
+    assert not find("PUMP-G-M manual " + text)[1]
+
+
+def test_guide_title_needs_institution_and_type(sheets):
+    put, find = sheets
+    text = "_Table 5.3_\n|pressure|speed|reaction|electrode|units|limits|"
+    put("A", "Metal plating handbook LMN", text)
+    put("B", "Metal plating guidelines XYZ", text)
+    put("C", "Metal plating guidelines LMN", text)
+    q = 'LMN guidelines "Metal plating" table 5.3 pressure speed reaction electrode'
+    assert find(q) == ("table_sheet", [3])
+    assert not find(q.replace("LMN", "ABC"))[1]
+    assert not find(q.replace("LMN", ""))[1]
+
+
+def test_catalog_requires_full_spec_and_sizes_in_the_same_block(sheets):
+    put, find = sheets
+    q = "ABC technical catalog tubing SPEC 23.28.01-123-11111-2018 compare both rows 560 mm"
+    a = "|SPEC 23.28.01-123-11111-2018|diameter|\n||560 (10)|\n"
+    b = "||560 (12)|"
+    put("A", "ABC technical catalog tubing", a + "|SPEC 23.28.01-123-11111-2019|\n" + b, a + b)
+    assert find(q) == ("spec_sheet", [2])
+    assert not find(q.replace("2018", "2020"))[1]
+    assert not find(q.replace("560", "56"))[1]
+    assert not find(q + " 2022 edition")[1]
+
+
+def test_circuits_use_both_labels_and_keep_dots(sheets):
+    put, find = sheets
+    title = "PR-253 Atlas AB.10.21 Graphic part 3"
+    cable = "AB.10.21 |Cable|length|route|shield|from|project|4.2K8|4.2K9|duct|end|start|"
+    box = "AB.10.21 wiring terminal station cabinet routes wiring CY7 CY motor 8 KK-3 TM-1"
+    put("A", title, cable.replace("4.2K9", "42K9"), cable, box)
+    q = 'PR-253 "Atlas" AB.10.21 Graphic part 3 '
+    assert find(q + "cable length route shield 4.2K8 and 4.2\u041a9.")[1] == [2]
+    assert not find(q + "cable length route shield 4.2K8 and 4.2K90.")[1]
+    assert find(q + "station cabinet wiring terminal CY7 CY8 KK-3 TM-1")[1] == [3]
+    assert not find(q + "station cabinet wiring terminal CY7 CY8 KK-3 TM-2")[1]
+    assert not find(q + "station cabinet wiring terminal CY7 CY9 KK-3 TM-1")[1]
+
+
+def test_position_range_needs_the_project_section(sheets):
+    put, find = sheets
+    q = 'PR-253 "Atlas" AB.10.21 specification support foundation range plate length width 21.1\u201321.4.'
+    t = "AB.10.21 specification support foundation range plate length width 21.1-21.4\n|plate|steel|size|width|length|"
+    put("A", "PR-253 Atlas AB.10.21 Graphic part", t.replace("10.21", "10.22"), t)
+    assert find(q, anchors=["title"]) == ("positions_sheet", [2])
+    assert not find(q.replace("21.4", "21.5"))[1]
+
+
+def test_two_out_of_three_signals_require_a_damaged_label(sheets):
+    put, find = sheets
+    title = "PR-253 Atlas AB.10.21 Graphic part 3"
+    body = "AB.10.21 |PT220|PT207|level|input|frequency|signals|alarm|\n"
+    put("A", title, body, body + "PTM!")
+    q = 'PR-253 "Atlas" AB.10.21 Graphic part 3 PT220 PT207 PT211 level input frequency signals'
+    assert find(q) == ("signal_lead", [2])
+    assert not find(q.replace("PT211", "PT211 PT212"))[1]
+
+
+def test_short_sources_require_article_or_letter_evidence(sheets):
+    put, find = sheets
+    text = "When printing electronic sheets reproduce the outside border unless the paper dimensions agree with the format."
+    put("A", "Standard", text, "Electronic printing of sheets", short=True)
+    assert find("Printing electronic sheets reproduce paper dimensions outside border", ["A"]) == ("brief_sheet", [1])
+    assert not find("Printing electronic sheets", ["A"])[1]
+    assert not find("Printing electronic sheets reproduce paper dimensions outside border", ["A"], year=2024)[1]
+
+
+def test_short_letter_must_match_both_names_and_number(sheets):
+    put, find = sheets
+    put("A", "Letter Alpha No. 654 to Beta", "|pipes|water|oil|diameter|thickness|transport|lines|120|", short=True)
+    q = 'Letter "Alpha" No. 654 to "Beta" pipes water oil diameter thickness transport lines 120'
+    assert find(q, anchors=["title"])[0] == "brief_sheet"
+    for bad in [q.replace("654", "656"), q.replace("Beta", "Gamma"), q.replace("120", "150")]:
+        assert not find(bad, anchors=["title"])[1]
+
+
+def test_short_test_report_needs_caption_model_and_year(sheets):
+    put, find = sheets
+    put(
+        "A",
+        "Test report 2023 Atlas gas calibration June",
+        "See table 2 reference flow pressure GX300 gas",
+        "Table 2 flow pressure reference GX300",
+        short=True,
+    )
+    q = 'Test report 2023 "Atlas" gas calibration June table 2 flow pressure reference GX300'
+    assert find(q, anchors=["caption"]) == ("brief_sheet", [2])
+    assert not find(q.replace("2023", "2021"), anchors=["caption"])[1]
+    assert not find(q.replace("GX300", "GX301"), anchors=["caption"])[1]

@@ -49,6 +49,7 @@ def _drawing_title(lib, query, ids, filters):
     dashed = set(DASHED.findall(query.casefold()))
     if len(parts) > 1 or len(keys) != 1 or len(tags) > 6:
         return None
+    circuit = evidence.circuits(query) if parts else None
     if not parts and not (SCHEDULE.search(query) and dashed and QUOTED.search(query)):
         return None
     clause, args = lib._filter_sql(**filters)
@@ -73,6 +74,17 @@ def _drawing_title(lib, query, ids, filters):
         if dashed and not dashed & projects:
             continue
         remaining = dashed - projects
+        if projects & dashed and not tags:
+            if circuit and circuit[0] == "cable" and len(remaining) <= 1:
+                matches.append((code, circuit))
+                continue
+            if circuit and circuit[0] == "terminal" and 2 <= len(remaining) <= 4:
+                aux = {homoglyphs(f"{a}-{b}") for a, b in remaining}
+                matches.append((code, ("terminal", (circuit[1], aux))))
+                continue
+            if not parts and not remaining and len(ranges := evidence.RANGE.findall(query)) == 1:
+                matches.append((code, ("positions", ranges[0])))
+                continue
         if not parts and len(remaining) == 1 and len(evidence.capacity(query)) == 1 and not tags:
             matches.append((code, remaining))
             continue
@@ -124,11 +136,28 @@ def _locate(lib, code, query, topical, tags, mode, leads):
         return None
     scores = {}
     drawings = {}
+    captions = {}
     partial = []
     for p, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code]):
         if not text:
             continue
-        if mode == "drawing":
+        if mode in ("cable", "terminal", "positions"):
+            section = homoglyphs(PART_CODE.findall(query.casefold())[0])
+            if section not in PART_CODE.findall(homoglyphs(text.casefold())):
+                continue
+            if mode == "positions" and not SCHEDULE.search(text):
+                continue
+            if evidence.circuit_match(mode, tags, text, topical):
+                scores[p] = 1
+        elif mode == "order":
+            if evidence.ORDER_HEADING.search(text) and text.count("|") >= 6:
+                hits = _support(topical, text)
+                if sum(w.isalpha() for w in hits) >= 5:
+                    scores[p] = len(hits)
+        elif mode == "spec":
+            if evidence.spec_table(query, text) and len(_support(topical, text)) >= 3:
+                scores[p] = 1
+        elif mode == "drawing":
             found = {homoglyphs(v.casefold()) for v in TAG.findall(text)}
             found.update(homoglyphs(a.casefold() + b) for a, b in DASHED.findall(text))
             drawings[p] = text
@@ -164,9 +193,17 @@ def _locate(lib, code, query, topical, tags, mode, leads):
                         hits = _support(topical, row)
                         if len(hits) >= 2 and sum(t.isalpha() for t in hits) >= 2:
                             scores[p] = max(scores.get(p, 0), len(hits))
-            elif (refs and refs[0] in TABLE.findall(text.casefold())) or (not refs and values <= set(NUMBER.findall(text))):
-                if len(hits := _support(topical, text)) >= 4 and sum(t.isalpha() for t in hits) >= 3:
-                    scores[p] = len(hits)
+            else:
+                heading = refs and refs[0] in evidence.SHEET_CAPTION.findall(text.casefold())
+                if (
+                    heading
+                    or (refs and refs[0] in TABLE.findall(text.casefold()))
+                    or (not refs and values <= set(NUMBER.findall(text)))
+                ):
+                    if len(hits := _support(topical, text)) >= 4 and sum(t.isalpha() for t in hits) >= 3:
+                        (captions if heading else scores)[p] = len(hits)
+    if captions:
+        return _unique(captions)
     if mode == "drawing" and not scores:
         if len(partial) == 1:
             leads.append("signal_lead")
@@ -185,6 +222,15 @@ def select(lib, query, rows, filters, named, lexical, anchors):
     if not lexical or len(query) > 600 or DATE.search(query) or PART.search(query) or len(named) > 1:
         return None, []
     ids = lexical[:200]
+    if "adjacent" in anchors and not (len(named) == 1 and len(TABLE.findall(query)) == 1):
+        return None, []
+    if not anchors or set(anchors) <= {"caption", "title"}:
+        if not PRINTED.search(query) and (
+            short := evidence.short_source(
+                lib, query, ids[0], filters, named, QUOTED.findall(query), TABLE.findall(query.casefold())
+            )
+        ):
+            return "brief_sheet", short
     if not anchors and not (PRINTED.search(query) or TABLE.search(query) or QUOTED.search(query)):
         from assistant_x.search import manual_passage
 
@@ -197,17 +243,24 @@ def select(lib, query, rows, filters, named, lexical, anchors):
             mode = "folio"
         elif TABLE.search(query) or TABULAR.search(query):
             mode = "table"
+        elif not anchors and evidence.ORDER.search(query):
+            mode = "order"
         elif evidence.TABLE_WORD.search(query) and not anchors:
             mode = "continuation"
         elif ALARMS.search(query) and not anchors:
             mode = "alarm"
         else:
             return None, []
-    elif GRAPHIC.search(query) and set(anchors) <= {"title"}:
+    elif (GRAPHIC.search(query) or (SCHEDULE.search(query) and evidence.RANGE.search(query))) and set(anchors) <= {"title"}:
         if not (source := _drawing_title(lib, query, ids, filters)):
             return None, []
         code, tags = source
-        mode = "drawing" if DRAWING.search(query) else "schedule"
+        if isinstance(tags, tuple):
+            mode, tags = tags
+        else:
+            mode = "drawing" if DRAWING.search(query) else "schedule"
+    elif not anchors and (qualified := evidence.qualified_title(lib, ids, filters, query, QUOTED.findall(query), CATALOG)):
+        code, mode = qualified
     elif not anchors and CATALOG.search(query) and len(names := QUOTED.findall(query)) == 1:
         # A shortened catalog name is only a lead. Require the top lexical page and strong topic evidence.
         lead = rows.get(ids[0])
@@ -225,7 +278,8 @@ def select(lib, query, rows, filters, named, lexical, anchors):
         return None, []
     title = doc[0] or ""
     years = set(re.findall(r"\b(?:19|20)\d{2}\b", query))
-    if years - {str(doc[1]), *re.findall(r"\b(?:19|20)\d{2}\b", title)}:
+    publication_years = years - {ref[-4:] for ref in evidence.SPEC.findall(query)} if mode == "spec" else years
+    if publication_years - {str(doc[1]), *re.findall(r"\b(?:19|20)\d{2}\b", title)}:
         return None, []
     terms = _words(query)
     topical = terms - _support(terms, title) - years
@@ -260,6 +314,20 @@ def select(lib, query, rows, filters, named, lexical, anchors):
         return None, []
     leads = []
     page = _locate(lib, code, query, topical, tags, mode, leads)
+    if (
+        not page
+        and mode == "table"
+        and named
+        and len(refs := TABLE.findall(query.casefold())) == 1
+        and refs[0].startswith("\u0431.")
+    ):
+        bodies = {
+            p: text
+            for p, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code])
+            if text
+        }
+        page = evidence.appendix_lead(bodies, refs[0], topical)
+        leads.append("appendix_lead")
     if page:
         hit = lib.con.execute(
             "SELECT id FROM chunks WHERE code=? AND page=? AND kind='text' ORDER BY id LIMIT 1", [code, page]

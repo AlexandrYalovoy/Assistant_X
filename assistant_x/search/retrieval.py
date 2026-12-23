@@ -719,7 +719,10 @@ class Library:
             and review_path
             and type(stats.get("ocr_review")) is int
             and not stats.get("primary_cue")
-            and set(stats.get("source_anchors", ())) <= {"title", "caption"}
+            and (
+                set(stats.get("source_anchors", ())) <= {"title", "caption"}
+                or (len(named) == 1 and set(stats.get("source_anchors", ())) == {"adjacent"})
+            )
         ):
             from assistant_x.search import long_passage, project_lookup, sheet_locator
 

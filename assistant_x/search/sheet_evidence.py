@@ -5,6 +5,7 @@
 from itertools import takewhile
 import re
 
+from assistant_x.core.lang import homoglyphs
 from assistant_x.search.project_lookup import _support, _words
 
 TABLE_WORD = re.compile(r"\b(?:tables?|\u0442\u0430\u0431\u043b\u0438\u0446\w*)\b", re.I)
@@ -111,4 +112,194 @@ def signal_candidate(query, tags, found, text, terms):
         return False
     family = families.pop()
     group = {v for v in found if TAG_END.sub("", v) == family}
-    return len(group) >= 3 and len({w for w in _support(terms, text) if w.isalpha() and len(w) >= 4}) >= 3
+    broken = (
+        len(tags) == 3
+        and len(group) == 2
+        and len(tags & found) == 2
+        and re.search(rf"(?m)^\s*{re.escape(family)}[^\s\d]{{1,3}}[!?]\s*$", homoglyphs(text.casefold()))
+    )
+    return (len(group) >= 3 or bool(broken)) and len({w for w in _support(terms, text) if w.isalpha() and len(w) >= 4}) >= 3
+
+
+ORDER = re.compile(r"\b(?:order(?:ing)?|\u0437\u0430\u043a\u0430\u0437\w*)\b", re.I)
+ORDER_HEADING = re.compile(
+    r"(?im)^[# *\t]*\d+\.?\s+(?:[^\n]{0,110}\b)(?:ordering|order|\u043e\u0444\u043e\u0440\u043c\u043b\u0435\u043d\u0438\w*\s+\u0437\u0430\u043a\u0430\u0437\w*)\b"
+)
+APPENDIX = re.compile(
+    r"(?im)^[# *\t]*(?:appendix|annex|\u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435)\s+([A-Za-z\u0410-\u042f\u0430-\u044f])\b"
+)
+SHEET_CAPTION = re.compile(
+    r"(?im)^[# *_\t]*(?:table|\u0442\u0430\u0431\u043b\u0438\u0446\u0430)[ \t]+([^\W\d_]?[.]?\d+(?:\.\d+)*)(?![^\W_]|\.\d)"
+)
+TYPE = re.compile(
+    r"\b(?:guidelines|workbook|\u043c\u0435\u0442\u043e\u0434\u0438\u0447\u0435\u0441\u043a\w*\s+\u0443\u043a\u0430\u0437\u0430\u043d\u0438\w*)\b",
+    re.I,
+)
+SPEC = re.compile(r"(?<![\w-])(?:\u0422\u0423|TU|SPEC)\s+\d+(?:\.\d+){2,4}(?:-\d+){2,5}-(?:19|20)\d{2}(?![\w-])", re.I)
+
+
+def qualified_title(lib, ids, filters, query, quoted, catalog):
+    """Constrain candidate titles before looking for a table, even if the sheet missed lexical recall."""
+    specs = SPEC.findall(query)
+    guide = len(quoted) == 1 and TYPE.search(query)
+    if not guide and not (catalog.search(query) and len(specs) == 1):
+        return None
+    clause, args = lib._filter_sql(**filters)
+    candidates = lib.con.execute(
+        f"""SELECT DISTINCT d.code,d.title FROM chunks c JOIN docs d ON d.code=c.code
+        WHERE c.id IN ({",".join("?" * len(ids))}) AND c.kind='text' {clause}""",
+        [*ids, *args],
+    )
+    hits = []
+    marker = re.compile(r"(?<!\w)[A-Z\u0410-\u042f][A-Za-z\u0410-\u042f\u0430-\u044f]{2,10}(?!\w)")
+    acronyms = {w for w in marker.findall(query) if sum(c.isupper() for c in w) >= 2 and w != "SPEC"}
+    terms = _words(query)
+    for code, title in candidates:
+        if not title or not acronyms <= set(marker.findall(title)):
+            continue
+        score = len(_support(terms, title))
+        if guide:
+            if (
+                (target := TYPE.search(title))
+                and guide[0][:4].casefold() == target[0][:4].casefold()
+                and quoted[0].casefold() in title.casefold()
+                and score >= 4
+            ):
+                hits.append((score, code, "table"))
+        elif catalog.search(title):
+            if acronyms and score >= 3:
+                hits.append((score, code, "spec"))
+    hits.sort(reverse=True)
+    if len(hits) == 1 or (len(hits) > 1 and hits[0][2] == "spec" and hits[0][0] > hits[1][0]):
+        return hits[0][1:]
+    return None
+
+
+def spec_table(query, text):
+    specs = SPEC.findall(query)
+    if len(specs) != 1 or specs[0].casefold() not in {x.casefold() for x in SPEC.findall(text)}:
+        return False
+    sizes = set(re.findall(r"(?<![\w.,-])(\d{2,5})\s*(?:mm|\u043c\u043c)\b", query, re.I))
+    if len(sizes) != 1:
+        return False
+    size = sizes.pop()
+    block = text.casefold().split(specs[0].casefold(), 1)[1]
+    block = SPEC.split(block, 1)[0]
+    return len(re.findall(rf"(?m)^\|\s*\|\s*{size}(?=\s|\||\()", block)) >= 2
+
+
+def appendix_lead(pages, ref, terms):
+    """Treat a digit that resembles an appendix letter only as a lead within that explicit appendix."""
+    if not re.fullmatch(r"\u0431\.\d{1,3}", ref):
+        return None
+    near = "6" + ref[1:]
+    hits = []
+    for p, body in pages.items():
+        if ref in SHEET_CAPTION.findall(body.casefold()):
+            return None
+        if near not in SHEET_CAPTION.findall(body.casefold()):
+            continue
+        previous = pages.get(p - 1, "")
+        match = next(m for m in SHEET_CAPTION.finditer(body) if m[1] == near)
+        prefix = (previous + "\n" + body[: match.start()]).casefold()
+        heads = list(APPENDIX.finditer(prefix))
+        before = "6." + str(int(ref[2:]) - 1)
+        if heads and heads[-1][1] == "\u0431" and before in SHEET_CAPTION.findall(prefix[heads[-1].end() :]):
+            digits = {w for w in terms if w.isdigit()}
+            if body.count("|") >= 16 and len(_support(terms, body)) >= 4 and digits and digits <= _words(body):
+                hits.append(p)
+    return hits[0] if len(hits) == 1 else None
+
+
+CABLE = re.compile(r"(?<![\w.-])\d{1,3}\.\d{1,3}[a-z\u0430-\u044f]\d{1,4}(?![\w-]|\.\w)", re.I)
+SHORT = re.compile(r"(?<![\w-])([A-Z\u0410-\u042f]{2,5})(\d)(?![\w-])")
+RANGE = re.compile(r"(?<![\d.])(\d{1,3}\.\d{1,2})\s*[-\u2013\u2014]\s*(\d{1,3}\.\d{1,2})(?!\w|\.\d)")
+CODE = re.compile(r"(?<![\w-])[a-z]{2,5}-\d{1,4}(?![\w-])")
+
+
+def circuits(query):
+    """Keep dotted cable numbers intact. A bare single digit is not a terminal identifier."""
+    folded = homoglyphs(query.casefold())
+    cables = set(CABLE.findall(folded))
+    if 2 <= len(cables) <= 6:
+        return "cable", cables
+    short = {(homoglyphs(a.casefold()), b) for a, b in SHORT.findall(query)}
+    if len(short) == 2 and len({a for a, _ in short}) == 1:
+        return "terminal", short
+    return None
+
+
+def circuit_match(mode, keys, text, terms):
+    body = homoglyphs(text.casefold())
+    if mode == "cable":
+        return text.count("|") >= 12 and keys <= set(CABLE.findall(body)) and len(_support(terms, text)) >= 4
+    if mode == "terminal":
+        short, auxiliary = keys
+        if not auxiliary <= set(CODE.findall(body)) or len(_support(terms, text)) < 3:
+            return False
+        seen = {(homoglyphs(a.casefold()), b) for a, b in SHORT.findall(text)}
+        return bool(short & seen) and all(
+            (a, b) in seen or re.search(rf"(?<!\w){re.escape(a)}\s+\w{{2,6}}\s+{b}\b", body) for a, b in short
+        )
+    if mode == "positions":
+        return text.count("|") >= 6 and keys in RANGE.findall(text) and len(_support(terms, text)) >= 6
+    return False
+
+
+LETTER_NUMBER = re.compile(r"(?:\u2116|\bno\.)\s*(\d{2,6})(?![\w/-])", re.I)
+
+
+def short_source(lib, query, first, filters, named, names, refs):
+    """Resolve a short source only when its leading lexical document agrees with independent identifiers."""
+    if not first or (not named and not names) or len(refs) > 1 or (not named and not refs and len(names) != 2):
+        return []
+    clause, args = lib._filter_sql(**filters)
+    # The leading lexical card may already have been dropped from the fused pool.
+    doc = lib.con.execute(
+        f"""SELECT d.title,d.code FROM docs d JOIN chunks c ON c.code=d.code
+        WHERE c.id=? AND d.pages BETWEEN 1 AND 6 {clause}""",
+        [first, *args],
+    ).fetchone()
+    if not doc or not doc[0] or (named and doc[1] != named[0]):
+        return []
+    title, code = doc
+    if not all(n.casefold() in title.casefold() for n in names):
+        return []
+    years = set(re.findall(r"\b(?:19|20)\d{2}\b", query))
+    if not years <= set(re.findall(r"\b(?:19|20)\d{2}\b", title)):
+        return []
+    numbers = LETTER_NUMBER.findall(query)
+    if numbers and numbers != LETTER_NUMBER.findall(title):
+        return []
+    words = _words(query)
+    shared = _support(words, title)
+    if not named and not ((len(names) == 2 and len(numbers) == 1) or (refs and years and len(shared) >= 5)):
+        return []
+    terms = words - shared
+    matches = []
+    for page, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code]):
+        if not text:
+            continue
+        if refs:
+            if refs[0] not in SHEET_CAPTION.findall(text.casefold()):
+                continue
+            hits = _support(terms, text)
+            if len(hits) < 4 or not any(any(c.isdigit() for c in s) and any(c.isalpha() for c in s) for s in hits):
+                continue
+        elif numbers:
+            hits = _support(terms, text)
+            if text.count("|") < 8 or len(hits) < 6 or not {s for s in terms if s.isdigit()} <= hits:
+                continue
+        elif not any(
+            len({w for w in _support(terms, line) if w.isalpha()}) >= 6
+            for line in text.splitlines()
+            if 60 <= len(line) <= 1000
+        ):
+            continue
+        matches.append(page)
+    if len(matches) != 1:
+        return []
+    hit = lib.con.execute(
+        "SELECT min(id) FROM chunks WHERE code=? AND page=? AND kind='text'", [code, matches[0]]
+    ).fetchone()
+    return [hit[0]] if hit and hit[0] else []

@@ -189,6 +189,15 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             0,
             "Possible drawing only. Missing instrument tags in OCR. Confirm every tag, row and title block on page_image. Never infer missing digits.",
         )
+    if stats.get("primary_cue") == "appendix_lead":
+        notes.insert(
+            0, "Possible appendix letter read as a digit. Check both the caption and columns on page_image before quoting."
+        )
+    if stats.get("primary_cue") in ("cable_sheet", "terminal_sheet", "positions_sheet"):
+        notes.insert(
+            0,
+            "Possible sheet only. Verify punctuation, both endpoints, the title block and conflicting notes on page_image. Compare cable tags to the journal. Report differences without merging them.",
+        )
     if stats.get("primary_cue") == "continued_sheet":
         notes.insert(
             0, "Possible table continuation. Verify the heading, row numbers, units and spelling against both images."

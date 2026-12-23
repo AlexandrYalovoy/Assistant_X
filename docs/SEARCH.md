@@ -627,3 +627,9 @@ For block schedules, match the block and well count together. A unique wiring re
 In a small crop without a detected grid, up to four instrument-like words get a separate single-line reading. Inspect both readings on the image when they differ. A match alone does not verify the tag.
 
 For up to 60 seconds a live MCP session can reuse its last eligible scan after a fresh source and revision check under the usual locks. The source, page, region, header depth, sheet mode and OCR settings must match. Reuse follows the client connection across request proxies. A new connection starts empty. A hit reports `ocr_reused` and zero new OCR time. Review flags and per-grid retry limits remain in force. Missing hashes, sessionless calls and failed engine checks bypass reuse. Changing the contents of a model directory in place requires a fresh session.
+
+### Locating a specific source and sheet
+
+Selective search checks full letter-only model variants against the manual and page. For competing books it can use an institution and publication type. An embedded specification needs its full identifier and repeated sizes in the same block. A table heading takes priority over a passing reference. A possible OCR substitution in an appendix number requires a matching appendix, preceding table and quantitative evidence. Short reports, letters and standards need both leading document evidence and a unique passage.
+
+A cable label keeps its decimal point. Check both endpoints, the project, section and part. A damaged short tag or signal can suggest a sheet but never proves a connection. Compare the drawing and cable journal, report any differences and check specification notes separately.
