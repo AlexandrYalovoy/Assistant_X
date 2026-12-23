@@ -1,8 +1,15 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 42
+# Audit findings through stage 43
 
-## Retrieval and answer quality
+## Current retrieval status
+
+All eight missed pages now rank first on the same questions. The first two results on the 100 earlier cases
+were unchanged. This establishes regression coverage on the known sets. Unseen documents, false promotions
+and the effect on answers still need independent testing. A cloned OCR index can silently drop out of search
+if it references an old absolute database path. Verify the snapshot and require an active OCR index in every trial.
+
+## Stage 42 retrieval and answer quality
 
 Both versions produced 20 complete answers in 20 independent sessions per version. The candidate retrieved the
 target page among its first two pages in 12 cases. In five of the eight misses, both pages came from other

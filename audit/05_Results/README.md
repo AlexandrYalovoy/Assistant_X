@@ -1,8 +1,29 @@
 English | [Русский](README.ru.md)
 
-# Stage 42 results
+# Retrieval and answer results
 
-## Independent answers on December 23, 2026
+## Stage 43 · Direct retrieval on December 23, 2026
+
+The same six sets of 20 questions ran against a separate, hash-checked database copy with selective OCR.
+An initial diagnostic run with a stale index path was excluded. The comparison required the OCR index to be
+available for every request. No new chat sessions or answer generation were used.
+
+| Target page | Baseline | Updated |
+| --- | ---: | ---: |
+| Most recent set, first | 10/20 | 18/20 |
+| Most recent set, first two | 12/20 | 20/20 |
+| Five earlier sets, first two | 100/100 | 100/100 |
+| All sets, first | 104/120 | 112/120 |
+| All sets, first two | 112/120 | 120/120 |
+
+All eight corrected pages moved to first place. On the other 112 questions, the same two pages appeared
+in the same order. Median retrieval time was 0.529 and 0.531 seconds in single sequential runs. This does
+not establish a speed change. The known cases guided the fixes. Answer accuracy, token costs and performance
+on unseen material remain unmeasured for this revision.
+
+## Stage 42 results
+
+### Independent answers on December 23, 2026
 
 The paired trial used 20 new PDFs totaling 1,622 pages, with one question per document and two independent
 sessions per question. Review covered selected pages. The library was the only connected source. Skill reading,
@@ -24,7 +45,7 @@ library use and opening the target image were each confirmed in all 40 sessions.
 Five baseline sessions had connection warnings, leaving 15 pairs for the separate comparison. The first-pair,
 uncached input and P95 targets remain open. The reduced median on all pairs cannot be attributed to code alone.
 
-## Separate retrieval and OCR checks
+### Separate retrieval and OCR checks
 
 Direct retrieval on five earlier sets improved from 87/100 to 100/100 first-pair hits. This replay used
 known questions without answer generation. In a separate two-sheet test of overlapping crops, four repeats

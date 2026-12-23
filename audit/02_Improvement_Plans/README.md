@@ -1,8 +1,15 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 42
+# Improvement plan after stage 43
 
-## Task prompt for the next stage
+## Next verification
+
+The eight misses in the [replay](../05_Results/README.md) are closed on known questions. Freeze this version
+before sampling new material. Verify that a stale OCR index is reported and excluded. Test conflicting headings,
+same-year catalogs, mixed cable labels and misleading OCR of Roman numerals. Measure false promotions, then
+run the paired timing protocol. Keep answer testing separate until independent sessions are authorized.
+
+## Original task prompt after stage 42
 
 Work on a test copy. Read the [open findings](../01_Audits/README.md) and [baseline](../05_Results/README.md).
 On the local machine, use `audit/private/README.md` to locate the detailed prompt, frozen answer key, rankings

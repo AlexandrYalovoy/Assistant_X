@@ -12,6 +12,7 @@ English | [Русский](README.ru.md)
 | 36–41 | Connection recovery, ranking, equipment labels and repeated OCR | Keep reuse scoped to a live connection in `2950665` |
 | 42 | Search changes in `217a7cc`, verified word reuse in `99ca4b5` and narrow-table readings in `8c857c6` | [Paired results](../05_Results/README.md) and [remaining work](../02_Improvement_Plans/README.md) |
 | Audit migration | Private exclusion in `4e26391` and common audit index | Preserve the complete local history and use this directory for new work |
+| 43 · 2026-12-23 | From `082ae28` to `e2dbaf0`, locate table rows and wiring sheets in one filtered source | [Direct retrieval](../05_Results/README.md) reached 120/120 in the first two pages on known sets. Verify false positives on fresh material before wider use. |
 
 ## Recording a stage
 
