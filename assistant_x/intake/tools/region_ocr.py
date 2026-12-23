@@ -207,20 +207,41 @@ def _grid(mask, columns, lines, words, region):
 TAG = re.compile(r"[FPLTAXHYSV][A-Z]{1,5}-?[0-9]{1,6}(?:-[0-9]{1,3})?[A-Z]?")
 
 
-def _tags(pixels, dpi, words, entries, image_lock):
+DAMAGED_TAG = re.compile(r"[FPLTAXHYSV][A-Z]{1,5}-?[0-9]{0,5}[!?|]{1,3}")
+CABLE = re.compile(r"[0-9]{1,3}\.[0-9]{1,3}[A-Z][0-9]{1,4}")
+TERMINAL = re.compile(r"CY[0-9]{1,3}")
+
+
+def _tag_form(text):
+    return lang.homoglyphs(text.casefold()).upper()
+
+
+def _tags(pixels, dpi, region, entries, image_lock):
     """Re-read up to four isolated tags without adjacent rules. Preserve both readings and the box."""
     import numpy as np
     import pymupdf as fitz
 
-    h, w = pixels.shape
     checks = []
-    for (x, y, u, v, text), entry in zip(words, entries):
-        if not TAG.fullmatch(text):
+    for entry in entries:
+        if not isinstance(entry, dict) or not entry.get("region"):
             continue
-        a, b, c, d = round(x * w), round(y * h), round(u * w), round(v * h)
-        if not (0 < a < c < w and 0 < b < d < h and 8 <= d - b <= 160 and 12 <= c - a <= 800):
+        text = entry["text"]
+        form = _tag_form(text)
+        if CABLE.fullmatch(form):
+            pattern = CABLE
+        elif TERMINAL.fullmatch(form):
+            pattern = TERMINAL
+        elif text.isupper() and (TAG.fullmatch(form) or DAMAGED_TAG.fullmatch(form)):
+            pattern = TAG
+        else:
             continue
-        tile = np.pad(pixels[b:d, a:c], 16, constant_values=255)
+        x, y, u, v = entry["region"]
+        if not (region[0] < x < u < region[2] and region[1] < y < v < region[3]):
+            continue
+        crop = _cell_pixels(pixels, region, entry)
+        if crop is None or not (8 <= crop.shape[0] <= 160 and 12 <= crop.shape[1] <= 800):
+            continue
+        tile = np.pad(crop, 16, constant_values=255)
         with image_lock if image_lock is not None else nullcontext():
             png = fitz.Pixmap(fitz.csGRAY, tile.shape[1], tile.shape[0], tile.tobytes(), False).tobytes("png")
         try:
@@ -229,8 +250,19 @@ def _tags(pixels, dpi, words, entries, image_lock):
         except (proc.TimeoutExpired, OSError, RuntimeError, ValueError):
             checks.append(dict(entry, status="unavailable"))
             break
-        other = retry[0][4] if len(retry) == 1 and TAG.fullmatch(retry[0][4]) else None
-        checks.append(dict(entry, alternate=other, agrees=text == other))
+        raw = " ".join(w[4] for w in retry)
+        other = raw if len(retry) == 1 and pattern.fullmatch(_tag_form(raw)) else None
+        # Only join a split prefix and number inside one original box. Never infer a missing decimal point.
+        if pattern is TAG and len(retry) == 2 and re.fullmatch(r"[A-Z]{2,6} [0-9]{1,6}", raw):
+            joined = raw.replace(" ", "")
+            if TAG.fullmatch(joined) and form.startswith(retry[0][4]):
+                other = joined
+        item = dict(entry, alternate=other, agrees=text == other)
+        if form != text and pattern.fullmatch(form):
+            item["visual_key"] = form
+        if raw and raw != other and len(raw) <= 32:
+            item["retry_text"] = raw
+        checks.append(item)
         if len(checks) == 4:
             break
     return checks
@@ -307,7 +339,7 @@ def read(pixels, dpi, region, image_lock=None):
         meta["uncertain_units"] = units
     if scripts:
         meta["scripts"] = scripts
-    if not cells and len(words) <= 12 and (checks := _tags(pixels, dpi, words, meta["words"], image_lock)):
+    if not cells and len(words) <= 12 and (checks := _tags(pixels, dpi, region, meta["words"], image_lock)):
         meta["instrument_checks"] = checks
         if not all(item.get("agrees") for item in checks):
             meta["note"] = "Uncertain instrument tag. Verify all letters, digits, signs and units with page_image."
@@ -511,6 +543,15 @@ def compare(
         review = True
     if pixels is not None and pairs and _check_marks(pairs, pixels, comparison_pixels, region):
         review = True
+    if (
+        pixels is not None
+        and len(rows) <= 6
+        and all(len(row) == 1 for row in rows)
+        and 0 < len(primary.get("words", ())) <= 12
+        and (checks := _tags(pixels, primary["dpi"], region, primary["words"], image_lock))
+    ):
+        primary["instrument_checks"] = checks
+        review = review or any(not item.get("agrees") for item in checks)
     if "gpu_check" in primary:
         primary["gpu_check"]["matched_cells"] = sum("gpu" in cell for row in rows for cell in row)
     primary["seconds"] = round(primary["seconds"] + time.monotonic() - started, 3)

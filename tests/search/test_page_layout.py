@@ -629,3 +629,52 @@ def test_new_mcp_request_proxies_reuse_only_the_same_connection(monkeypatch):
     assert proxy(connection).lookup(*key)["ocr_reused"]
     assert proxy(SimpleNamespace()).lookup(*key) is None
     assert proxy(connection).lookup("b" * 64, *key[1:]) is None
+
+
+def test_damaged_tag_retry_preserves_original_and_does_not_infer_cable_dot(monkeypatch):
+    import numpy as np
+    from assistant_x.intake.tools import region_ocr
+
+    area = [0, 0, 1, 1]
+    readings = iter([["PT", "211"], ["4", "2K8"], ["P1220"], ["cy8"]])
+
+    def read(*args, **kwargs):
+        assert kwargs["numeric"]
+        return [(0, 0, 1, 1, w) for w in next(readings)], "eng"
+
+    monkeypatch.setattr(region_ocr, "tesseract", read)
+    pixels = np.full((90, 200), 255, np.uint8)
+    entries = [
+        dict(text=t, region=[0.1, 0.1, 0.9, 0.9])
+        for t in ["12.3", "\u0420\u0422!", "4.2\u041a8", "\u0420\u0422220", "cY8", "PT333"]
+    ]
+    checks = region_ocr._tags(pixels, 360, area, entries, None)
+    assert [item["text"] for item in checks] == ["\u0420\u0422!", "4.2\u041a8", "\u0420\u0422220", "cY8"]
+    assert checks[0]["alternate"] == "PT211" and checks[0]["retry_text"] == "PT 211"
+    assert checks[1]["alternate"] is None and checks[1]["retry_text"] == "4 2K8"
+    assert checks[2]["alternate"] is None and checks[2]["visual_key"] == "PT220"
+    assert checks[3]["visual_key"] == "CY8"
+    assert not any(item["agrees"] for item in checks)
+
+
+def test_narrow_grid_tag_check_does_not_restore_a_disputed_cell(monkeypatch):
+    import numpy as np
+    from assistant_x.intake.tools import region_ocr
+
+    def read(*args, **kwargs):
+        return [(0.1, 0.1, 0.9, 0.9, "PT211")], "eng"
+
+    def grid(text):
+        box = [0.1, 0.1, 0.9, 0.9]
+        cells = [[dict(text=text, region=box, state="candidate")]]
+        return dict(status="ocr_candidates", ocr=dict(words=[dict(text=text, region=box)], grid=cells, seconds=0, dpi=300))
+
+    monkeypatch.setattr(region_ocr, "tesseract", read)
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    out = region_ocr.compare(
+        grid("\u0420\u0422!"), grid("\u0420\u0422?"), 0, pixels=np.full((60, 160), 255, np.uint8), region=[0, 0, 1, 1]
+    )
+    assert out["status"] == "review_required"
+    assert out["ocr"]["instrument_checks"][0]["alternate"] == "PT211"
+    assert out["ocr"]["grid"][0][0]["text"] is None
+    assert out["ocr"]["grid"][0][0]["readings"] == ["\u0420\u0422!", "\u0420\u0422?"]

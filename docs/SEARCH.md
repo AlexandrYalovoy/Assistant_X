@@ -635,3 +635,5 @@ Selective search checks full letter-only model variants against the manual and p
 A cable label keeps its decimal point. Check both endpoints, the project, section and part. A damaged short tag or signal can suggest a sheet but never proves a connection. Compare the drawing and cable journal, report any differences and check specification notes separately.
 
 For up to 60 seconds, one live connection may reuse the last successful whole-sheet word boxes across different `check_sheet` crops. The reader rechecks access, PDF identity, OCR settings and the full raster hash. It reads each changed crop and remaps words onto its new grid. `sheet_check.cached` describes the sheet alone. A disputed cell still needs review.
+
+For isolated instrument or cable marks and aligned single-column crops of up to six rows, `instrument_checks` can include up to four word boxes. `visual_key` folds look-alike letters for comparison only. `retry_text` preserves a differing raw reading, including a gap in place of a dot. Never transfer an alternate to a table cell or infer a cable number from a gap.
