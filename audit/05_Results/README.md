@@ -20,6 +20,8 @@ Storage analysis checked 4,688 main cards and 2,983 parts. Schema errors and sou
 
 Project inventory found 556 tracked files occupying about 8.5 MB and no tracked media, archives, logs or backup files. Three untracked user objects were preserved. The local environment and private evidence dominate disk usage; no files were deleted or moved. Ignored caches and private evidence are not automatic cleanup candidates.
 
+The final committed package passed Ruff and formatting on 415 checked paths. Its full fast suite passed 2,401 tests, skipped 3 and deselected 11 in 400.54 s. The final documentation, privacy and release set passed 140 checks. This verifies the recorded package, not the unfinished 60-question independent set.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.
