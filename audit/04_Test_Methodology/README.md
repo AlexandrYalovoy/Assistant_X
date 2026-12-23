@@ -2,6 +2,14 @@ English | [Русский](README.ru.md)
 
 # Test methodology
 
+## Whole-page table inspection
+
+Supply only the PDF identity, page and inspection mode. Keep reference boxes outside the rebuild input. Count
+distinct ruled cells once. Require intersection over union of at least 0.70 with the reference interior. Separately
+count each reading in a shared cell. Check the original OCR tokens, value, row, header and unit in the same view.
+Count a missing or withheld unit separately from a wrong one. Matching the required words is a screen. Recheck
+the full printed condition and ambiguous notation before crediting context. Record both counts and all exclusions.
+
 ## Paired OCR on selected regions
 
 Record source and raster hashes. Check the boxes visually before scoring. A whole-page observation must have its

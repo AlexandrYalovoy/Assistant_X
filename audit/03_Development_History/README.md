@@ -15,6 +15,7 @@ English | [Русский](README.ru.md)
 | 43 · 2026-12-23 | From `082ae28` to `e2dbaf0`, locate table rows and wiring sheets in one filtered source | [Direct retrieval](../05_Results/README.md) reached 120/120 in the first two pages on known sets. Verify false positives on fresh material before wider use. |
 | 44 · 2026-12-23 | From `bfd75ba` to `13bd6b7`, verify captions, model identifiers and drawing variants | [Retrieval and controls](../05_Results/README.md) passed on the fixed set. Check timing and generalization separately. |
 | 45 · 2026-12-23 | From `4e1f7e4` to `7c3e44e` for field review and `81862c9` for formula marks | [Paired OCR](../05_Results/README.md) supports manual review. Keep complex expressions and ambiguous codes out of automatic acceptance. |
+| 46 · 2026-12-23 | From `27adac7` to `2543602`, add table and formula inspections to guarded test builds | [Rebuild trial](../05_Results/README.md) passed artifact checks. Retain human review for incomplete context and uncertain units. |
 
 ## Recording a stage
 

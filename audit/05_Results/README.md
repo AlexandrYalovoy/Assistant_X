@@ -2,6 +2,30 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 46 · Test rebuild with automatic cell detection
+
+On December 23, 2026, we rebuilt a disposable text index of 20 PDFs and 1,522 pages. We inspected the same
+20 whole pages as in stage 45 without giving the detector any target positions. This was a non-vector rebuild
+from existing page text. The 20 missing page metadata sidecars produced warnings. Integrity and page text
+checks passed. CPU-only readings and links matched the CPU part of the comparison. No new assistant sessions ran.
+
+| Metric on the detail view | CPU before | CPU after | GPU before | GPU after |
+| --- | ---: | ---: | ---: | ---: |
+| Matched distinct cell boundaries out of 65 | 41 | 59 | 41 | 59 |
+| Correct readings inside matched cells out of 69 | 37 | 52 | 44 | 61 |
+| Correct unit with an exact value token out of 47 | 2 | 18 | 6 | 23 |
+| Wrong unit with an exact value token out of 47 | 2 | 0 | 8 | 0 |
+| Value, unit and required words out of 47 | 0 | 8 | 0 | 15 |
+
+The [method](../04_Test_Methodology/README.md) counts shared cells once for geometry. Eleven further fields without
+individual closed borders served as controls. None of their centers fell in a detected cell. Four missed cells
+were skewed and two had overly narrow interiors. CPU left 29 units unresolved and GPU left 24. Missing links,
+conflicting alternatives and missed numbers count as unresolved. Zero wrong units applies only to these targets.
+
+After reviewing complete conditions, signs and identifiers, 2 CPU and 10 GPU matches retained enough context for
+review. No value was accepted automatically. The same set informed tuning. Three additional formula checks used
+explicit crops. They do not measure automatic formula detection. See the [rebuild options](../../docs/SEARCH.md).
+
 ## Stage 45 · Field OCR on the stage 44 documents
 
 On December 23, 2026, we checked the same target page in each of 20 PDFs. The paired columns use 93 manually

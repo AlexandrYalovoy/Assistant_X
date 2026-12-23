@@ -1,8 +1,17 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 45
+# Improvement plan after stage 46
 
 ## Next verification
+
+Start with the [automatic table results](../05_Results/README.md). Recover wrapped conditions, individual subheadings
+and row units in shared cells. Detect slight skew before sampling borders, then map boxes back to the original.
+Keep neighboring rows, wider headers, compound units and printed signs as negative controls. Check missing units
+and incorrect units separately. Preserve the CPU path, original readings and abstentions. Freeze an independent
+set before retesting. Verify the active index stays readable after an interrupted comparison. Keep new assistant
+sessions off for direct OCR work.
+
+## Previous plan after stage 45
 
 Start from the [field trial](../05_Results/README.md). Preserve the CPU path and raw readings. Measure recovery of
 missing separators, signs and identifiers against a second sample with known alphabets and ambiguous lookalikes.

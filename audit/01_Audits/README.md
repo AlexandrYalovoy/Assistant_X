@@ -1,6 +1,14 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 45
+# Audit findings through stage 46
+
+## Automatic table inspection
+
+The [guarded rebuild](../05_Results/README.md) improved detection of short tables and nested headers.
+The new mode separates a condition such as frequency from the measured unit and can withhold an ambiguous unit.
+Most complete engineering statements still need manual reconstruction. A correct number and unit can lack the
+applicable row, class, designation or part of a condition. Keep the results in review storage. Do not use them
+to populate a library unattended.
 
 ## Accuracy of selected fields
 
