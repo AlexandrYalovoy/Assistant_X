@@ -575,6 +575,11 @@ The program finds ruled cells without a list of positions. Read `spans` for thei
 word references, including row keys, enclosing column levels, conditions and unit evidence. The auxiliary
 `inspection.checks` list rereads up to four compact fields per page. A conflict or missing reading requires review.
 In comparison mode both engines must inspect identical grids and crop hashes.
+When a grid is missing, the program tries small tilts up to about three degrees. For tilted cells, `slope` records
+the correction, `region` is a crop inside the original borders and `word_region` bounds the word cores.
+A list with a shared heading needs one aligned item per reading to carry its continuation. Check `conditions`
+and `condition_units` separately from `units`. A frequency range can qualify a power reading, for example.
+These links are candidates for review only. Check incomplete labels, units and symbols against the page.
 
 Use `"inspect":"formula"` with an explicit `region` for one printed expression. Its marks are stored in
 `inspection.formula`. Both inspections require zero manual rotation. Omit `inspect` for the standard sheet workflow.

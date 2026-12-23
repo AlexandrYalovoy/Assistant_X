@@ -137,3 +137,72 @@ def test_reading_a_long_dash_retains_the_original_uncertainty():
     ]
     result = sheet_links.links(dict(region=[0, 0, 1, 1], detail=dict(boxes=boxes)), "detail")
     assert [a["source"] for a in result["values"] if a.get("sign_ambiguous")] == [1, 3]
+
+
+@pytest.mark.parametrize("slope", [-0.04, 0.04])
+def test_shallow_tilt_preserves_a_merged_header_and_uses_original_coordinates(slope):
+    scan = grid()
+    y, x = np.indices(scan.pixels.shape)
+    a = np.rint(x - (y - 500) * slope).astype(int)
+    b = np.rint(y + (x - 300) * slope).astype(int)
+    scan.pixels = scan.pixels[b.clip(0, 999), a.clip(0, 599)]
+    result = dict(sheet=dict(boxes=[]), detail=dict(boxes=[([0.13, 0.083 + 0.21 * slope, 0.16, 0.092 + 0.21 * slope], "3")]))
+    cells = sheet_table.locate(scan, result)
+    assert any(c.get("slope") and c["bounds"] == [1, 2, 1, 3] for c in cells)
+    assert [c["bounds"] for c in cells if c.get("detail")] == [[2, 1, 2, 1]]
+    scan.pixels[:, 170:] = 255
+    assert not sheet_table.locate(scan, result)
+
+
+def test_horizontal_padding_is_not_part_of_a_thick_stroke():
+    scan = grid()
+    scan.pixels[75:82, 50:552] = 0
+    cells = sheet_table.locate(scan, dict(sheet={}, detail={}))
+    cell = next(c for c in cells if c["bounds"] == [2, 1, 2, 1])
+    assert cell["region"][1:4:2] == [0.082, 0.1]
+
+
+def test_wrapped_conditions_need_one_item_per_numeric_baseline():
+    boxes = [
+        ([0.1, 0.1, 0.3, 0.13], "Installation:"),
+        ([0.1, 0.15, 0.3, 0.18], "- Metal"),
+        ([0.1, 0.19, 0.3, 0.22], "with cover"),
+        ([0.1, 0.23, 0.3, 0.26], "- Wood"),
+        ([0.4, 0.15, 0.5, 0.18], "2"),
+        ([0.4, 0.23, 0.5, 0.26], "3"),
+    ]
+    label = sheet_table._row_label
+    assert label(range(4), [4, 5], boxes, 4) == [0, 1, 2]
+    assert label(range(4), [4, 5], boxes, 5) == [0, 3]
+    assert label(range(4), [4], boxes, 4) == []
+    boxes[5] = ([0.4, 0.19, 0.5, 0.22], "3")
+    assert label(range(4), [4, 5], boxes, 4) == []
+
+
+def test_split_row_caption_and_condition_units_are_independent():
+    result, item = data()
+    result["spans"][3]["detail"] = [4, 5]
+    boxes = result["detail"]["boxes"]
+    boxes[4] = ([0.1, 0.45, 0.2, 0.47], "Current,")
+    boxes[5] = ([0.21, 0.45, 0.25, 0.47], "A")
+    sheet_table.bind(result, "detail")
+    assert item["row_keys"] == [4, 5]
+    assert item["units"] == [dict(source=1, text="VA")]
+    assert item["condition_units"] == [dict(source=2, text="Hz")]
+
+
+def test_numeric_axis_needs_a_matching_column_and_two_explicit_units():
+    boxes = [
+        ([0.1, 0.13, 0.61, 0.16], "Load, kg at length L mm"),
+        ([0.11, 0.18, 0.19, 0.2], "100"),
+        ([0.31, 0.18, 0.39, 0.2], "200"),
+        ([0.51, 0.18, 0.59, 0.2], "300"),
+    ]
+    cells = [dict(region=[x, 0.17, x + 0.19, 0.21], bounds=[1, i, 1, i]) for i, x in enumerate((0.1, 0.3, 0.5), 1)]
+    target = dict(region=[0.3, 0.32, 0.49, 0.35], bounds=[3, 2, 3, 2])
+    axis = sheet_table._condition_axis(cells, target, boxes)
+    assert axis["conditions"] == [2] and axis["units"] == [dict(source=0, text="kg")]
+    assert axis["condition_units"] == [dict(source=0, text="mm")]
+    assert not sheet_table._condition_axis(cells, target, boxes[:-1])
+    boxes[0] = (boxes[0][0], "Load, kg or length L mm")
+    assert not sheet_table._condition_axis(cells, target, boxes)
