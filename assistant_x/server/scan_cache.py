@@ -43,7 +43,7 @@ class Repeat:
             self.session = getattr(request, "connection", None) or getattr(session, "_connection", session)
         except (AttributeError, LookupError, RuntimeError, ValueError):
             self.session = None
-        self.key = None
+        self.key = self.sheet = None
 
     def lookup(self, digest, source, code, page, region, headers, check_sheet):
         if self.session is None or not digest:
@@ -55,25 +55,30 @@ class Repeat:
         except (OSError, ValueError, RuntimeError):
             return None
         options = tuple(env.get(k) for k in ("OCR_ENGINE", "OCR_MODELS", "OCR_COMPARE_SCOPE"))
-        self.key = (
-            digest,
-            source,
-            code,
-            page,
-            tuple(region),
-            headers,
-            check_sheet,
-            options,
-            cfg.get("tesseract"),
-            cfg.get("tessdata"),
-            lang.tesseract(),
-        )
+        identity = (digest, source, code, page, options, cfg.get("tesseract"), cfg.get("tessdata"), lang.tesseract())
+        self.key = (identity, tuple(region), headers, check_sheet)
+        self.sheet = identity if check_sheet else None
         entry = getattr(self.session, "_ax_scan", None)
         if isinstance(entry, tuple) and entry[0] == self.key and time.monotonic() < entry[1]:
             result = deepcopy(entry[2])
             _reset_times(result["ocr"])
             return dict(result, ocr_reused=True)
         return None
+
+    def boxes(self, key):
+        entry = getattr(self.session, "_ax_sheet_boxes", None)
+        if self.sheet and isinstance(entry, tuple) and entry[0] == (self.sheet, key) and time.monotonic() < entry[1]:
+            return deepcopy(entry[2])
+        return None
+
+    def save_boxes(self, key, info, cpu, gpu):
+        """Keep one bounded set of sheet words, never a raster, grid or cell decision."""
+        if not self.sheet or not _checked(info):
+            return
+        try:
+            self.session._ax_sheet_boxes = ((self.sheet, key), time.monotonic() + TTL, deepcopy((info, cpu, gpu)))
+        except (AttributeError, TypeError, ValueError):
+            pass
 
     def remember(self, result):
         if not self.key or result.get("ocr_reused") or result.get("status") not in ("review_required", "ocr_candidates"):

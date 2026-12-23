@@ -455,11 +455,11 @@ def raster(page, region, *, sheet_sha256=None):
     return sheet_ocr.capture(page, region, pair, sheet_sha256)
 
 
-def read_scan(code, page, region, load_page, header_rows, image_lock=None):
-    return read_scans([(code, page, region, load_page, header_rows)], image_lock)[0]
+def read_scan(code, page, region, load_page, header_rows, image_lock=None, *, repeat=None):
+    return read_scans([(code, page, region, load_page, header_rows)], image_lock, repeat=repeat)[0]
 
 
-def read_scans(requests, image_lock=None):
+def read_scans(requests, image_lock=None, *, repeat=None):
     """Local batch of up to 16 preselected regions. Render one at a time under one exclusive machine lock."""
     from assistant_x.intake.tools import cell_gpu, sheet_ocr
     from assistant_x.core import lock
@@ -472,7 +472,7 @@ def read_scans(requests, image_lock=None):
     try:
         with lock.heavy_task("inspect_page OCR", inherit=False, say=lambda _: None):
             with closing(cell_gpu.Session()) as session:
-                sheets = sheet_ocr.Cache(session)
+                sheets = sheet_ocr.Cache(session, repeat)
                 results = []
                 for request in requests:
                     try:

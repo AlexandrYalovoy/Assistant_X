@@ -103,9 +103,10 @@ def _outside_rule(pixels, box, region):
 
 
 class Cache:
-    """Cache successful OCR only inside the batch. Always remap boxes to the current grid."""
+    """Reuse successful sheet words in a batch or a verified session. Always remap boxes to the current grid."""
 
-    def __init__(self, session):
+    def __init__(self, session, repeat=None):
+        self.repeat = repeat
         self.session = session
         self.key = None
 
@@ -118,6 +119,9 @@ class Cache:
         digest = hashlib.sha256(pixels).hexdigest()
         rotation = scan.pair[2]
         key = (code, scan.pdf_sha256, scan.page, rotation, scan.frame, scan.dpi, pixels.shape, digest)
+        if self.repeat and key != self.key and (saved := self.repeat.boxes(key)):
+            self.key = key
+            self.info, self.cpu, self.gpu = saved
         hit = key == self.key
         meta.update(
             pdf_sha256=scan.pdf_sha256,
@@ -141,6 +145,8 @@ class Cache:
                 gpu = self.session.boxes(pixels, [0, 0, 1, 1], info)
             if cpu and (not self.session.enabled or self.session.selective or gpu):
                 self.key, self.info, self.cpu, self.gpu = key, info, cpu, gpu
+                if self.repeat:
+                    self.repeat.save_boxes(key, info, cpu, gpu)
         else:
             info, cpu, gpu = self.info, self.cpu, self.gpu
         for name, details in info.items():

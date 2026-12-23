@@ -259,3 +259,41 @@ def test_gpu_sheet_rejects_a_response_from_the_crop(source, monkeypatch, tmp_pat
         assert "gpu" not in cell["sheet"] and cell["text"] == "83"
     else:
         assert cell["sheet"]["gpu"]["text"] == "8,3" and cell["text"] is None
+
+
+def test_repeat_across_regions_remaps_boxes_and_keeps_source_isolation(source, monkeypatch):
+    from types import SimpleNamespace
+    from assistant_x.server import scan_cache
+    from assistant_x.intake import config
+
+    monkeypatch.setattr(config, "load", lambda: {})
+    full, log = source
+    ctx = SimpleNamespace(request_context=SimpleNamespace(session=SimpleNamespace()))
+
+    def inspect(data, path="doc"):
+        repeat = scan_cache.Repeat(ctx)
+        area = list(data.region)
+        repeat.lookup(data.pdf_sha256, path, "A-10000", 1, area, 1, True)
+        return page_layout.read_scans([job(data, area=area)], repeat=repeat)[0]["ocr"]
+
+    data = scan()
+    one = inspect(data)
+    one["grid"][1][1]["sheet"]["cpu"]["region"][0] = 0.1
+    narrow = replace(data, region=(0.05, 0.05, 0.35, 0.35))
+    two = inspect(narrow)
+    assert two["sheet_check"]["cached"] and two["sheet_check"]["cpu"]["seconds"] == 0
+    assert "sheet" not in two["grid"][1][1]
+    assert inspect(data)["grid"][1][1]["sheet"]["cpu"]["region"] == list(full[0][:4])
+    assert log == [205]
+    assert not inspect(data, "new")["sheet_check"]["cached"]
+    data.pixels[0, 0] = 0
+    assert not inspect(data, "new")["sheet_check"]["cached"]
+    ctx.request_context.session = SimpleNamespace()
+    assert not inspect(data, "new")["sheet_check"]["cached"]
+    monkeypatch.setattr(scan_cache, "TTL", -1)
+    assert not inspect(data)["sheet_check"]["cached"]
+    assert not inspect(data)["sheet_check"]["cached"]
+    monkeypatch.setattr(scan_cache, "TTL", 60)
+    full[0] = RuntimeError()
+    assert inspect(data)["sheet_check"]["status"] == "unavailable"
+    assert not inspect(data)["sheet_check"]["cached"]

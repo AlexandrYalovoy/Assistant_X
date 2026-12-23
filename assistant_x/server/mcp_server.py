@@ -1303,7 +1303,11 @@ def inspect_page(
             return result
 
     try:
-        result = page_layout.read_scan(code, page, region, load_page, header_rows, _pdf_lock) if read_scan else load_page()
+        if read_scan:
+            kwargs = {"repeat": repeat} if check_sheet and repeat.session is not None else {}
+            result = page_layout.read_scan(code, page, region, load_page, header_rows, _pdf_lock, **kwargs)
+        else:
+            result = load_page()
     except (OSError, RuntimeError, ValueError):
         return {"status": "source_unavailable", "source_check": "unavailable"}
     repeat.remember(result)
