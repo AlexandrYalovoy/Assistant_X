@@ -207,3 +207,86 @@ def test_worker_process_contract(monkeypatch, tmp_path, sample, device):
     result = inspect(sample, "compare", engine)
     assert result["state"] == ("agreement" if device == "cuda:0" else "cpu_fallback")
     assert result["selected"] == "+12,5"
+
+
+def test_field_inspection_reads_raster_with_native_text_and_never_selects(sample):
+    sent = []
+
+    def capture(items):
+        sent.extend(items)
+        return candidate(items)
+
+    row = compare.review(sample, 1, [[0, 0, 1, 0.2]], "compare", capture, inspect="field", turn=90)["lines"][0]
+    assert row["selected"] is None and row["state"] == "agreement" and row["source_check"] == "review_required"
+    assert row["cpu"]["words"][0]["region"] == pytest.approx([0.2, 0.12, 0.8, 0.18])
+    assert sent[0]["height"] > sent[0]["width"]
+    assert row["cpu"]["image_sha256"] == hashlib.sha256(base64.b64decode(sent[0]["gray"])).hexdigest()
+    assert inspect(sample, "cpu", inspect="field")["selected"] is None
+    assert inspect(sample, "compare", inspect="field")["selected"] is None
+    with pytest.raises(ValueError):
+        inspect(sample, "auto", inspect="field")
+    with pytest.raises(ValueError):
+        inspect(sample, "cpu", turn=90)
+
+
+@pytest.mark.parametrize("turn", [0, 90, 180, 270])
+def test_inverse_quarter_turn(turn):
+    box = (0.2, 0.1, 0.4, 0.8)
+    assert compare._display(compare._display(box, turn), (-turn) % 360) == pytest.approx(box)
+
+
+def test_separated_frame_preserves_sign_point_and_internal_horizontal_bar():
+    from assistant_x.intake.tools import line_frame
+
+    raw = np.full((60, 150), 255, dtype=np.uint8)
+    raw[24:27, 10:31] = 0
+    raw[14:43, 46:55] = 0
+    raw[39:43, 60:63] = 0
+    raw[14:43, 70:79] = 0
+    raw[26:28, 85:141] = 0
+    framed = raw.copy()
+    framed[[0, 1, -1]] = 0
+    framed[:, [0, -2, -1]] = 0
+    result, margins = line_frame.prepare(framed)
+    assert np.array_equal(result, raw) and margins == [2, 3, 3, 2]
+    assert framed[0, 0] == 0
+    raw[1:12, 47:52] = 0
+    raw[0] = 0
+    assert np.array_equal(line_frame.prepare(raw)[0], raw)
+
+
+def test_decimal_requires_two_digits_and_low_compact_mark(monkeypatch):
+    from assistant_x.intake.tools import line_frame, sheet_scripts
+
+    monkeypatch.setattr(sheet_scripts, "_digit", lambda x: "1")
+    ink = np.full((64, 80), 255, dtype=np.uint8)
+    ink[10:50, 10:22] = ink[10:50, 40:52] = 0
+    ink[46:50, 29:33] = 0
+    assert line_frame.decimal(ink) == dict(candidate="1.1", mark=[29, 46, 33, 50])
+    ink[46:50, 29:33] = 255
+    assert not line_frame.decimal(ink)
+    ink[30:34, 29:33] = 0
+    assert not line_frame.decimal(ink)
+
+
+def test_split_field_requires_close_aligned_high_confidence_fragments(monkeypatch, tmp_path):
+    from assistant_x.intake.tools import cuda_route, cuda_ocr
+
+    first = dict(text="A", box=[2, 2, 24, 20], confidence=0.98)
+    last = dict(text="B", box=[24, 4, 50, 18], confidence=0.95)
+    payload = dict(device="cuda:0", model=cuda_ocr.MODEL_ID, lines=[last, first])
+    monkeypatch.setattr(cuda_route, "request", lambda *_: payload)
+    engine = compare.cuda_worker(tmp_path)
+    raw = bytes(60 * 40)
+    row = dict(id="1", gray=base64.b64encode(raw).decode(), sha256=hashlib.sha256(raw).hexdigest(), height=40, width=60)
+    assert engine([row])[0]["error"] == "select_one_line"
+    row["field"] = True
+    assert engine([row])[0]["text"] == "A B"
+    for wrong in (
+        dict(last, confidence=0.2),
+        dict(last, box=[40, 4, 53, 18]),
+        dict(last, box=[24, 25, 50, 39]),
+        dict(last, box=[18, 4, 50, 18]),
+    ):
+        payload["lines"] = [first, wrong]
+        assert engine([row])[0]["error"] == "select_one_line"

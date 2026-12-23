@@ -54,6 +54,20 @@ def local_worker(python, directory, digest):
     return execute
 
 
+def _fragments(lines):
+    """Allow a split phrase within one selected field, never two rows or a column gap."""
+    if not 2 <= len(lines) <= 6 or any(not part["text"].strip() or part["confidence"] < 0.9 for part in lines):
+        return None
+    parts = sorted(lines, key=lambda item: item["box"][0])
+    for first, second in zip(parts, parts[1:]):
+        _, y, right, bottom = first["box"]
+        x, t, _, b = second["box"]
+        height = min(bottom - y, b - t)
+        if min(bottom, b) - max(t, y) < 0.8 * height or not 0 <= x - right <= 0.35 * height:
+            return None
+    return dict(text=" ".join(p["text"] for p in parts), confidence=min(p["confidence"] for p in parts))
+
+
 def cuda_worker(directory):
     """Compare the same gray line as Tesseract. A selection containing several regions needs another crop."""
     import numpy as np
@@ -70,10 +84,15 @@ def cuda_worker(directory):
             if response.get("device") != "cuda:0" or response.get("model") != cuda_ocr.MODEL_ID:
                 raise ValueError("Unverified CUDA result")
             lines = response.get("lines", [])
-            if len(lines) != 1:
+            fragments = None
+            if item.get("field"):
+                cuda_route.reading(response, gray.shape, allow_empty=True)
+            if len(lines) > 1 and item.get("field") and response.get("rotation", 0) == 0:
+                fragments = _fragments(lines)
+            if len(lines) != 1 and not fragments:
                 result.append(dict(id=item["id"], error="select_one_line"))
                 continue
-            line = lines[0]
+            line = fragments or lines[0]
             result.append(
                 dict(
                     id=item["id"],
@@ -81,6 +100,7 @@ def cuda_worker(directory):
                     confidence=line["confidence"],
                     device=response["device"],
                     model=response["model"],
+                    **(dict(fragments=lines) if fragments else {}),
                 )
             )
         return result
@@ -120,12 +140,49 @@ def _run(items, engine, split=True):
     return {row["id"]: dict(error=reason) for row in items}
 
 
-def review(file, page, regions, mode="cpu", engine=None, qualified=False):
+def _inspect(pix, turn, row):
+    import numpy as np
+    import pymupdf as fitz
+    from assistant_x.intake.tools import line_frame
+
+    image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
+    upright = np.rot90(image, -(turn // 90))
+    pixels, margins = line_frame.prepare(upright)
+    row["inspection"] = dict(
+        width=pixels.shape[1],
+        height=pixels.shape[0],
+        turn=turn,
+        original_sha256=hashlib.sha256(upright.tobytes()).hexdigest(),
+        margins=margins,
+    )
+    if decimal := line_frame.decimal(pixels):
+        row["inspection"]["decimal"] = decimal
+    h, w = pixels.shape
+    return fitz.Pixmap(fitz.csGRAY, w, h, pixels.tobytes(), False)
+
+
+def _display(coords, turn):
+    """Undo the clockwise turn inside the selected displayed rectangle."""
+    x, y, u, v = coords
+    if turn == 90:
+        return y, 1 - u, v, 1 - x
+    if turn == 180:
+        return 1 - u, 1 - v, 1 - x, 1 - y
+    if turn == 270:
+        return 1 - v, x, 1 - y, u
+    return coords
+
+
+def review(file, page, regions, mode="cpu", engine=None, qualified=False, *, inspect=None, turn=0):
     """Compare candidates on one page. An agreement does not establish source validity or correct crop selection."""
     import pymupdf as fitz
 
     if mode not in ("cpu", "compare", "auto") or not 1 <= len(regions) <= 8 or not all(r and region_ok(r) for r in regions):
         raise ValueError("Use 1 to 8 normalized line regions.")
+    if inspect not in (None, "field") or type(turn) is not int or turn not in (0, 90, 180, 270) or (turn and not inspect):
+        raise ValueError("Select an inspection and a clockwise quarter turn.")
+    if inspect and mode == "auto":
+        raise ValueError("Raster inspections only provide review evidence.")
     if type(page) is not int or page < 1:
         raise ValueError("Use a positive PDF page number.")
     started = time.monotonic()
@@ -138,21 +195,19 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False):
         p = doc[page - 1]
         for i, region in enumerate(regions):
             rect = clip(p, region)
-            raw = p.get_text("text", clip=rect * p.derotation_matrix).strip()
+            raw = "" if inspect else p.get_text("text", clip=rect * p.derotation_matrix).strip()
             row = dict(index=i, region=region, source_check="not_checked")
             lines.append(row)
             if raw and "\ufffd" not in raw:
                 row.update(source="text_layer", state="native", selected=raw[:2000] if len(raw) <= 2000 else None)
                 continue
             dpi = min(300, math.floor(72 * math.sqrt(1450000 / rect.get_area())))
-            if (
-                dpi < 150
-                or min(rect.width, rect.height) < 2
-                or rect.width * dpi / 72 > 5998
-                or rect.height * dpi / 72 > 1198
-            ):
+            width, height = (rect.height, rect.width) if turn in (90, 270) else (rect.width, rect.height)
+            if dpi < 150 or min(rect.width, rect.height) < 2 or width * dpi / 72 > 5998 or height * dpi / 72 > 1198:
                 raise ValueError("Select a single smaller printed line.")
             pix = p.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, alpha=False, clip=rect)
+            if inspect:
+                pix = _inspect(pix, turn, row)
             sha = hashlib.sha256(pix.samples).hexdigest()
             identity = hashlib.sha256(json.dumps([page, i, region, p.rotation, sha]).encode()).hexdigest()
             t0 = time.monotonic()
@@ -169,13 +224,14 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False):
                     dpi=dpi,
                     seconds=round(time.monotonic() - t0, 4),
                     image_sha256=sha,
-                    words=[dict(text=w[4], region=region_ocr._rect(region, w[:4])) for w in words],
+                    words=[dict(text=w[4], region=region_ocr._rect(region, _display(w[:4], turn))) for w in words],
                 ),
             )
             if mode != "cpu" and fallback is None:
                 batch.append(
                     dict(
                         id=identity,
+                        **(dict(field=True) if inspect == "field" else {}),
                         width=pix.width,
                         height=pix.height,
                         sha256=sha,
@@ -197,6 +253,9 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False):
             row.update(gpu=item, state="agreement" if agree else "equivalent" if equivalent else "conflict")
             if mode == "auto" and not equivalent:
                 row["selected"] = None
+    if inspect:
+        for row in lines:
+            row.update(selected=None, source_check="review_required")
     return dict(
         mode=mode,
         page=page,
@@ -213,6 +272,8 @@ def main(argv=None):
     ap.add_argument("--page", required=True, type=int)
     ap.add_argument("--region", action="append", nargs=4, type=float, required=True)
     ap.add_argument("--mode", choices=("cpu", "compare", "auto"), default="cpu")
+    ap.add_argument("--inspect", choices=("field",), help="Inspect a single raster field per region, without selection")
+    ap.add_argument("--turn", type=int, default=0, choices=(0, 90, 180, 270), help="Clockwise inspection angle")
     ap.add_argument("--model-dir", type=Path)
     ap.add_argument("--cuda-models", type=Path, help="Local pinned PP-OCRv5 directory for comparison")
     ap.add_argument("--sha256")
@@ -234,7 +295,14 @@ def main(argv=None):
             a.sha256 = cuda_ocr.MODEL_ID
         with lock.heavy_task("OCR line comparison"):
             report = review(
-                a.file, a.page, a.region, a.mode, engine, qualified=bool(a.sha256 and a.qualified_sha256 == a.sha256)
+                a.file,
+                a.page,
+                a.region,
+                a.mode,
+                engine,
+                qualified=bool(a.sha256 and a.qualified_sha256 == a.sha256),
+                inspect=a.inspect,
+                turn=a.turn,
             )
         report["bundle_sha256"] = a.sha256
         print(json.dumps(report, ensure_ascii=True, allow_nan=False))

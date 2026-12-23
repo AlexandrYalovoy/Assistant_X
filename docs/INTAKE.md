@@ -635,6 +635,8 @@ python -m assistant_x.intake.tools.ocr_compare example.pdf --page 3 --region 0.3
 
 The default `cpu` mode uses Tesseract. A readable text layer skips recognition. Check whether it matches the image. The JSON report contains document text and should stay local.
 
+For a single table cell, drawing label or title block field, add `--inspect field` to `cpu` or `compare`. This reads pixels even with a text layer. Use `--turn 90` for a clockwise quarter turn if the field is sideways. All regions on a page use the same turn. Word boxes map back to the displayed sheet. The original upright hash, removed border widths (left, top, right, bottom) and possible decimal mark use the upright crop in pixels. Both engines see the same review copy. Local CUDA can join a split phrase within a field, retaining its fragment boxes. Check the original if a rule touches a character, the crop spans columns or a digit or sign differs. Inspection leaves `selected` empty even on agreement or fallback.
+
 The optional `compare` mode retains the CPU reading alongside the GPU candidate. Supply a trusted absolute `--gpu-python` path with NumPy and ONNX Runtime for CUDA, `--model-dir` and the lowercase `--sha256` of the exact bytes of `recognizer.json`. Nothing is downloaded. The directory must contain the following files.
 
 - `recognizer.json` specifies integer `version` 1, `width` from 64 to 1280, `height` from 16 to 96, an ordered `alphabet` array excluding the blank, a nonempty `license` string and the lowercase `model_sha256` digest. Verify model provenance, license terms and the manifest digest independently.
