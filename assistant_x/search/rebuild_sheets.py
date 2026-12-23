@@ -37,7 +37,7 @@ def load(path, approved):
     for job in jobs:
         _require(
             isinstance(job, dict)
-            and {"code", "page", "sha256"} <= job.keys() <= {"code", "page", "sha256", "region", "turn"}
+            and {"code", "page", "sha256"} <= job.keys() <= {"code", "page", "sha256", "region", "turn", "inspect"}
         )
         code, num = job["code"], job["page"]
         _require(isinstance(code, str) and re.fullmatch(r"[A-Z]-[0-9]{5}(?:-[0-9]{2,3})?", code))
@@ -45,6 +45,10 @@ def load(path, approved):
         seen.add((code, num))
         _require(isinstance(job["sha256"], str) and re.fullmatch("[a-f0-9]{64}", job["sha256"]))
         turn = job.get("turn", 0)
+        if "inspect" in job:
+            _require(job["inspect"] in ("table", "formula") and turn == 0)
+            if job["inspect"] == "formula":
+                _require(job.get("region") is not None)
         _require(region_ok(job.get("region")) and type(turn) is int and turn in (0, 90, 180, 270))
     return data
 
@@ -77,7 +81,10 @@ def populate(cfg, con, manifest):
                 _require(digest == job["sha256"] and doc.is_pdf and not doc.needs_pass and page <= len(doc))
                 results = {}
                 for engine, read in readers.items():
-                    result = read(doc[page - 1], digest, region=job.get("region"), turn=job.get("turn", 0))
+                    options = {k: job[k] for k in ("region", "turn", "inspect") if k in job}
+                    result = read(doc[page - 1], digest, **options)
+                    if "inspect" in job:
+                        _require(result.get("inspection", {}).get("kind") == job["inspect"])
                     _require(result.get("status") == "review_required")
                     key = "gpu_check" if engine == "gpu" else "cpu"
                     for view in ("sheet", "detail"):
@@ -85,6 +92,16 @@ def populate(cfg, con, manifest):
                         _require(entry.get(key, {}).get("status") in ("checked", "unread"))
                         if engine == "gpu":
                             _require(entry["image_sha256"] == results["cpu"][view]["image_sha256"])
+                    if engine == "gpu" and job.get("inspect") == "table":
+                        cpu = results["cpu"]
+                        _require([c["region"] for c in result["spans"]] == [c["region"] for c in cpu["spans"]])
+
+                        def fields(data):
+                            return [
+                                (i["cell"], i["original_sha256"], i["image_sha256"]) for i in data["inspection"]["checks"]
+                            ]
+
+                        _require(fields(result) == fields(cpu))
                     results[engine] = result
             payload = _encode(dict(version=VERSION, request=job, identity=identity, readings=results))
             blob = payload.encode()

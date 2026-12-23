@@ -125,10 +125,14 @@ def _designations(result):
     return evidence
 
 
-def review(page, digest, *, region=None, session=None, turn=0):
+def review(page, digest, *, region=None, session=None, turn=0, inspect=None):
     """Call inside heavy_task with a bound PDF. Supply a full comparison session for a separate GPU run."""
     if type(turn) is not int or turn not in (0, 90, 180, 270):
         raise ValueError("Expected a quarter turn in degrees")
+    if inspect not in (None, "table", "formula") or (inspect and turn) or (inspect == "formula" and region is None):
+        raise ValueError("Invalid raster inspection")
+    if inspect == "table" and region is None:
+        region = [0, 0, 1, 1]
     automatic = region is None and not turn
     if region is None:
         region = title_block(page.rect)
@@ -169,11 +173,17 @@ def review(page, digest, *, region=None, session=None, turn=0):
         result["detail"] = _read(focus, session, detail=True, turn=turn) if focus else dict(status="limit")
     except (OSError, RuntimeError, ValueError, MemoryError):
         result["detail"] = dict(status="unavailable")
+    if inspect and "boxes" in result["detail"]:
+        from assistant_x.intake.tools import formula_marks, sheet_table
+
+        result["inspection"] = dict(kind=inspect, status="review_required")
+        if inspect == "formula":
+            result["inspection"]["formula"] = formula_marks.inspect(focus.pixels)
     if not turn and "boxes" in result["detail"]:
         try:
             expanded = _focus(page, replace(scan, region=sheet_grid.context(region)))
             result["cell_map"] = sheet_grid.locate(expanded, result) if expanded else dict(status="limit")
-            if expanded:
+            if expanded and inspect != "table":
                 result["spans"] = sheet_spans.locate(expanded, result)
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["cell_map"] = dict(status="unavailable")
@@ -181,7 +191,13 @@ def review(page, digest, *, region=None, session=None, turn=0):
             result["detail"]["script_review"] = sheet_scripts.read(focus, result["detail"]["boxes"])
         except (OSError, RuntimeError, ValueError, MemoryError):
             result["detail"]["script_check"] = "unavailable"
+        if inspect == "table":
+            result["spans"] = sheet_table.locate(focus, result)
+            result["inspection"]["checks"] = sheet_table.checks(focus, result, session)
         result["links"] = {view: sheet_links.links(result, view) for view in ("detail", "sheet")}
+        if inspect == "table":
+            for view in result["links"]:
+                sheet_table.bind(result, view)
         try:
             sheet_witness.attach(page, focus, result)
         except (OSError, RuntimeError, ValueError, MemoryError):

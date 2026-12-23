@@ -118,6 +118,8 @@ def paths(result, view):
         r, c, end, stop = target["bounds"]
         left, above = [], []
         for cell in cells:
+            if cell.get("band") != target.get("band"):
+                continue
             i, j, k, l = cell["bounds"]
             if i <= r <= end <= k and l < c:
                 left.append(cell)

@@ -131,3 +131,66 @@ def test_manifest_cannot_choose_files_or_invalid_regions(tmp_path, bad):
     path.write_text(json.dumps(dict(engine="cpu", plan_id="id", sheets=[job])), encoding="utf8")
     with pytest.raises(ValueError):
         rebuild_sheets.load(path, "id")
+
+
+@pytest.mark.parametrize("kind", ["table", "formula"])
+def test_inspection_is_bound_and_remains_outside_search(trial, monkeypatch, kind):
+    config, cfg, _, manifest, plan = trial
+    data = json.loads(manifest.read_bytes())
+    request = data["sheets"][0]
+    request["inspect"] = kind
+    if kind == "table":
+        del request["region"]
+    manifest.write_text(json.dumps(data), encoding="utf8")
+    invoke(config, monkeypatch, "--full", "--expect-plan", plan, "--review-sheets", str(manifest))
+    assert common.current_db(cfg["index_dir"]) == cfg["db"]
+    embed(config)
+    cfg = common.load_config(config)
+    report = rebuild_sheets.lookup(cfg, "N-00001", 1)
+    assert report["request"] == request and list(report["readings"]) == ["cpu"]
+    row = report["readings"]["cpu"]
+    assert row["inspection"]["kind"] == kind and row["inspection"]["status"] == "review_required"
+    if kind == "table":
+        assert row["region"] == [0, 0, 1, 1] and "checks" in row["inspection"]
+    else:
+        assert "marks" in row["inspection"]["formula"]
+    with closing(common.connect(cfg["db"], readonly=True)) as con:
+        assert con.execute("select count(*) from pages where text like '%OCR-UNVERIFIED%'").fetchone()[0] == 0
+
+
+@pytest.mark.parametrize(
+    "change", [dict(inspect="formula"), dict(inspect="table", turn=90), dict(inspect="auto"), dict(inspect=None)]
+)
+def test_invalid_inspection_is_not_silently_downgraded(tmp_path, change):
+    job = dict(code="N-00001", page=1, sha256="a" * 64, **change)
+    manifest = tmp_path / "selection.json"
+    manifest.write_text(json.dumps(dict(plan_id="id", engine="cpu", sheets=[job])), encoding="utf8")
+    with pytest.raises(ValueError):
+        rebuild_sheets.load(manifest, "id")
+
+
+def test_different_field_pixels_prevent_publication(trial, monkeypatch):
+    from assistant_x.intake.tools import sheet_review
+
+    config, cfg, _, manifest, plan = trial
+    data = json.loads(manifest.read_bytes())
+    data["engine"] = "compare"
+    data["sheets"][0]["inspect"] = "table"
+    manifest.write_text(json.dumps(data), encoding="utf8")
+
+    def fake(*args, session=None, **kwargs):
+        view = dict(image_sha256="same", cpu=dict(status="checked"), gpu_check=dict(status="checked"))
+        check = dict(cell=0, original_sha256="same", image_sha256="gpu" if session else "cpu")
+        return dict(
+            sheet=view,
+            detail=view,
+            spans=[dict(region=[0, 0, 1, 1])],
+            status="review_required",
+            inspection=dict(kind="table", checks=[check]),
+        )
+
+    monkeypatch.setattr(sheet_review, "review", fake)
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    with pytest.raises(SystemExit, match="Sheet review"):
+        invoke(config, monkeypatch, "--full", "--expect-plan", plan, "--review-sheets", str(manifest))
+    assert common.current_db(cfg["index_dir"]) == cfg["db"] and not common.next_db(cfg["index_dir"])

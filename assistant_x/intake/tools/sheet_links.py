@@ -10,7 +10,7 @@ from assistant_x.core.textmap import UNIT_RATIO
 from assistant_x.intake.tools import sheet_spans
 
 NUMBER = re.compile(
-    r"[+\-\u2212\u2013\u00b1]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)"
+    r"[+\-\u2212\u2013\u2014\u00b1]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)"
     r"(?:[.,]\d+)?(?:[Ee][+\-]?\d+)?(?:\u00b1\d+(?:[.,]\d+)?)?"
 )
 UNIT = re.compile(
@@ -656,6 +656,8 @@ def links(result, view):
                 unit_conflict=len({a["text"] for a in units}) > 1,
                 check_power=any(re.search(r"[23\u00b2\u00b3]", a["text"]) for a in units),
             )
+            if t.text.startswith("\u2014"):
+                link["sign_ambiguous"] = True
             if any(SUSPECT_SUFFIX.search(a.text) for a in sources):
                 link.update(check_power=True, unit_conflict=True)
             checks = [scripts[a.index] for a in [*label, *headers] if a.index in scripts]
