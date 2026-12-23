@@ -6,6 +6,7 @@ English | [Русский](SECURITY.ru.md)
 
 | Version | Supported |
 | --- | --- |
+| 0.9.0 (development, not yet released) | not a release |
 | 0.8.1 (the current one) | yes |
 
 Only the latest released version gets security fixes. Assistant X is a prototype: a fix comes as a new version, not

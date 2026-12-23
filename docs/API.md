@@ -2,7 +2,7 @@ English | [Русский](API.ru.md)
 
 # The library from your own program (API)
 
-Version 0.8.1. Every app of Assistant X (Claude, Codex, LM Studio and the others) reaches the library through
+Version 0.9.0. Every app of Assistant X (Claude, Codex, LM Studio and the others) reaches the library through
 one local service, by the Model Context Protocol (MCP). Your own program can do the same, with no AI at all: it sends
 JSON-RPC messages over HTTP to `127.0.0.1` and gets the same answers the apps get. This page says how the service is
 built, how to reach it, every command with its parameters, and three examples run against a real library.
@@ -70,7 +70,7 @@ Through `library` a command goes as `{"action": "search_library", "args": {"quer
 
 ## The commands
 
-Generated from the server schemas (0.8.1). Bold parameters are required. Commands accepting a confirmation
+Generated from the server schemas (0.9.0). Bold parameters are required. Commands accepting a confirmation
 token describe their plan and confirmation steps in the command help. Check the local intake policy before applying a batch.
 
 | Command | Parameters | What it does | Changes the library |

@@ -6,6 +6,7 @@ New entries go under the version being prepared. The version number is `assistan
 
 ## 0.9.0 — unreleased
 
+- The release-hardening registry records context modes, experimental OCR variables, transport limits and acceptance boundaries. Live independent answer acceptance is performed in Kimi Work; the other clients receive a shared kit for later colleague feedback.
 - Optional local CUDA recognition uses PP-OCRv5 models. Tesseract remains available on the CPU. Review runs can compare readings on pages and crops without replacing indexed text.
 - The optional OCR index helps locate captions, folios on scanned spreads, footnotes and linked pages. Leading references can survive model reranking within the existing page budget. Check the original before relying on an alternative reading.
 - Search warns about possible differences between a book's catalog year and its imprint. Page readers flag missing PDFs before a batch of image requests.
