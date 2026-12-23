@@ -10,7 +10,7 @@ Prepare `0.9.0` as a major stabilization release rather than declare `1.0`. Do n
 
 The working branch contains 188 commits after `main`, 218 changed files and 26,311 added lines. This is no longer a narrow fix. Prove the current state first, simplify the routes second and add new capabilities only afterward.
 
-The main risk is mistaking more tests and successful replays of known cases for generalization to new documents and different client applications. The nearest verifiable step is stage 49: freeze an independent set and one answer contract before adding heuristics.
+The main risk is mistaking more tests and successful replays of known cases for generalization to new documents and different client applications. Live independent acceptance is performed only in Kimi Work. DeepSeek Harness, Codex and Claude Code receive local contract and connection checks now and a shared colleague-feedback kit later; they are not presented as answer-quality qualified without that feedback. The nearest verifiable step is stage 49: freeze an independent set and one answer contract before adding heuristics.
 
 ## Assessment of the evidence
 
@@ -78,16 +78,16 @@ Acceptance: zero silently accepted conflicts; every value traces to its image an
 
 Acceptance: on the independent set, achieve at least 17 first-pair hits out of 20, preserve completeness and produce no false claims; reduce median latency and uncached input by at least 10% without increasing P95. Preserve every previously correct first pair in the known 120 questions.
 
-### Stage 53 · Target-client suitability
+### Stage 53 · Kimi Work acceptance and colleague feedback
 
 | Client | Required work | Acceptance evidence |
 | --- | --- | --- |
 | Kimi Work | Update the personal plugin and skill separately from `connect kimi`; remove the development-folder dependency of the fallback; test the `evidence` route while preserving the Technologist-AI role | Live `AX:`, `fast`, `balanced`, `deep`, `AX stop`, lookup without a key, fallback and plugin update |
-| DeepSeek Harness | Verify the YAML patch, skill watching, tool names, timeouts and reconnection | A live natural question, correct single-tool invocation, recovery and reconnection without changing unrelated settings |
-| Codex | Verify hidden-tool discovery, `enabled_tools`, the configuration shared by Codex and ChatGPT, and plugin installation and update | Live CLI/IDE or Desktop, skill reading, answers on the current HEAD and duplicate-free reinstallation |
-| Claude Code | Add the real CLI to the mocked tests; verify user scope, reading permissions and skill update | Live CLI, no unnecessary reading prompts, mandatory plan and token for changes, preservation of unrelated permissions |
+| DeepSeek Harness | Verify the YAML patch, skill watching, tool names and timeouts locally; do not start live acceptance sessions | Local contract and connection evidence; later colleague feedback with the frozen kit |
+| Codex | Verify hidden-tool discovery, `enabled_tools`, shared configuration and plugin metadata locally; do not start live acceptance sessions | Local contract and connection evidence; later colleague feedback with the frozen kit |
+| Claude Code | Verify user scope, reading permissions and skill update through local tests; do not start live acceptance sessions | Local contract and connection evidence; later colleague feedback with the frozen kit |
 
-Use identical questions, library and modes for every client. Start each question in a fresh session without hints about the library, skill, codes or expected answer. The grader does not know the variant. Keep every interrupted attempt in the denominator.
+Run live independent sessions only in Kimi Work. Start each question in a fresh session without hints about the library, skill, codes or expected answer. The grader does not know the variant. Keep every interrupted attempt in the denominator. For the other clients, give colleagues the same frozen questions, versions, mode definitions and result schema; do not infer their answer quality from local transport checks.
 
 ### Stage 54 · Rebuild, candidate and release
 
@@ -101,7 +101,7 @@ Use identical questions, library and modes for every client. Start each question
 ## Independent test matrix
 
 - Existing known questions are regression only. For direct retrieval, freeze at least 60 new questions on unused documents, including at least ten negative or conflicting and ten drawing cases.
-- Run at least 30 new end-to-end sessions per candidate in each of the four clients, evenly covering `fast`, `balanced` and `deep`. This is 120 sessions per candidate; the shorter 20/20 series remains only a smoke gate.
+- Run at least 30 new end-to-end sessions per candidate in Kimi Work, evenly covering `fast`, `balanced` and `deep`. The shorter 20/20 series remains only a smoke gate. Do not run live acceptance in the other clients; their later colleague trials reuse the same frozen kit.
 - For OCR, retain the previous regression set and a separate new sample. Count strict field, number, unit, complete context, false acceptance and abstention separately.
 - For timing, run at least three paired direct passes with alternating order. Record cold start, repetition and background load separately.
 - Zero observed errors in a finite sample is not a zero error probability. Report sample size and confidence uncertainty.
@@ -111,7 +111,7 @@ Use identical questions, library and modes for every client. Start each question
 - No unsupported claims, silently accepted conflicts or missed labeled contradictions in independent acceptance.
 - Completeness and initial retrieval meet their thresholds on new data; known regressions do not worsen.
 - Cost per correct answer and median latency fall while P95 does not rise; every failed attempt is included.
-- Every mandatory test and client scenario passes on the frozen commit.
+- Every mandatory test and Kimi Work scenario passes on the frozen commit. The other clients pass local contract checks and carry an explicit field-feedback limitation.
 - Originals are unchanged, backup restoration is demonstrated and rollback is verified.
 - Private questions, logs and answer keys stay out of Git; public reports are de-identified and bilingual.
 - The documentation never claims automatic formula, topology or cell accuracy beyond the evidence.

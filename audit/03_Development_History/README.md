@@ -18,6 +18,7 @@ English | [Русский](README.ru.md)
 | 46 · 2026-12-23 | From `27adac7` to `2543602`, add table and formula inspections to guarded test builds | [Rebuild trial](../05_Results/README.md) passed artifact checks. Retain human review for incomplete context and uncertain units. |
 | 47 · 2026-12-23 | From `5ce4b49` to `b24f590` for tilted cells and `485e4fa` for unit scope | [Two samples](../05_Results/README.md) support review only. Resolve five missed cells, signs and incomplete conditions. |
 | 48 · 2026-12-24 | Reviewed `d92ddf0`, the two relevant branches, audits, architecture and target-client contracts without product code changes | [Release readiness](../05_Results/README.md) is not established. Follow the [0.9.0 stabilization plan](../02_Improvement_Plans/RELEASE-0.9.0.md); keep `main` and the operating library unchanged. |
+| 49 · in progress, 2026-12-24 | Created `codex/release-0.9.0-hardening` from `13ac115`, recorded the [mode registry](../02_Improvement_Plans/STAGE-49-REGISTRY.md) and local environment, and marked the development version `0.9.0` | Live answer acceptance is Kimi Work only. Independent documents, references and baseline measurements remain pending; the other clients await colleague feedback. |
 
 ## Recording a stage
 

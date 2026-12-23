@@ -2,6 +2,12 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 49 · Baseline environment, in progress
+
+The release-hardening branch started from `13ac115`. A local manifest recorded Python 3.11.9, Windows, available CUDA, the oil-and-gas profile, BGE-M3 and BGE-reranker-v2-m3, FP16 vectors and the active index generation. The capture process had no OCR engine, model, comparison, reranking or search overrides. The library service was not running at capture time.
+
+The active index reports 7,671 documents, 370,936 pages and 1,109,139 fragments, with base schema 3 and chunk version 5. These are inventory measurements, not a frozen trial snapshot. No live SQLite hash is presented as a test reference. The independent documents, questions, references and baseline retrieval measurements remain pending. Live answer acceptance is limited to Kimi Work; the other clients retain local contract evidence and later colleague feedback.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.

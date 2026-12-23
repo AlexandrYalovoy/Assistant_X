@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Test methodology
 
+## Acceptance scope
+
+Run live independent answer acceptance only in Kimi Work. For DeepSeek Harness, Codex and Claude Code, retain local contract and connection checks and provide the same frozen question kit to colleagues later. Never infer answer quality from transport alone. Record colleague results under the actual client, model, version, mode and attempt status without changing the frozen references.
+
 ## Table regression and independent sampling
 
 Retest old geometry on the original rasters and saved OCR boxes. Exclude prior parent IDs and content hashes

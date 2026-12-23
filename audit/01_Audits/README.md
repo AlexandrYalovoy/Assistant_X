@@ -8,7 +8,7 @@ The [stage 48 review](../05_Results/README.md) compared `d92ddf0` with `main` at
 
 The code review found three structural release risks. The selective OCR retrieval path applies fully only to the primary `balanced` context with explicit experimental settings; `fast` and `deep` retain different behavior. The reader guide combines the combined-context route with separate search instructions, which can duplicate work. In `verify_answer`, numerical review also makes the global result fail, so a client must distinguish an invalid citation from evidence that still needs expert review.
 
-The installed Kimi Work skill differs from the current repository template in its evidence route and fallback command. A live current-HEAD session was not run. Treat Kimi Work, DeepSeek Harness, Codex and Claude Code as transport-qualified only until each completes the independent natural-question matrix.
+The installed Kimi Work skill differs from the current repository template in its evidence route and fallback command. A live current-HEAD session was not run. Kimi Work requires the independent natural-question matrix. DeepSeek Harness, Codex and Claude Code remain locally transport-qualified while their answer-quality evidence is deferred to colleague feedback.
 
 Prepare `0.9.0` as a stabilization release. Do not call it `1.0`, rebuild the operating library or merge into `main` before the [release gates](../02_Improvement_Plans/RELEASE-0.9.0.md) pass.
 
