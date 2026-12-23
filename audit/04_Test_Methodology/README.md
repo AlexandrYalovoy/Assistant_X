@@ -2,6 +2,14 @@ English | [Русский](README.ru.md)
 
 # Test methodology
 
+## Table regression and independent sampling
+
+Retest old geometry on the original rasters and saved OCR boxes. Exclude prior parent IDs and content hashes
+from the new set. Freeze the page list, reference interiors, signs, values, conditions and units before OCR.
+Compare the same full pages in both engines at both scales. Report the detail view separately. Preserve the
+first pass. After tuning, verify image hashes, raw boxes, page text and cell ownership. Treat the second pass
+as regression. An unlinked exact reading still counts as a missing relationship.
+
 ## Whole-page table inspection
 
 Supply only the PDF identity, page and inspection mode. Keep reference boxes outside the rebuild input. Count

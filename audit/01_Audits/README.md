@@ -1,6 +1,14 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 46
+# Audit findings through stage 47
+
+## Reliability of table readings
+
+The [new trial](../05_Results/README.md) recovered six missing boundaries on the earlier pages. Five other cells
+were missed in a new sample. The main obstacle to unattended use is linking the right parameter, operating
+condition and complete unit to each reading. Even a correct number can acquire the pressure of its column
+instead of the dimension of its row. Reject uncertain powers and class letters. Check both sides of a spread
+and compare signs with the original. Keep both engines available and require review before using a value.
 
 ## Automatic table inspection
 

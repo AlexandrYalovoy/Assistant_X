@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR and answer quality through stage 46. [Stage 46](05_Results/README.md) tests automatic table inspection in a disposable index. The last independent answers are from stage 42.
+then check the latest completed step. The current review covers retrieval, OCR and answer quality through stage 47. [Stage 47](05_Results/README.md) covers tilted borders and measurement conditions on two sets of tables. The last independent answers are from stage 42.
 
 | Section | Contents |
 | --- | --- |

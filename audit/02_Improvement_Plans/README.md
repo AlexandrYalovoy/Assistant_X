@@ -1,8 +1,17 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 46
+# Improvement plan after stage 47
 
 ## Next verification
+
+Start from the [two samples](../05_Results/README.md). Recover the five missed cells on three pages. Test faint
+rules, short tables and separate panels of a spread. Keep all 65 earlier matches and all open controls. Check
+plus versus plus-or-minus, lost powers, split units and the exact device, row and numeric subheading. Measure
+each engine before and after each change. Report wrong links, abstentions and complete contexts separately.
+Keep this sample for regression. Freeze different pages before the next independent trial. Use disposable
+indexes only. Keep the CPU path, original readings and manual review. Do not start assistant chats.
+
+## Previous plan after stage 46
 
 Start with the [automatic table results](../05_Results/README.md). Recover wrapped conditions, individual subheadings
 and row units in shared cells. Detect slight skew before sampling borders, then map boxes back to the original.

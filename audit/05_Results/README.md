@@ -2,6 +2,38 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 47 · Table borders, conditions and units
+
+On December 23, 2026, we replayed the previous 20 pages using the saved OCR boxes. With the same overlap
+threshold of 0.70, we found all 65 distinct borders, up from 59. All 11 open controls remained clear.
+Correct readings inside matched cells rose from 52 to 57 on CPU and from 61 to 66 on GPU out of 69.
+Of 47 context targets, correct units rose from 18 to 20 and from 23 to 27 respectively. After manual checks,
+6 CPU and 13 GPU readings retained enough context for review, up from 2 and 10.
+
+We then rebuilt a disposable text index of 20 other PDFs with 1,474 pages. Each pass inspected one whole page
+per document with Tesseract and CUDA. We froze two reference fields per page before OCR. Only the first pass
+was independent of tuning on this set. The [method](../04_Test_Methodology/README.md) keeps the scales separate.
+
+| Detail view | CPU first | CPU repeat | GPU first | GPU repeat |
+| --- | ---: | ---: | ---: | ---: |
+| Strict field matches out of 40 | 32 | 32 | 38 | 38 |
+| Correct readings inside matched cells out of 34 | 20 | 20 | 28 | 28 |
+| Exact reading with correct unit out of 40 | 9 | 11 | 13 | 17 |
+| Exact reading with wrong unit out of 40 | 5 | 0 | 5 | 0 |
+| Value, unit and required words out of 40 | 0 | 3 | 2 | 7 |
+| Enough context after manual checks out of 40 | 0 | 3 | 1 | 5 |
+
+Both passes matched 28 of 33 distinct closed cells. Six open controls stayed clear. Five cells on three pages
+remain unresolved. CPU lost four plus-or-minus signs. GPU read both remaining numeric parts correctly but
+changed their inline unit lettering. Manual review excluded two GPU matches because one condition had a damaged
+unit and one reading lacked the equipment identity. Of ten initial wrong unit assignments across both engines,
+one became correct and nine were withheld. Overall, 29 CPU and 23 GPU units remain unresolved.
+
+Both builds passed integrity checks. The page text matched the source snapshot despite 20 missing page metadata
+sidecars. Raw boxes and image hashes matched between passes. The two combined runs took 118.1 and 101.6 seconds.
+These times include rebuilding the index and cannot establish individual engine speeds. No values were approved,
+no production data changed and no new assistant sessions ran.
+
 ## Stage 46 · Test rebuild with automatic cell detection
 
 On December 23, 2026, we rebuilt a disposable text index of 20 PDFs and 1,522 pages. We inspected the same
