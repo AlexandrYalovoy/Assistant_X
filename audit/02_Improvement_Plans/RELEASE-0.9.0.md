@@ -58,6 +58,8 @@ Acceptance: six readers survive three service losses with identical answers; a c
 
 ### Stage 51 · Evidence storage and OCR
 
+Use the [database and card proposal](STORAGE-0.9.0.md) for the versioned evidence model and migration boundaries.
+
 1. Introduce a versioned observation schema: source, page, region, raw reading, normalized form, engine, model, parameters, geometry, confidence, review status and hashes.
 2. Store CPU and GPU observations separately. Never automatically select the best reading or replace an original identifier with a visually similar one.
 3. Separate immutable observations and human review from the derived search index. Promote only permitted projections with explicit provenance into searchable quotations.

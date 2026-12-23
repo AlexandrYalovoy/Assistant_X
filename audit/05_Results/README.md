@@ -12,6 +12,14 @@ After commits `79765c3` and `71cf051`, Ruff and formatting passed for 415 checke
 
 A subsequent visually reviewed pilot froze 20 new documents: 10 table questions, 5 drawing questions and 5 negative controls. Three direct passes produced 60 records with no search errors. Recall@1 was 33.3% and Recall@2 46.7% on the 15 positive cases. Only 20% of negative controls excluded the forbidden original page. Median latency was 2.270 s and P95 2.489 s; warm-up was 18.918 s. Mean response size was 8,712 characters. Independent validation confirmed all source hashes, exclusions and metric arithmetic. The final 60-question set remains pending.
 
+Caption fixes raised negative clearance from 20% to 100% on the same frozen pilot, with Recall@1 and Recall@2 unchanged at 33.3% and 46.7%. Median latency was 2.271 s and P95 2.554 s after the final correction; this is not an acceleration claim. Mean response size fell from 8,712 to 7,869 characters. The fixes cover all context modes, strong captions without PDF table rules and table references outside quoted source text.
+
+The isolated raster intake passed the full apply-and-index cycle in both modes. CPU produced 4 documents, 8 pages and 28 chunks; comparison mode produced the same counts. Every chunk had a vector and all four final texts were byte-identical. CUDA checked 2 pages and flagged 2 conflicts; 2 further pages reported `busy`. Tesseract remained selected in every case. The low text-layer similarity of faint drawings remains a quality warning, not a numerical proof of correctness.
+
+Storage analysis checked 4,688 main cards and 2,983 parts. Schema errors and source-hash duplicate groups were zero. All fragments had vectors; page and chunk orphans were absent. The 67,105 unresolved link targets are predominantly external references and are not counted as internal corruption. The format display has 1,225 variants, and parent-card repetition accounts for about 188 MB. The [storage proposal](../02_Improvement_Plans/STORAGE-0.9.0.md) records the migration path. A separate title check resolved all apparent mismatches as language, designation-prefix or truncation effects.
+
+Project inventory found 556 tracked files occupying about 8.5 MB and no tracked media, archives, logs or backup files. Three untracked user objects were preserved. The local environment and private evidence dominate disk usage; no files were deleted or moved. Ignored caches and private evidence are not automatic cleanup candidates.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.

@@ -90,4 +90,4 @@ The existing 120 questions are regression. A visually reviewed pilot of 20 new d
 
 Kimi Work plans at least 30 new end-to-end sessions per candidate, evenly covering the three modes. The other clients receive only the shared feedback kit. Environment, versions and test-index generation are recorded in the local stage log separately from public documents.
 
-[Release plan](RELEASE-0.9.0.md) · [Test methodology](../04_Test_Methodology/README.md)
+[Release plan](RELEASE-0.9.0.md) · [Test methodology](../04_Test_Methodology/README.md) · [Storage proposal](STORAGE-0.9.0.md)

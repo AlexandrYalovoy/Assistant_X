@@ -4,7 +4,7 @@ English | [Русский](README.ru.md)
 
 ## Major release plan
 
-The [0.9.0 stabilization plan](RELEASE-0.9.0.md) defines the decision, work order, client qualification and independent release gates. The [stage 49 registry](STAGE-49-REGISTRY.md) records modes, variables, transport limits and acceptance boundaries. Freeze new heuristics, establish the current baseline and unify the answer contract before any production rebuild or merge into `main`.
+The [0.9.0 stabilization plan](RELEASE-0.9.0.md) defines the decision, work order, client qualification and independent release gates. The [stage 49 registry](STAGE-49-REGISTRY.md) records modes, variables, transport limits and acceptance boundaries. The [storage proposal](STORAGE-0.9.0.md) defines card and database improvements. Freeze new heuristics, establish the current baseline and unify the answer contract before any production rebuild or merge into `main`.
 
 ## Previous plan after stage 47
 

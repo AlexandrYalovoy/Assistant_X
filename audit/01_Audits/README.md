@@ -16,6 +16,10 @@ Prepare `0.9.0` as a stabilization release. Do not call it `1.0`, rebuild the op
 
 The first frozen pilot of 20 new documents exposed substantial generalization risk: Recall@1 is 33.3%, Recall@2 is 46.7%, and four of five negative controls return the original page after its requested caption is changed. Known-question replay therefore cannot be used as a release estimate. A structural cause is visible in the code: caption-conflict exclusion currently depends on the experimental selective route. Independent validation confirmed the source hashes and metric arithmetic. Fix common mechanisms and freeze new cases before further tuning.
 
+## Current correction limits
+
+Caption fixes reached 100% negative clearance on the frozen pilot without changing its low positive recall. They improve evidence rejection, not general answer quality. The isolated CPU/GPU intake passed apply and indexing, but only two pages received actual CUDA comparison; two others were busy. Do not claim broad GPU coverage or acceleration from this trial. The storage proposal separates stable machine fields, evidence provenance and repeated parent cards. No cleanup deletion is authorized by the inventory.
+
 ## Reliability of table readings
 
 The [new trial](../05_Results/README.md) recovered six missing boundaries on the earlier pages. Five other cells
