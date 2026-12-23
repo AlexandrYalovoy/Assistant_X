@@ -17,6 +17,7 @@ English | [Русский](README.ru.md)
 | 45 · 2026-12-23 | From `4e1f7e4` to `7c3e44e` for field review and `81862c9` for formula marks | [Paired OCR](../05_Results/README.md) supports manual review. Keep complex expressions and ambiguous codes out of automatic acceptance. |
 | 46 · 2026-12-23 | From `27adac7` to `2543602`, add table and formula inspections to guarded test builds | [Rebuild trial](../05_Results/README.md) passed artifact checks. Retain human review for incomplete context and uncertain units. |
 | 47 · 2026-12-23 | From `5ce4b49` to `b24f590` for tilted cells and `485e4fa` for unit scope | [Two samples](../05_Results/README.md) support review only. Resolve five missed cells, signs and incomplete conditions. |
+| 48 · 2026-12-24 | Reviewed `d92ddf0`, the two relevant branches, audits, architecture and target-client contracts without product code changes | [Release readiness](../05_Results/README.md) is not established. Follow the [0.9.0 stabilization plan](../02_Improvement_Plans/RELEASE-0.9.0.md); keep `main` and the operating library unchanged. |
 
 ## Recording a stage
 

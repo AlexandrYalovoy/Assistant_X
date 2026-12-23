@@ -1,8 +1,12 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 47
+# Improvement plan after stage 48
 
-## Next verification
+## Major release plan
+
+The [0.9.0 stabilization plan](RELEASE-0.9.0.md) defines the decision, work order, client qualification and independent release gates. Freeze new heuristics, establish the current baseline and unify the answer contract before any production rebuild or merge into `main`.
+
+## Previous plan after stage 47
 
 Start from the [two samples](../05_Results/README.md). Recover the five missed cells on three pages. Test faint
 rules, short tables and separate panels of a spread. Keep all 65 earlier matches and all open controls. Check

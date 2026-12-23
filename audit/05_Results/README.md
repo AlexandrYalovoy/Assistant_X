@@ -2,6 +2,23 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 48 · Branch review and release readiness
+
+On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.
+
+| Check | Observed result | Evidence limit |
+| --- | --- | --- |
+| Branch | 188 commits ahead, 218 changed files, 26,311 insertions and 473 deletions | This measures accumulated change, not release quality |
+| Local diagnosis | No reported errors; one remark about previously linked machine folders | No settings were changed |
+| MCP connections | Handshake, one-tool listing and a search passed for every configured connection, including Codex, DeepSeek Harness, Claude Code and Kimi CLI / Kimi Code | Kimi Work is outside this command; semantic readiness and answer correctness are not established |
+| Fast suite | 2,387 passed, 3 skipped, 11 deselected in 402.11 s with a neutral Git command configuration | Slow tests are excluded except for the recovery scenario below |
+| Recovery | Six concurrent readers passed three service losses and one client replacement; 1 test passed in 29.98 s | The test uses a temporary mini-library, not the production corpus |
+| Documentation and privacy | 128 focused checks passed; Ruff and formatting passed on the changed test files | These checks overlap the full suite and are not additional unique tests |
+
+The first broad run produced 2,380 passes and two Git-environment failures; the privacy tests passed separately. A workbook assertion also searched for a forbidden value inside a SHA-256 string. Its scope was corrected to the cells, and eight consecutive repetitions passed. The engineering-reader module separately passed 35 tests. The whole-root formatter also encountered unrelated untracked material, so release acceptance still requires a clean checkout.
+
+No independent finished answers were generated for the current HEAD. The last such answers remain at stage 42. The current state therefore supports transport and recovery confidence, not a release claim. Follow the [0.9.0 stabilization plan](../02_Improvement_Plans/RELEASE-0.9.0.md).
+
 ## Stage 47 · Table borders, conditions and units
 
 On December 23, 2026, we replayed the previous 20 pages using the saved OCR boxes. With the same overlap

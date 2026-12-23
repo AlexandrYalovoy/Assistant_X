@@ -32,6 +32,7 @@ DOCS = [
     "audit/README.md",
     "audit/01_Audits/README.md",
     "audit/02_Improvement_Plans/README.md",
+    "audit/02_Improvement_Plans/RELEASE-0.9.0.md",
     "audit/03_Development_History/README.md",
     "audit/04_Test_Methodology/README.md",
     "audit/05_Results/README.md",

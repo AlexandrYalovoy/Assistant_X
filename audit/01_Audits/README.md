@@ -1,6 +1,16 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 47
+# Audit findings through stage 48
+
+## Release readiness
+
+The [stage 48 review](../05_Results/README.md) compared `d92ddf0` with `main` at `0ac6435`. The branch contains 188 new commits and 218 changed files, while the last independent finished answers still belong to stage 42. Transport checks passed for the configured clients, and six concurrent readers passed the repeated service-loss test. Neither result establishes current answer quality or Kimi Work end-to-end compatibility.
+
+The code review found three structural release risks. The selective OCR retrieval path applies fully only to the primary `balanced` context with explicit experimental settings; `fast` and `deep` retain different behavior. The reader guide combines the combined-context route with separate search instructions, which can duplicate work. In `verify_answer`, numerical review also makes the global result fail, so a client must distinguish an invalid citation from evidence that still needs expert review.
+
+The installed Kimi Work skill differs from the current repository template in its evidence route and fallback command. A live current-HEAD session was not run. Treat Kimi Work, DeepSeek Harness, Codex and Claude Code as transport-qualified only until each completes the independent natural-question matrix.
+
+Prepare `0.9.0` as a stabilization release. Do not call it `1.0`, rebuild the operating library or merge into `main` before the [release gates](../02_Improvement_Plans/RELEASE-0.9.0.md) pass.
 
 ## Reliability of table readings
 
