@@ -206,3 +206,82 @@ def test_numeric_axis_needs_a_matching_column_and_two_explicit_units():
     assert not sheet_table._condition_axis(cells, target, boxes[:-1])
     boxes[0] = (boxes[0][0], "Load, kg or length L mm")
     assert not sheet_table._condition_axis(cells, target, boxes)
+
+
+def test_stacked_setpoints_require_matching_labels_and_spacing():
+    boxes = [
+        ([0.1, 0.10, 0.4, 0.12], "Output, kW"),
+        ([0.1, 0.14, 0.4, 0.16], "p 1.0 MPa"),
+        ([0.1, 0.18, 0.4, 0.20], "p 2.0 MPa"),
+        ([0.1, 0.22, 0.4, 0.24], "p 3.0 MPa"),
+        ([0.55, 0.13, 0.61, 0.15], "11"),
+        ([0.55, 0.17, 0.61, 0.19], "22"),
+        ([0.55, 0.21, 0.61, 0.23], "33"),
+    ]
+    match = sheet_table._series
+    result = match(range(4), range(4, 7), boxes, 5)
+    assert result["row_keys"] == [0, 2] and result["conditions"] == [2]
+    assert result["units"] == [dict(source=0, text="kW")]
+    assert result["condition_units"] == [dict(source=2, text="MPa")]
+    assert not match(range(4), [4, 6], boxes, 6)
+    boxes[3] = (boxes[3][0], "q 3.0 MPa")
+    assert not match(range(4), range(4, 7), boxes, 6)
+    boxes[3] = ([0.1, 0.28, 0.4, 0.30], "p 3.0 MPa")
+    assert not match(range(4), range(4, 7), boxes, 6)
+
+
+@pytest.mark.parametrize("name,unit,above", [("A", "A", True), ("Zone, V-23", "V", False), ("Q, m/h", "m/h", False)])
+def test_class_tag_and_ambiguous_power_remain_reviewable(name, unit, above):
+    boxes = [([0.1, 0.1, 0.25, 0.13], name), ([0.4, 0.15, 0.45, 0.18], "12")]
+    item = dict(source=1, above=[0] if above else [], left=[] if above else [0], units=[dict(source=0, text=unit)])
+    sheet_table._screen_context(item, boxes, {})
+    assert not item["units"] and item["unscoped_units"] == [dict(source=0, text=unit)]
+
+
+def test_unruled_spread_does_not_take_a_unit_from_the_other_page():
+    boxes = [([0.05, 0.1, 0.2, 0.13], "Length, mm"), ([0.56, 0.1, 0.72, 0.13], "Speed, m/h"), ([0.9, 0.1, 0.96, 0.13], "47")]
+    item = dict(source=2, left=[0, 1], units=[dict(source=0, text="mm"), dict(source=1, text="m/h")])
+    sheet_table._screen_context(item, boxes, {})
+    assert item["left"] == [1] and item["units"] == [dict(source=1, text="m/h")]
+
+
+def test_parameter_scale_is_independent_of_pressure_and_nominal_size():
+    boxes = []
+    cells = []
+
+    def add(row, col, name, stop=None):
+        x, y = col / 6, row / 5
+        boxes.append(([x, y, x + 0.1, y + 0.04], name))
+        cells.append(dict(bounds=[row, col, row, stop or col], detail=[len(boxes) - 1], region=boxes[-1][0], band=0))
+
+    add(1, 2, "Operating pressure, 5 MPa", 4)
+    add(2, 1, "Size DN, mm")
+    for j in range(2, 5):
+        add(2, j, str(20 * j))
+    add(3, 1, "Outside diameter, mm")
+    add(3, 3, "75")
+    item = dict(
+        source=6,
+        kind="number",
+        units=[dict(source=0, text="MPa"), dict(source=5, text="mm")],
+        unit_conflict=True,
+        check_power=False,
+    )
+    result = dict(detail=dict(boxes=boxes), spans=cells, links=dict(detail=dict(values=[item])))
+    sheet_table.bind(result, "detail")
+    assert item["conditions"] == [0, 1, 3]
+    assert item["condition_units"] == [dict(source=0, text="MPa")]
+    assert item["units"] == [dict(source=5, text="mm")] and not item["unit_conflict"]
+    boxes[2] = (boxes[2][0], "60")
+    assert not sheet_table._subheading(cells, cells[0], cells[-1], "detail", boxes)
+
+
+def test_damaged_frequency_suffix_cannot_assign_the_row_unit_to_power():
+    result, item = data()
+    result["spans"][3]["detail"] = [4]
+    boxes = result["detail"]["boxes"]
+    boxes[4] = ([0.1, 0.45, 0.2, 0.47], "Current, A")
+    boxes[2] = ([0.4, 0.35, 0.5, 0.37], "(50-100) H")
+    sheet_table.bind(result, "detail")
+    assert item["units"] == [dict(source=1, text="VA")]
+    assert "condition_units" not in item

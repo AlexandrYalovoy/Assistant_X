@@ -383,6 +383,154 @@ def _condition_axis(cells, target, boxes):
         )
 
 
+def _series(ids, values, boxes, idx):
+    """Match repeated named setpoints to a stack of readings using their order and relative spacing."""
+
+    def lines(indices):
+        return sheet_links._lines([sheet_links._Token(i, *boxes[i]) for i in indices])
+
+    # Isolated list dashes can be much shorter than text and form their own OCR line.
+    # Only remove a marker well to the left of a named variable, never a numeric sign.
+    labels = [
+        i
+        for i in ids
+        if boxes[i][1].strip() not in ("-", "\u2013", "\u2014")
+        or not any(
+            boxes[j][1][:1].isalpha()
+            and boxes[j][0][0] - boxes[i][0][2] > 0.04
+            and boxes[j][0][1] <= sum(boxes[i][0][1::2]) / 2 <= boxes[j][0][3]
+            for j in ids
+        )
+    ]
+    rows, numbers = lines(labels), lines(values)
+    count = len(numbers)
+    if count < 3 or len(rows) <= count or not all(len(r) == 1 and sheet_links.NUMBER.fullmatch(r[0].text) for r in numbers):
+        return
+    heading = [t for row in rows[:-count] for t in row]
+    title = " ".join(t.text for t in heading)
+    measured = _measurements(heading[-1].text)
+    if "," not in title or len(measured) != 1 or not title.endswith(measured[0]):
+        return
+    offsets, names, units, matches = [], set(), set(), []
+    selected_unit = None
+    for row, number in zip(rows[-count:], numbers):
+        text = " ".join(t.text for t in row)
+        match = re.fullmatch(r"[-\u2013\u2014]?\s*([^\W\d_][^\W\d]{0,5}),?\s+(\d+(?:[.,]\d+)?)\s*([^\W\d_]{1,5})", text)
+        if not match:
+            return
+        name, _, unit = match.groups()
+        # Fold visual equivalents only to compare repeated labels. Keep the printed words in evidence.
+        names.add(name.replace("_", "").translate(str.maketrans("\u0420\u0443", "Py")))
+        units.add(unit.translate(str.maketrans("\u041c\u0420\u0410", "MPA")))
+        offsets.append(max(row, key=lambda t: t.height).y - number[0].y)
+        if not _measurements(unit.translate(str.maketrans("M", "\u041c"))) and not _measurements(unit):
+            return
+        if number[0].index == idx:
+            selected_unit = unit
+            matches = [t.index for t in row]
+    if len(names) != 1 or len(units) != 1 or not matches:
+        return
+    spacing = min(b[0].y - a[0].y for a, b in zip(numbers, numbers[1:]))
+    if max(map(abs, offsets)) > spacing * 0.65 or max(offsets) - min(offsets) > spacing * 0.25:
+        return
+    return dict(
+        row_keys=[t.index for t in heading] + matches,
+        conditions=matches,
+        condition_units=[dict(source=matches[-1], text=selected_unit)],
+        units=[dict(source=heading[-1].index, text=measured[0])],
+    )
+
+
+def _screen_context(link, boxes, owners):
+    """Do not borrow a distant label, a class letter or an unscoped unit above a broken header."""
+    x = boxes[link["source"]][0][0]
+    distant = {i for i in link.get("left", []) if x > 0.65 and x - boxes[i][0][2] > 0.45 and i not in owners}
+    if distant:
+        for key in ("left", "row_keys", "continuation", "group"):
+            if key in link:
+                link[key] = [i for i in link[key] if i not in distant]
+    kept = []
+    for u in link.get("units", []):
+        i = u["source"]
+        standalone = boxes[i][1].strip() == u["text"]
+        tag = u["text"] in ("A", "\u0410", "V", "\u0412") and re.search(r"\b[A\u0410V\u0412]-\d", boxes[i][1])
+        uncertain_power = u["text"] in ("\u043c/\u0447", "m/h") and not re.search(
+            r"(?i)\u0441\u043a\u043e\u0440\u043e\u0441\u0442|speed|velocity",
+            " ".join(boxes[j][1] for j in link.get("left", [])),
+        )
+        if uncertain_power:
+            link["check_power"] = True
+        if (
+            uncertain_power
+            or tag
+            or i in distant
+            or (
+                standalone
+                and i in link.get("above", [])
+                and (u["text"] in ("A", "\u0410", "V", "\u0412") or (link["source"] in owners and i not in owners))
+            )
+        ):
+            link.setdefault("unscoped_units", []).append(u)
+        else:
+            kept.append(u)
+    link["units"] = kept
+
+
+def _row_units(left, target, boxes, view):
+    """Read an explicit comma-delimited unit from a parameter label, never a neighboring value."""
+    for cell in left[:2]:
+        if cell["bounds"][::2] != target["bounds"][::2]:
+            return []
+        ids = cell[view]
+        title = " ".join(boxes[i][1] for i in ids)
+        if sheet_links.NUMBER.fullmatch(title):
+            continue
+        if not re.search(r"[^\W\d_]{2,}", title) or "," not in title or re.search(r"\d\s*[,.-]?\s*\d", title):
+            return []
+        tail = title.split(",", 1)[1].strip()
+        options = [dict(source=i, text=s) for i in ids for s in _measurements(boxes[i][1])]
+        if (
+            len(options) == 1
+            and tail.startswith(options[0]["text"])
+            and not re.search(r"[/?\u00b7*]", tail[len(options[0]["text"]) :])
+        ):
+            return options
+        return []
+    return []
+
+
+def _subheading(cells, parent, target, view, boxes):
+    """Retain a numeric subheading only under a named axis and across a complete set of siblings."""
+    _, start, end, stop = parent["bounds"]
+    if stop - start < 2 or target["bounds"][0] <= end + 1:
+        return []
+    names = [c for c in cells if c["bounds"][0] <= end + 1 <= c["bounds"][2] and c["bounds"][3] < start]
+    name = " ".join(boxes[i][1] for i in parent[view])
+    dimensions = [c for c in names if re.search(r"(?i)\bDN\b", " ".join(boxes[i][1] for i in c.get(view, ())))]
+    if not dimensions and not re.search(
+        r"(?i)\b(?:variants?|options?|\u0432\u0430\u0440\u0438\u0430\u043d\u0442\w*|\u043f\u0440\u0438 \u043a\u043e\u044d\u0444\u0444\u0438\u0446\u0438\u0435\u043d\u0442\u0430\u0445)\b",
+        name,
+    ):
+        return []
+    values = {}
+    for c in cells:
+        i, j, k, l = c["bounds"]
+        ids = c.get(view, [])
+        if (
+            i == k == end + 1
+            and start <= j == l <= stop
+            and len(ids) == 1
+            and sheet_links.NUMBER.fullmatch(boxes[ids[0]][1])
+        ):
+            values[j] = ids[0]
+    if len({boxes[i][1] for i in values.values()}) != stop - start + 1:
+        return []
+    a, b = target["bounds"][1::2]
+    if a != b or a not in values:
+        return []
+    return [i for c in dimensions for i in c[view]] + [values[a]]
+
+
 def bind(result, view):
     """Retain word references at a single scale. A printed condition is not the measured unit."""
     boxes = result[view]["boxes"]
@@ -395,6 +543,7 @@ def bind(result, view):
         idx = link["source"]
         if link["kind"] != "number":
             continue
+        _screen_context(link, boxes, owners)
         target = owners.get(idx)
         if not target:
             continue
@@ -402,6 +551,10 @@ def bind(result, view):
         levels = _levels(band, target, view, boxes)
         row, col, end, _ = target["bounds"]
         left = [c for c in band if c["bounds"][0] <= row <= end <= c["bounds"][2] and c["bounds"][3] < col and c.get(view)]
+        if not levels and len(target[view]) >= 3 and left and left[0]["bounds"][::2] == [row, end]:
+            if series := _series(left[0][view], target[view], boxes, idx):
+                link.update(series)
+                continue
         # Keep a row identifier apart from cells with multiple text lines.
         keys = []
         label = _row_label(left[0][view], target[view], boxes, idx) if left else None
@@ -441,9 +594,11 @@ def bind(result, view):
         link["column_levels"] = levels
         units = []
         conditions = []
+        row_units = _row_units(left, target, boxes, view)
+        axis = _subheading(band, owners[levels[-1][0]], target, view, boxes)
         for level in reversed(levels):
             title = " ".join(boxes[i][1] for i in level)
-            if re.search(r"\w[\u2013\u2014-]\w", title) and "/" in title:
+            if "/" in title and re.search(r"\w[\u2013\u2014-]\w|[m\u043c](?:\s*\?|\s+\d\s*/)", title):
                 link["check_notation"] = True
                 link["unit_conflict"] = True
                 break
@@ -456,6 +611,34 @@ def bind(result, view):
             units = [dict(source=i, text=unit) for i in level for unit in _measurements(boxes[i][1])]
             if units:
                 break
+        if axis:
+            link["column_levels"] = [*levels, axis]
+            conditions.extend(axis)
+        if row_units and not link.get("check_notation"):
+            # A number with a unit in the parent can specify the operating point for several parameters.
+            header = " ".join(boxes[i][1] for i in levels[-1])
+            operating_point = axis and len(units) == 1 and re.search(r"\d\s*" + re.escape(units[0]["text"]) + r"\b", header)
+            if (not units and (not conditions or axis)) or operating_point:
+                if operating_point:
+                    conditions = levels[-1] + conditions
+                    link["condition_units"] = units
+                    # Clear only a conflict fully explained by the two distinct roles.
+                    evidence = {(u["source"], u["text"]) for u in row_units + units}
+                    if (
+                        len(evidence) == 2
+                        and evidence == {(u["source"], u["text"]) for u in link["units"]}
+                        and not link["check_power"]
+                    ):
+                        link["unit_conflict"] = False
+                units = row_units
+            elif (
+                len(units) == 1
+                and units[0]["source"] in levels[-1]
+                and not conditions
+                and re.search(r"\d", header)
+                and not any(unit["text"] == row_units[0]["text"] for unit in units)
+            ):
+                units = units + row_units
         if not units and not link.get("check_notation"):
             units = _nearby_unit(band, target, boxes)
         if not units and not conditions and not link.get("check_notation") and label:
@@ -475,4 +658,5 @@ def bind(result, view):
             link["unit_candidates"] = units
             units = []
         link["units"] = units
+        _screen_context(link, boxes, owners)
         link["check_power"] |= any(re.search(r"[23\u00b2\u00b3]", u["text"]) for u in units)
