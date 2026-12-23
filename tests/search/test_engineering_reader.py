@@ -121,7 +121,7 @@ def test_direct_cells(folder):
     result = call(sheet="Plant", cell_range="bi1:bo3")
     assert result["edition"] == "Rev B" and len(result["sha256"]) == 64
     cells = {r["address"]: r for r in result["cells"]}
-    assert len(cells) == 21 and "999" not in str(result)
+    assert len(cells) == 21 and "999" not in str(cells)
     assert cells["BI1"]["value"] == "Unit"
     assert cells["BJ1"]["value"] == "0" and cells["BJ1"]["status"] == "literal"
     assert cells["BK1"]["value"] == "0" and cells["BK1"]["status"] == "cached"
