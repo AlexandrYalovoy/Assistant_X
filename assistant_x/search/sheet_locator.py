@@ -5,7 +5,7 @@
 import re
 
 from assistant_x.core.lang import homoglyphs
-from assistant_x.search import sheet_evidence as evidence
+from assistant_x.search import sheet_evidence as evidence, sheet_keys
 from assistant_x.search.project_lookup import DATE, PART, _support, _words
 from assistant_x.search.source_identity import QUOTED
 
@@ -68,13 +68,31 @@ def _drawing_title(lib, query, ids, filters):
             or keys[0] not in PART_CODE.findall(title.casefold())
         ):
             continue
-        if not all(name.casefold() in title.casefold() for name in QUOTED.findall(query)):
+        if not all(
+            name.casefold() in title.casefold()
+            or (circuit and circuit[0] == "cable_rows" and len(_words(name)) >= 2 and _words(name) <= _words(title))
+            for name in QUOTED.findall(query)
+        ):
             continue
         projects = set(DASHED.findall(title.casefold()))
         if dashed and not dashed & projects:
             continue
         remaining = dashed - projects
         if projects & dashed and not tags:
+            if circuit and circuit[0] == "cable_rows" and not remaining:
+                matches.append((code, circuit))
+                continue
+            if (
+                not circuit
+                and parts
+                and len(remaining) == 2
+                and all(len(b) == 1 for _, b in remaining)
+                and not evidence.SHORT.search(query)
+                and not evidence.CABLE.search(query)
+                and not evidence.PLAIN_CABLE.search(query.casefold())
+            ):
+                matches.append((code, ("connection", {homoglyphs(f"{a}-{b}") for a, b in remaining})))
+                continue
             if circuit and circuit[0] == "cable" and len(remaining) <= 1:
                 matches.append((code, circuit))
                 continue
@@ -141,7 +159,7 @@ def _locate(lib, code, query, topical, tags, mode, leads):
     for p, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code]):
         if not text:
             continue
-        if mode in ("cable", "terminal", "positions"):
+        if mode in ("cable", "terminal", "positions", "cable_rows", "connection"):
             section = homoglyphs(PART_CODE.findall(query.casefold())[0])
             if section not in PART_CODE.findall(homoglyphs(text.casefold())):
                 continue
@@ -231,6 +249,11 @@ def select(lib, query, rows, filters, named, lexical, anchors):
             )
         ):
             return "brief_sheet", short
+        if not PRINTED.search(query) and not GRAPHIC.search(query):
+            if match := sheet_keys.locate(
+                lib, query, ids, filters, named, TABLE.findall(query.casefold()), CATALOG.search(query)
+            ):
+                return match
     if not anchors and not (PRINTED.search(query) or TABLE.search(query) or QUOTED.search(query)):
         from assistant_x.search import manual_passage
 

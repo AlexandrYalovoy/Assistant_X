@@ -217,12 +217,19 @@ RANGE = re.compile(r"(?<![\d.])(\d{1,3}\.\d{1,2})\s*[-\u2013\u2014]\s*(\d{1,3}\.
 CODE = re.compile(r"(?<![\w-])[a-z]{2,5}-\d{1,4}(?![\w-])")
 
 
+PLAIN_CABLE = re.compile(r"(?<![\w.-])(\d{1,3}[a-z\u0430-\u044f])(\d{1,4})(?![\w-]|\.\w)")
+DASHED_UNIT = re.compile(r"(?<![\w-])[^\W\d_]{2,6}-\d(?![\w-]|\.\d)")
+
+
 def circuits(query):
     """Keep dotted cable numbers intact. A bare single digit is not a terminal identifier."""
     folded = homoglyphs(query.casefold())
     cables = set(CABLE.findall(folded))
-    if 2 <= len(cables) <= 6:
+    plain = set(PLAIN_CABLE.findall(folded))
+    if not plain and 2 <= len(cables) <= 6:
         return "cable", cables
+    if not cables and not SHORT.search(query) and 2 <= len(plain) <= 6 and len({prefix for prefix, _ in plain}) == 1:
+        return "cable_rows", {prefix + number for prefix, number in plain}
     short = {(homoglyphs(a.casefold()), b) for a, b in SHORT.findall(query)}
     if len(short) == 2 and len({a for a, _ in short}) == 1:
         return "terminal", short
@@ -231,6 +238,11 @@ def circuits(query):
 
 def circuit_match(mode, keys, text, terms):
     body = homoglyphs(text.casefold())
+    if mode == "cable_rows":
+        labels = {line.split("|")[1].strip() for line in body.splitlines() if line.startswith("|") and line.count("|") >= 5}
+        return keys <= labels and len(_support(terms, text)) >= 3
+    if mode == "connection":
+        return keys <= set(DASHED_UNIT.findall(body)) and len(_support(terms, text)) >= 5
     if mode == "cable":
         return text.count("|") >= 12 and keys <= set(CABLE.findall(body)) and len(_support(terms, text)) >= 4
     if mode == "terminal":

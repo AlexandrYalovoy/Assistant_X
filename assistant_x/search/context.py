@@ -193,7 +193,18 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.insert(
             0, "Possible appendix letter read as a digit. Check both the caption and columns on page_image before quoting."
         )
-    if stats.get("primary_cue") in ("cable_sheet", "terminal_sheet", "positions_sheet"):
+    if stats.get("primary_cue") == "row_key_lead":
+        notes.insert(
+            0,
+            "Possible source only. Verify the caption, row label, inherited cells, units and symbols on page_image. Do not repair OCR silently.",
+        )
+    if stats.get("primary_cue") in (
+        "cable_sheet",
+        "terminal_sheet",
+        "positions_sheet",
+        "cable_rows_sheet",
+        "connection_sheet",
+    ):
         notes.insert(
             0,
             "Possible sheet only. Verify punctuation, both endpoints, the title block and conflicting notes on page_image. Compare cable tags to the journal. Report differences without merging them.",

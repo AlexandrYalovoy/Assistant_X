@@ -391,3 +391,91 @@ def test_short_test_report_needs_caption_model_and_year(sheets):
     assert find(q, anchors=["caption"]) == ("brief_sheet", [2])
     assert not find(q.replace("2023", "2021"), anchors=["caption"])[1]
     assert not find(q.replace("GX300", "GX301"), anchors=["caption"])[1]
+
+
+def test_damaged_table_caption_needs_both_complete_row_keys_and_unique_page(sheets):
+    put, find = sheets
+    q = "Table 6 load moment length compare 432-315-670 and 432-315-770"
+    row = "Table !\n|load|moment|length|432-315-670|432-315-770|units|"
+    put("A", "Mechanical standard", row.replace("-770", "-7708"), row)
+    assert find(q, ["A"], ["caption"]) == ("row_key_lead", [2])
+    assert not find(q, ["A"], year=2020)[1]
+    put("B", "Another standard", row, row)
+    assert not find(q, ["B"])[1]
+    put("C", "Mechanical standard", row.replace("Table !", "Table 8"))
+    assert not find(q, ["C"])[1]
+
+
+def test_level_comparison_prefers_detailed_clause_and_keeps_introduction(sheets):
+    put, find = sheets
+    topic = "delivery quality records testing approval inspection client"
+    q = "Compare V3 and V4 " + topic
+    overview = "V3 V4 " + topic
+    put("A", "Standard", "## Introduction\n" + overview, overview + " V4", overview + " V3 V4")
+    assert find(q, ["A"]) == ("row_key_lead", [3, 1])
+    assert find(q.replace("V4", "V40"), ["A"])[0] != "row_key_lead"
+
+
+def test_fractional_size_requires_full_manual_identifier_on_cover(sheets):
+    put, find = sheets
+    q = "Pump manual PUMP.612/33-04/17 Table 3 PUMP 50/96 pressure power flow"
+    row = "|PUMP 50/96|pressure|power|flow|range|index|"
+    put("A", "Pump manual PUMP", "PU MP.612/33-04/17", row.replace("50/96", "50/960"), row)
+    put("B", "PUMP pressure rating", "PUMP.612/33-04/17", row)
+    assert find(q, anchors=["caption"]) == ("row_key_lead", [3])
+    assert not find(q.replace("-04", "-14"), anchors=["caption"])[1]
+    assert not find(q.replace("50/96", "50/9"), anchors=["caption"])[1]
+
+
+def test_dimension_drawing_requires_type_year_and_both_dimensions(sheets):
+    put, find = sheets
+    title = "AcmeCo Vessel Equipment Catalog 2025"
+    q = '"AcmeCo" vessel equipment catalog 2025 type 3 shell quantity outlets width 1400 2300'
+    row = "Type 3 shell quantity outlets width\n|1400|800|700|1100|\n|2300|1200|600|1700|"
+    put("A", title, row.replace("Type 3", "Type 30"), row)
+    put("C", "AcmeCo Filter Equipment Catalog 2025", row)
+    assert find(q) == ("row_key_lead", [2])
+    assert find(q.replace("2025", "2021"))[0] != "row_key_lead"
+    put("B", title, row)
+    assert find(q)[0] != "row_key_lead"
+
+
+def test_inherited_value_requires_phrase_in_same_row_and_distinct_source(sheets):
+    put, find = sheets
+    q = 'Table 3.2 "Fluid pump stages" handbook mass pressure model 7XYZ 22/5 "As above"'
+    row = "|\u0422XYZ22/5|As above|mass|pressure|rating|material|"
+    put("A", "Fluid pump stages handbook", row.replace("|As", "|\n|As"), row)
+    assert find(q) == ("row_key_lead", [2])
+    assert find(q.replace("22/5", "22/6"))[0] != "row_key_lead"
+
+
+def test_roman_variants_require_a_single_header_row_and_caption(sheets):
+    put, find = sheets
+    q = 'Table 4 "Thermal cycle calculations" manual entropy formula change loss variants I and II'
+    row = "|entropy|formula|change|loss|\n|||1|II|\nTable 4"
+    put("A", "Thermal cycle calculations manual", row.replace("|1|II|", "|1|\n|II|"), row)
+    assert find(q) == ("row_key_lead", [2])
+    assert find(q.replace("Table 4", "Table 40"))[0] != "row_key_lead"
+
+
+def test_plain_cables_must_match_distinct_first_cells_and_same_part(sheets):
+    put, find = sheets
+    title = "PR-253 River Field AB.10.21 Graphic part 3"
+    q = 'PR-253 "River Field" AB.10.21 Graphic part 3 cable length route 6K57 6K58'
+    row = "AB.10.21 cable length route\n|6K57|line|path|30||\n|6\u041a58|line|path|30||"
+    put("A", title, row.replace("6K57", "6.1K57"), row, row.replace("6K57", "port|6K57"))
+    assert find(q) == ("cable_rows_sheet", [2])
+    assert not find(q.replace("part 3", "part 4"))[1]
+    assert not find(q.replace("6K57", "6K5"))[1]
+
+
+def test_connection_requires_both_single_digit_unit_tags_and_section(sheets):
+    put, find = sheets
+    title = "PR-253 River Field AB.10.21 Graphic part 3"
+    q = 'PR-253 "River Field" AB.10.21 Graphic part 3 station terminal switch wiring cabinet cable XL-4 TM-5'
+    body = "AB.10.21 station terminal switch wiring cabinet cable XL-4 \u0422\u041c-5"
+    put("A", title, body.replace("\u0422\u041c-5", "\u0422\u041c-50"), body, body.replace("AB.10.21", "AB.10.23"))
+    assert find(q, anchors=["title"]) == ("connection_sheet", [2])
+    assert not find(q.replace("TM-5", "TM-6"))[1]
+    assert not find(q + " CY9")[1]
+    assert not find(q + " 5.2K77")[1]
