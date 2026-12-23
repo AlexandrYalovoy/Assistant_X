@@ -166,3 +166,45 @@ def test_sheet_focus_does_not_suppress_named_sources_or_alternative_readings():
         out = context.for_agent(dict(result, pages=[review], search=dict(primary_cue=cue)))
         assert out["matches"][0]["text"] == "baseline"
     assert hit["text"] == "baseline"
+
+
+def test_conflicting_caption_is_not_returned_as_evidence(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.setenv("AX_OCR_RERANK", "selective")
+    monkeypatch.setenv("AX_OCR_SEARCH", "test")
+
+    def fragments(query, k, stats, *args, **kwargs):
+        stats["ocr_review"] = 0
+        return [dict(kind="text", code="A", page=1, text="wrong table")]
+
+    monkeypatch.setattr(mcp_server, "find_fragments", fragments)
+    monkeypatch.setattr(lib, "page_text", lambda *_: "Table 2.3\n|wrong|table|data|one|two|three|")
+    out = context.build("Show Table 2.30")
+    assert out["evidence_status"] == "no_pages"
+    assert not out["pages"] and not out["matches"]
+    assert any("different table" in note for note in out["notes"])
+
+
+def test_different_table_caption_does_not_hide_a_supported_continuation():
+    from assistant_x.search.sheet_locator import caption_status
+
+    def status(body, ref):
+        return caption_status(body, ref, "", [], "A")
+
+    text = "Table 3.1\n|sizes|length|weight|type|class|strength|"
+    assert status(text, "3.10") == "conflict"
+    assert status(text, "3.1") == "present"
+    assert status("End of Table 3.10\n" + text, "3.10") == "unconfirmed"
+    assert status(text + "\nTable 3.10", "3.10") == "present"
+    assert status("No caption\n|a|b|c|d|e|f|", "3.10") == "unconfirmed"
+
+
+def test_same_number_cannot_validate_another_source_or_connection():
+    from assistant_x.search.sheet_locator import caption_status
+
+    text = "Table 9 - dimensions of connection XL\n|sizes|length|weight|type|class|strength|"
+    assert caption_status(text, "9", "connection XL", ["A"], "A") == "present"
+    assert caption_status(text, "9", "connection XL", ["B"], "A") == "conflict"
+    assert caption_status(text, "9", "connection XP", ["A"], "A") == "conflict"
+    assert caption_status(text, "9", "connection XL and connection XP", ["A"], "A") == "present"

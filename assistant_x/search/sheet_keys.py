@@ -5,7 +5,7 @@
 import re
 
 from assistant_x.search.project_lookup import _support, _words
-from assistant_x.search.sheet_evidence import SHEET_CAPTION
+from assistant_x.search.sheet_evidence import captions as caption_numbers
 from assistant_x.search.source_identity import QUOTED
 
 SERIAL = re.compile(r"(?<![\w./-])\d{2,5}-\d{2,5}-\d{2,5}(?![\w/-]|\.\d)")
@@ -18,6 +18,78 @@ DIMENSION = re.compile(r"(?<![\w./-])\d{3,5}(?![\w/-]|[.,]\d)")
 VARIANT = re.compile(r"\b[IVX]{1,5}\b")
 GUIDE = re.compile(r"\b(?:manual|\u0440\u0443\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\w*)\b", re.I)
 YEAR = re.compile(r"\b(?:19|20)\d{2}\b")
+
+
+PASSPORT = re.compile(r"\b(?:\u043f\u0430\u0441\u043f\u043e\u0440\u0442\w*|passport)\b", re.I)
+PRODUCT = re.compile(r"(?<![\w-])[A-Z\u0410-\u042f\u0401]{2,6}\d{3,6}(?![\w-])")
+ROW_TAG = re.compile(r"(?<![\w-])([A-Z\u0410-\u042f]{2,6})(\d{2,5})(?![\w-])")
+
+
+def titled_table(lib, ids, filters, query):
+    """Only one eligible volume may contain this caption and match the requested title or passport."""
+    names = QUOTED.findall(query)
+    products = set(PRODUCT.findall(query))
+    if len(names) == 1 and len(_words(names[0])) >= 4 and not any(c.isdigit() for c in names[0]):
+        words = _words(names[0])
+    elif not names and PASSPORT.search(query) and len(products) == 1:
+        words = set()
+    else:
+        return None
+    clause, args = lib._filter_sql(**filters)
+    rows = lib.con.execute(
+        f"""SELECT DISTINCT d.code,d.title FROM chunks c JOIN docs d ON c.code=d.code
+        WHERE c.id IN ({",".join("?" * len(ids))}) AND d.pages BETWEEN 7 AND 320 {clause}""",
+        [*ids, *args],
+    )
+    candidates = []
+    for code, title in rows:
+        if not title:
+            continue
+        if words:
+            if not words <= _words(title):
+                continue
+        elif not PASSPORT.search(title) or not products <= set(PRODUCT.findall(title)):
+            continue
+        candidates.append(code)
+    return candidates if len(candidates) <= 4 else []
+
+
+def caption_hit(lib, query, volumes, ref):
+    # Multiple parts of one manual may share a catalog title. Resolve only a unique caption.
+    if len({c[:7] for c in volumes}) > 1:
+        return None, []
+    located = []
+    for volume in volumes:
+        for number, body in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [volume]):
+            if body and body.count("|") >= 6 and ref in caption_numbers(body):
+                located.append((volume, number, body))
+    if len(located) != 1:
+        return None, []
+    code, number, body = located[0]
+    title, year = lib.con.execute("SELECT title,year FROM docs WHERE code=?", [code]).fetchone()
+    years = set(YEAR.findall(query))
+    if years - {str(year), *YEAR.findall(title), *YEAR.findall(body)}:
+        return None, []
+    terms = _words(query)
+    hits = _support(terms - _support(terms, title) - years, body)
+    if len(hits) < 4 or sum(t.isalpha() for t in hits) < 3:
+        return None, []
+    hit = lib.con.execute("SELECT min(id) FROM chunks WHERE code=? AND page=? AND kind='text'", [code, number]).fetchone()
+    return ("table_sheet", [hit[0]]) if hit and hit[0] is not None else (None, [])
+
+
+def row_tag_lead(query, text):
+    """An O in place of zero may locate a second row only beside an exact sibling."""
+    tags = set(ROW_TAG.findall(query))
+    if len(tags) != 2 or len({prefix for prefix, _ in tags}) != 1:
+        return False
+    rows = {line.split("|")[1].strip() for line in text.splitlines() if line.startswith("|") and line.count("|") >= 5}
+    wanted = {name + number for name, number in tags}
+    missing = wanted - rows
+    if len(missing) != 1:
+        return False
+    key = missing.pop()
+    return any(key[:i] + letter + key[i + 1 :] in rows for i, c in enumerate(key) if c == "0" for letter in ("O", "\u041e"))
 
 
 def _request(query, named, refs, catalog):
@@ -121,12 +193,8 @@ def _match(text, mode, keys, refs, terms):
             return False
         return len({w for w in _support(terms, text) if w.isalpha()}) >= 4
     if mode == "variants":
-        return (
-            refs[0] in SHEET_CAPTION.findall(text.casefold())
-            and _variant_row(text, keys)
-            and len(_support(terms, text)) >= 4
-        )
-    captions = set(SHEET_CAPTION.findall(text.casefold()))
+        return refs[0] in caption_numbers(text) and _variant_row(text, keys) and len(_support(terms, text)) >= 4
+    captions = caption_numbers(text)
     if captions and refs[0] not in captions:
         return False
     rows = [line for line in text.splitlines() if line.startswith("|")]

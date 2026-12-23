@@ -131,6 +131,17 @@ APPENDIX = re.compile(
 SHEET_CAPTION = re.compile(
     r"(?im)^[# *_\t]*(?:table|\u0442\u0430\u0431\u043b\u0438\u0446\u0430)[ \t]+([^\W\d_]?[.]?\d+(?:\.\d+)*)(?![^\W_]|\.\d)"
 )
+# Scans may place the caption after a copyright mark, an HTML underline or the last sentence of a column.
+END_CAPTION = re.compile(
+    r"(?im)(?:^|[.,][ \t]+)[#*_\t \u00a9]*(?:<u>)?(?:table|\u0442\u0430\u0431\u043b\u0438\u0446\u0430)[ \t]+(\d+(?:\.\d+)*)"
+    r"(?=(?:</u>)?[*_ \t]*$|[ \t]+[-\u2013\u2014])"
+)
+
+
+def captions(text):
+    return set(SHEET_CAPTION.findall(text)) | set(END_CAPTION.findall(text))
+
+
 TYPE = re.compile(
     r"\b(?:guidelines|workbook|\u043c\u0435\u0442\u043e\u0434\u0438\u0447\u0435\u0441\u043a\w*\s+\u0443\u043a\u0430\u0437\u0430\u043d\u0438\w*)\b",
     re.I,
@@ -217,6 +228,7 @@ RANGE = re.compile(r"(?<![\d.])(\d{1,3}\.\d{1,2})\s*[-\u2013\u2014]\s*(\d{1,3}\.
 CODE = re.compile(r"(?<![\w-])[a-z]{2,5}-\d{1,4}(?![\w-])")
 
 
+CABLE_HEADER = re.compile(r"\b(?:\u043a\u0430\u0431\u0435\u043b\w*|cable\w*)\b", re.I)
 PLAIN_CABLE = re.compile(r"(?<![\w.-])(\d{1,3}[a-z\u0430-\u044f])(\d{1,4})(?![\w-]|\.\w)")
 DASHED_UNIT = re.compile(r"(?<![\w-])[^\W\d_]{2,6}-\d(?![\w-]|\.\d)")
 
@@ -240,7 +252,8 @@ def circuit_match(mode, keys, text, terms):
     body = homoglyphs(text.casefold())
     if mode == "cable_rows":
         labels = {line.split("|")[1].strip() for line in body.splitlines() if line.startswith("|") and line.count("|") >= 5}
-        return keys <= labels and len(_support(terms, text)) >= 3
+        hits = _support(terms, text)
+        return keys <= labels and (len(hits) >= 3 or (len(hits) >= 2 and CABLE_HEADER.search(text[:300])))
     if mode == "connection":
         return keys <= set(DASHED_UNIT.findall(body)) and len(_support(terms, text)) >= 5
     if mode == "cable":

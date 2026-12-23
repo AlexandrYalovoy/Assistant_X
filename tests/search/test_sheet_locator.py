@@ -479,3 +479,61 @@ def test_connection_requires_both_single_digit_unit_tags_and_section(sheets):
     assert not find(q.replace("TM-5", "TM-6"))[1]
     assert not find(q + " CY9")[1]
     assert not find(q + " 5.2K77")[1]
+
+
+def test_rotated_caption_beats_a_more_verbose_continuation(sheets):
+    put, find = sheets
+    q = "Table 6 external casing diameter width thread profile"
+    put(
+        "A",
+        "Mechanical standard",
+        "\u00a9 Table 6 \u2014 external casing diameter\n|x|x|x|x|x|x|",
+        "End of Table 6 external casing diameter width thread profile\n|y|y|y|y|y|y|",
+    )
+    assert find(q, ["A"]) == ("table_sheet", [1])
+
+
+def test_table_tag_ocr_lead_needs_both_first_cells_and_exact_sibling(sheets):
+    put, find = sheets
+    text = "Table 4 geometry\n|TR28|material|type|size|unit|\n|TR3O|material|type|size|unit|"
+    put("A", "Standard", text)
+    q = "Compare TR28 TR30 Table 4 geometry"
+    assert find(q, ["A"]) == ("row_key_lead", [1])
+    assert not find(q.replace("TR28", "TR27"), ["A"])[1]
+    assert not find(q.replace("TR30", "TR31"), ["A"])[1]
+    assert not find(q.replace("Table 4", "Table 40"), ["A"])[1]
+
+
+def test_volume_caption_requires_source_scope_and_no_tie(sheets):
+    put, find = sheets
+    title = "Calculation of gas compression power losses"
+    q = f'"{title}" Table 7.3 pressure temperature entropy'
+    body = "A second column, Table 7.3\n|pressure|temperature|entropy|value|range|units|"
+    put("A", title, body.replace("7.3", "7.30"), body)
+    assert find(q) == ("table_sheet", [2])
+    assert not find(q, year=2024)[1]
+    put("B", title, body)
+    assert not find(q)[1]
+
+
+def test_passport_needs_exact_model_and_caption_in_one_part(sheets):
+    put, find = sheets
+    q = "Passport MI4550 table 3.2 power current accuracy"
+    body = "# <u>Table 3.2</u>\n|power|current|accuracy|range|rating|units|"
+    put("E-12345", "MI4550 passport", body)
+    put("E-12345-02", "MI4550 passport annex", body.replace("3.2", "3.12"))
+    assert find(q) == ("table_sheet", [1])
+    assert not find(q.replace("4550", "455"), anchors=["caption"])[1]
+    put("E-12345-03", "MI4550 passport appendix", body)
+    assert not find(q, anchors=["caption"])[1]
+
+
+def test_cable_rows_need_explicit_variant_and_heading_for_sparse_matches(sheets):
+    put, find = sheets
+    title = "PR-253 River Field AB.10.21 Graphic part, variant 3"
+    body = "AB.10.21 cable length\n|5K3|line|path|30||\n|5K4|line|path|30||"
+    put("A", title, body)
+    q = 'PR-253 "River Field" AB.10.21 Graphic part 3 cable length 5K3 5K4'
+    assert find(q) == ("cable_rows_sheet", [1])
+    assert not find(q.replace("part 3", "part 2"))[1]
+    assert not find(q.replace("5K4", "5K40"))[1]

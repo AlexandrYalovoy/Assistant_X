@@ -614,6 +614,10 @@ In selective OCR search, a damaged caption can still lead to a page when complet
 
 An undotted cable pair must match separate first cells in the same schedule. Dotted labels remain distinct. A connection search can use two single-digit equipment tags on one sheet with the specified project, part and section. Verify both endpoints and the notes before reporting a connection.
 
+For a single numbered table, balanced selective search checks the whole caption, including decimal suffixes. A matching number in a different designated source or a heading naming another connection type conflicts with the request. Conflicting pages are excluded from the answer context. When the caption cannot be confirmed, inspect the original before citing a row. A continuation, an OCR alternative or a table with a damaged label may still be a useful lead.
+
+A title shared by several parts of a passport needs a unique matching caption. A zero read as a letter in a row identifier is a lead only when a second identifier matches exactly. For cable schedules, check the project section, graphic part or variant and individual row labels together.
+
 The evidence reader uses its own read-only instructions if a follow-up opens a fresh session. It shortens search previews after the third hit. Focused sheet and volume matches keep the selected pages intact and may omit unrelated previews. Named sources, supplements and OCR conflicts retain their previews. Verify publication dates separately from file and catalog metadata.
 
 For one eligible manual in selective search, an explicit list of family and size pairs must agree with the title. A hyphenated variant must occur in full on the page, even when only the family appears in the title. Keep signs and units when matching requested temperatures. A named English section needs both its heading and independent topic matches in the body. Tied pages keep the regular ranking. Check the actual model, revision, exception and operating limits on the original.

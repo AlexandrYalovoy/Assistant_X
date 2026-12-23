@@ -62,6 +62,16 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     lang = m.answer_lang()
     visible = res[:k]  # key norms and foreign supplements may enlarge the internal pool, never the promised budget
     candidates = []
+    rejected = set()
+    named = stats.get("designation") or []
+    table_ref = None
+    table_seen = False
+    if policy.get("selective") and type(stats.get("ocr_review")) is int:
+        from assistant_x.search import sheet_locator
+
+        refs = sheet_locator.TABLE.findall(query.casefold())
+        if len(refs) == 1 and refs[0][0].isdigit() and stats.get("primary_cue") != "appendix_lead":
+            table_ref = refs[0]
     seen = set()
     for r in visible:
         if r.get("kind") in ("card", "card_q") or not r.get("page"):
@@ -117,6 +127,12 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         code, page = r["code"], r["page"]
         body = (r["text"] if r.get("expanded") else m.lib().page_text(code, page)) or ""
         review = r.get("ocr_review")
+        if table_ref and not review:
+            status = sheet_locator.caption_status(body, table_ref, query, named, code)
+            if status == "conflict":
+                rejected.add((code, page))
+                continue
+            table_seen |= status == "present"
         if not body.strip() and not review:
             continue
         evidence = None
@@ -169,6 +185,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     returned_pages = {(p["code"], p["pdf_page"]) for p in page_rows}
     matches = []
     for r in visible:
+        if (r["code"], r.get("page")) in rejected:
+            continue
         item = m.structured_hit(r, query, lang)
         item["text"] = (
             "" if (r["code"], r["page"]) in returned_pages else quotes_mod.window(query, r.get("text") or "")[:700]
@@ -276,6 +294,16 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     if any("ocr_review" in p for p in page_rows):
         notes.append(
             "OCR alternatives are unverified leads. Never quote them as originals. Check numbers, layout and conflicts against the PDF."
+        )
+    if rejected:
+        notes.insert(
+            0,
+            "Excluded pages with a different table number, source or connection type. Verify the caption on the original.",
+        )
+    if table_ref and page_rows and not table_seen:
+        notes.insert(
+            0,
+            "Requested table caption not confirmed. Treat these pages as leads only. Check the original before citing a row.",
         )
     if res and not page_rows:
         notes.append("Matches found, but no supporting page text was returned. Read a source page before citing.")

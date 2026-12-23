@@ -34,7 +34,9 @@ REGISTER = re.compile(
 )
 NODE = re.compile(r"\b(?:node|\u0443\u0437\u0435\u043b)\b", re.I)
 DASHED = re.compile(r"(?<![\w-])([^\W\d_]{2,8})-(\d+)(?![\w-]|\.\d)")
-DRAWING = re.compile(GRAPHIC.pattern + r"\s*(\d{1,3})\b", re.I)
+DRAWING = re.compile(
+    GRAPHIC.pattern + r"(?:\s*,\s*(?:\u0432\u0430\u0440\u0438\u0430\u043d\u0442|variant))?\s*(\d{1,3})\b", re.I
+)
 ROMAN = re.compile(r"\b[IVX]+\b")
 PART_CODE = re.compile(r"(?<!\w)[^\W\d_]{2,6}\.\d{2}(?:\.\d{2})+(?!\w|\.\d)", re.I)
 TAG = re.compile(r"(?<![\w-])[^\W\d_]{2,6}\d{2,6}(?![\w-]|\.\d)")
@@ -156,6 +158,7 @@ def _locate(lib, code, query, topical, tags, mode, leads):
     drawings = {}
     captions = {}
     partial = []
+    row_leads = []
     for p, text in lib.con.execute("SELECT page,substr(text,1,16000) FROM pages WHERE code=?", [code]):
         if not text:
             continue
@@ -212,7 +215,9 @@ def _locate(lib, code, query, topical, tags, mode, leads):
                         if len(hits) >= 2 and sum(t.isalpha() for t in hits) >= 2:
                             scores[p] = max(scores.get(p, 0), len(hits))
             else:
-                heading = refs and refs[0] in evidence.SHEET_CAPTION.findall(text.casefold())
+                heading = refs and refs[0] in evidence.captions(text)
+                if heading and wrong_connection(query, text, refs[0]):
+                    continue
                 if (
                     heading
                     or (refs and refs[0] in TABLE.findall(text.casefold()))
@@ -220,8 +225,18 @@ def _locate(lib, code, query, topical, tags, mode, leads):
                 ):
                     if len(hits := _support(topical, text)) >= 4 and sum(t.isalpha() for t in hits) >= 3:
                         (captions if heading else scores)[p] = len(hits)
+                    elif (
+                        heading
+                        and len(hits) >= 3
+                        and evidence.TABLE_WORD.search(text)
+                        and sheet_keys.row_tag_lead(query, text)
+                    ):
+                        row_leads.append(p)
     if captions:
         return _unique(captions)
+    if len(row_leads) == 1:
+        leads.append("row_key_lead")
+        return row_leads[0]
     if mode == "drawing" and not scores:
         if len(partial) == 1:
             leads.append("signal_lead")
@@ -234,6 +249,37 @@ def _locate(lib, code, query, topical, tags, mode, leads):
                 leads.append("register_lead")
                 return lead
     return _unique(scores)
+
+
+CONNECTION_TYPE = re.compile(
+    r"\b(?i:connection|\u0441\u043e\u0435\u0434\u0438\u043d\u0435\u043d\u0438\w*)\s+([A-Z\u0410-\u042f]{2,6})\b"
+)
+
+
+def wrong_connection(query, text, reference):
+    """Check a stated connection family against the heading, never infer it from a row."""
+    requested = CONNECTION_TYPE.findall(query)
+    if len(requested) != 1:
+        return False
+    actual = {
+        homoglyphs(tag.casefold())
+        for line in text.splitlines()
+        if reference in evidence.captions(line)
+        for tag in CONNECTION_TYPE.findall(line)
+    }
+    return len(actual) == 1 and homoglyphs(requested[0].casefold()) not in actual
+
+
+def caption_status(text, reference, query, named, code):
+    """Retain missing captions and continuations as leads. Reject an explicit conflict."""
+    numbered = evidence.captions(text)
+    if reference in numbered:
+        if (len(named) == 1 and code not in named) or wrong_connection(query, text, reference):
+            return "conflict"
+        return "present"
+    if numbered and text.count("|") >= 6 and reference not in TABLE.findall(text.casefold()):
+        return "conflict"
+    return "unconfirmed"
 
 
 def select(lib, query, rows, filters, named, lexical, anchors):
@@ -282,6 +328,13 @@ def select(lib, query, rows, filters, named, lexical, anchors):
             mode, tags = tags
         else:
             mode = "drawing" if DRAWING.search(query) else "schedule"
+    elif (
+        len(refs := TABLE.findall(query.casefold())) == 1
+        and not PRINTED.search(query)
+        and not CATALOG.search(query)
+        and (volumes := sheet_keys.titled_table(lib, ids, filters, query))
+    ):
+        return sheet_keys.caption_hit(lib, query, volumes, refs[0])
     elif not anchors and (qualified := evidence.qualified_title(lib, ids, filters, query, QUOTED.findall(query), CATALOG)):
         code, mode = qualified
     elif not anchors and CATALOG.search(query) and len(names := QUOTED.findall(query)) == 1:
