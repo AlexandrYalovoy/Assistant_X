@@ -10,6 +10,8 @@ The active index reports 7,671 documents, 370,936 pages and 1,109,139 fragments,
 
 After commits `79765c3` and `71cf051`, Ruff and formatting passed for 415 checked paths. The final fast suite passed 2,392 tests, skipped 3 and deselected 11 in 395.19 s. A focused documentation, privacy and release set passed 135 checks. This closes the first hardening package, not the independent baseline of stage 49.
 
+A subsequent visually reviewed pilot froze 20 new documents: 10 table questions, 5 drawing questions and 5 negative controls. Three direct passes produced 60 records with no search errors. Recall@1 was 33.3% and Recall@2 46.7% on the 15 positive cases. Only 20% of negative controls excluded the forbidden original page. Median latency was 2.270 s and P95 2.489 s; warm-up was 18.918 s. Mean response size was 8,712 characters. Independent validation confirmed all source hashes, exclusions and metric arithmetic. The final 60-question set remains pending.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.

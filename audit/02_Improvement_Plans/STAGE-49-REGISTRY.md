@@ -86,7 +86,7 @@ Record the candidate version, model, client, mode, question, attempt, completene
 
 ## Independent baseline status
 
-The existing 120 questions are regression. New documents, questions and references for the independent set are not frozen yet. Stage 49 cannot be called complete until at least 60 such questions, their parent-code and SHA-256 disjointness, and baseline measurements on an unchanged candidate are recorded.
+The existing 120 questions are regression. A visually reviewed pilot of 20 new documents is now frozen and measured: Recall@1 is 33.3%, Recall@2 is 46.7%, and only 20% of the five negative controls exclude the forbidden original page. This is a direct-retrieval result, not an answer-quality score. Stage 49 cannot be called complete until at least 60 independent questions, their parent-code and SHA-256 disjointness, and baseline measurements on an unchanged candidate are recorded.
 
 Kimi Work plans at least 30 new end-to-end sessions per candidate, evenly covering the three modes. The other clients receive only the shared feedback kit. Environment, versions and test-index generation are recorded in the local stage log separately from public documents.
 

@@ -12,6 +12,10 @@ The installed Kimi Work skill differs from the current repository template in it
 
 Prepare `0.9.0` as a stabilization release. Do not call it `1.0`, rebuild the operating library or merge into `main` before the [release gates](../02_Improvement_Plans/RELEASE-0.9.0.md) pass.
 
+## Independent baseline
+
+The first frozen pilot of 20 new documents exposed substantial generalization risk: Recall@1 is 33.3%, Recall@2 is 46.7%, and four of five negative controls return the original page after its requested caption is changed. Known-question replay therefore cannot be used as a release estimate. A structural cause is visible in the code: caption-conflict exclusion currently depends on the experimental selective route. Independent validation confirmed the source hashes and metric arithmetic. Fix common mechanisms and freeze new cases before further tuning.
+
 ## Reliability of table readings
 
 The [new trial](../05_Results/README.md) recovered six missing boundaries on the earlier pages. Five other cells
