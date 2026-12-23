@@ -8,6 +8,8 @@ The release-hardening branch started from `13ac115`. A local manifest recorded P
 
 The active index reports 7,671 documents, 370,936 pages and 1,109,139 fragments, with base schema 3 and chunk version 5. These are inventory measurements, not a frozen trial snapshot. No live SQLite hash is presented as a test reference. The independent documents, questions, references and baseline retrieval measurements remain pending. Live answer acceptance is limited to Kimi Work; the other clients retain local contract evidence and later colleague feedback.
 
+After commits `79765c3` and `71cf051`, Ruff and formatting passed for 415 checked paths. The final fast suite passed 2,392 tests, skipped 3 and deselected 11 in 395.19 s. A focused documentation, privacy and release set passed 135 checks. This closes the first hardening package, not the independent baseline of stage 49.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.
