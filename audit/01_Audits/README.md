@@ -1,8 +1,16 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 43
+# Audit findings through stage 44
 
 ## Current retrieval status
+
+The [new trial](../05_Results/README.md) exposed false matches when table numbers changed but the topic
+stayed the same. A matching number can also belong to a different standard or connection family.
+The reader now excludes explicit conflicts and warns when a caption is unconfirmed. Verify the page image
+before using a value. The final replay used the cases that guided the fix. Its results cannot establish an
+error rate for unseen material.
+
+## Stage 43 retrieval
 
 All eight missed pages now rank first on the same questions. The first two results on the 100 earlier cases
 were unchanged. This establishes regression coverage on the known sets. Unseen documents, false promotions

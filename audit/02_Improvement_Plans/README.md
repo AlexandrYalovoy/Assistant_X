@@ -1,8 +1,15 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 43
+# Improvement plan after stage 44
 
 ## Next verification
+
+Repeat paired timing tests in alternating order at least three times. Separate index lookup, reranking and
+caption scans. Confirm that legitimate continuations, repeated headers and tables split across columns
+remain accessible. Test new source families and check the exact requested row as well as the page.
+Keep model sessions out of direct retrieval trials.
+
+## Prior plan after stage 43
 
 The eight misses in the [replay](../05_Results/README.md) are closed on known questions. Freeze this version
 before sampling new material. Verify that a stale OCR index is reported and excluded. Test conflicting headings,

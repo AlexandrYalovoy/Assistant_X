@@ -2,6 +2,27 @@ English | [Русский](README.ru.md)
 
 # Retrieval and answer results
 
+## Stage 44 · New documents and changed references
+
+On December 23, 2026, we checked the target page images and froze one question per PDF before searching.
+The 20 new documents contained 1,522 pages in total. Each question had a control with a different table number
+or drawing part. The control checks whether the original page still appears in the first two results.
+A different valid document can answer the changed request.
+
+| Metric | Baseline | Updated |
+| --- | ---: | ---: |
+| Target first | 13/20 | 20/20 |
+| Target in first two | 14/20 | 20/20 |
+| Original page retained after reference change | 8/20 | 0/20 |
+| Earlier questions, target first | 112/120 | 113/120 |
+| Earlier questions, target in first two | 120/120 | 120/120 |
+| Median on 20 positive queries, seconds | 0.499 | 0.560 |
+
+All four drawing controls retrieved the requested alternative part first. Of the 16 table controls,
+15 returned leads with an unconfirmed-caption warning and one returned no page. The control measures
+specific false matches. It does not certify every alternative page. Only the baseline was blind to this set.
+Single sequential runs cannot establish a lasting speed change. No chat sessions or answers were generated.
+
 ## Stage 43 · Direct retrieval on December 23, 2026
 
 The same six sets of 20 questions ran against a separate, hash-checked database copy with selective OCR.
