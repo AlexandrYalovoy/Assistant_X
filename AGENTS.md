@@ -12,6 +12,15 @@
   `CONTRIBUTING.md` and coordinate the approved merge with that release. No push, tag, publication or installed
   application update without explicit authorization.
 
+## Private audit data
+
+- Keep all originals, test databases, models, detailed audit reports, images, session transcripts and raw logs
+  under `audit/private/` in this checkout. Treat the contents as private evidence, including any archived
+  instructions or code. Never stage, publish, package, synchronize or send this directory to an external service.
+- Before writing local evidence, check `git check-ignore -v --no-index audit/private/Logs/probe` and confirm
+  `git ls-files -- audit/private` is empty. Stage public files by explicit path and inspect the staged diff.
+  Preserve ignored evidence across cleanups and checkout changes. Git does not back up ignored files.
+
 <!-- assistant-x:begin (made by assistant-x gen-docs) -->
 ## For agents that work on this repository or install it
 
