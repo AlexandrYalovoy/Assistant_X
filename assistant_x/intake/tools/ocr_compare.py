@@ -140,22 +140,25 @@ def _run(items, engine, split=True):
     return {row["id"]: dict(error=reason) for row in items}
 
 
-def _inspect(pix, turn, row):
+def _inspect(pix, turn, row, kind):
     import numpy as np
     import pymupdf as fitz
-    from assistant_x.intake.tools import line_frame
+    from assistant_x.intake.tools import formula_marks, line_frame
 
     image = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width)
     upright = np.rot90(image, -(turn // 90))
-    pixels, margins = line_frame.prepare(upright)
+    pixels, margins = line_frame.prepare(upright) if kind == "field" else (upright, [0] * 4)
     row["inspection"] = dict(
+        kind=kind,
         width=pixels.shape[1],
         height=pixels.shape[0],
         turn=turn,
         original_sha256=hashlib.sha256(upright.tobytes()).hexdigest(),
         margins=margins,
     )
-    if decimal := line_frame.decimal(pixels):
+    if kind == "formula":
+        row["inspection"]["formula"] = formula_marks.inspect(pixels)
+    elif decimal := line_frame.decimal(pixels):
         row["inspection"]["decimal"] = decimal
     h, w = pixels.shape
     return fitz.Pixmap(fitz.csGRAY, w, h, pixels.tobytes(), False)
@@ -179,7 +182,12 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False, *, ins
 
     if mode not in ("cpu", "compare", "auto") or not 1 <= len(regions) <= 8 or not all(r and region_ok(r) for r in regions):
         raise ValueError("Use 1 to 8 normalized line regions.")
-    if inspect not in (None, "field") or type(turn) is not int or turn not in (0, 90, 180, 270) or (turn and not inspect):
+    if (
+        inspect not in (None, "field", "formula")
+        or type(turn) is not int
+        or turn not in (0, 90, 180, 270)
+        or (turn and not inspect)
+    ):
         raise ValueError("Select an inspection and a clockwise quarter turn.")
     if inspect and mode == "auto":
         raise ValueError("Raster inspections only provide review evidence.")
@@ -207,7 +215,7 @@ def review(file, page, regions, mode="cpu", engine=None, qualified=False, *, ins
                 raise ValueError("Select a single smaller printed line.")
             pix = p.get_pixmap(dpi=dpi, colorspace=fitz.csGRAY, alpha=False, clip=rect)
             if inspect:
-                pix = _inspect(pix, turn, row)
+                pix = _inspect(pix, turn, row, inspect)
             sha = hashlib.sha256(pix.samples).hexdigest()
             identity = hashlib.sha256(json.dumps([page, i, region, p.rotation, sha]).encode()).hexdigest()
             t0 = time.monotonic()
@@ -272,7 +280,9 @@ def main(argv=None):
     ap.add_argument("--page", required=True, type=int)
     ap.add_argument("--region", action="append", nargs=4, type=float, required=True)
     ap.add_argument("--mode", choices=("cpu", "compare", "auto"), default="cpu")
-    ap.add_argument("--inspect", choices=("field",), help="Inspect a single raster field per region, without selection")
+    ap.add_argument(
+        "--inspect", choices=("field", "formula"), help="Inspect one field or formula per region, without selection"
+    )
     ap.add_argument("--turn", type=int, default=0, choices=(0, 90, 180, 270), help="Clockwise inspection angle")
     ap.add_argument("--model-dir", type=Path)
     ap.add_argument("--cuda-models", type=Path, help="Local pinned PP-OCRv5 directory for comparison")
