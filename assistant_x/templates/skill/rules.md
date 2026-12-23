@@ -27,8 +27,9 @@ with every tool apart calls the commands by their own names. The commands:
   citing; a hit marked "Unit" is an article of a journal issue, from that PDF page.
 - `search_library_data(query, k, sections, codes, …)` — the same search as structured JSON: code, PDF and printed pages,
   a ready citation, text and source quality. Prefer it when a program or the client needs fields instead of prose.
-- `verify_answer(answer)` — before the final answer, check that every `[code, …, PDF N]` names an existing page and
-  that each «quote» on the same line as one citation is word for word on that page. It does not prove a paraphrase.
+- `verify_answer(answer)` — check cited pages and verbatim quotes. Correct invalid citations. If
+  `next_action="review_original"`, inspect the original once or report the limitation; never repeat the same check.
+  `ok=false` can mean `needs_review`, not a failed tool call. It does not prove a paraphrase.
 - `read_pages(code, start_page, end_page)` — the text of pages of a document (PDF page numbers, up to 15 at a time).
 - `inspect_page(code, page)` finds geometry. Check the region with `page_image`, passing `pdf_sha256` as `expected_sha256` if available.
 - `read_cells(code)` lists workbooks or sheets. Set workbook, sheet and cell_range (A1, max 100 cells).

@@ -44,9 +44,10 @@ For a factual question, start with `answer_context(query, mode="balanced")` when
 3. Cite every statement as the "Cite:" line gives it, `[code, cl. N, table N, p. N, PDF N]` (Russian labels «п.,
    табл., стр.»); a part not known is left out, never made up; only pages you have read.
 4. Before a quote in quotation marks or a number from a table: `verify_quote(code, page, text)` with the exact words.
-   For a complex design answer with several references, `verify_answer(answer)` checks its page references and the
-   quotes it can associate with one citation; correct every failed item. It is optional for a simple fact and does
-   not prove that a paraphrase is correct.
+   For a complex design answer, `verify_answer(answer)` checks cited pages and quotes. Correct invalid citations. If
+   `next_action="review_original"`, inspect the original once or report the limitation; never repeat the same check.
+   `ok=false` can mean `needs_review`, not a failed tool call. The check is optional for a simple fact and does not
+   prove that a paraphrase is correct.
    "Found word for word" — quote it; "with small differences" — quote the words of the page; "on the neighbouring
    PDF N" — cite that page; "Not found" — read the original or report missing support. Never infer the number.
    For a drawing or table match the edition, caption, object, headers, units and notes. Cite conflicting editions

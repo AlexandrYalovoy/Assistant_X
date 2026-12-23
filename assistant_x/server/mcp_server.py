@@ -698,6 +698,14 @@ def verify_answer(answer: str, calculation: str = "") -> dict:
     if numeric_review:
         warnings.append("Review the value, unit and conditions of any numerical claim extending beyond a verbatim extract.")
     ok = ok and not numeric_review
+    # A numerical or semantic review is not a failed transport call. Give the agent a terminal action instead of
+    # inviting it to repeat the same answer check indefinitely. Preserve the existing conservative `ok` contract.
+    if not citation_ok:
+        next_action, stop_reason = "correct_citations", "citation_or_quote_check_failed"
+    elif numeric_review:
+        next_action, stop_reason = "review_original", "expert_review_required"
+    else:
+        next_action, stop_reason = "answer", None
     return {
         "equations": equations,
         "calculation": checked,
@@ -709,6 +717,9 @@ def verify_answer(answer: str, calculation: str = "") -> dict:
         "citation_checks_ok": citation_ok,
         "status": "ok" if ok else "failed",
         "ok": ok,
+        "next_action": next_action,
+        "stop_reason": stop_reason,
+        "retry_same_input": False,
         "references": refs,
         "quotes": quotes,
         "warnings": list(dict.fromkeys(warnings)),

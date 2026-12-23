@@ -30,6 +30,7 @@ from assistant_x.core.common import (
     skeleton,
     model_text,
     BASE_SCHEMA,
+    CHUNK_VERSION,
     CHUNK_TEXT_SQL,
     PAGES_JOIN_SQL,
     SEARCH_TEXT_SQL,
@@ -172,7 +173,11 @@ class Library:
             self._gap = vector_gap(self.con)  # (without a vector, all): counted once per state of the base
             # base schema 3 (the table pages, fragments as offsets, the exact column of the word index): a base of
             # another schema is built anew, it is never read half-way
-            if meta(self.con, "base_schema") != BASE_SCHEMA or not has_column(self.con, "chunks", "own_text"):
+            if (
+                meta(self.con, "base_schema") != BASE_SCHEMA
+                or meta(self.con, "chunk_version", "1") != CHUNK_VERSION
+                or not has_column(self.con, "chunks", "own_text")
+            ):
                 raise OldBase(
                     f"The search base {os.path.basename(self.cfg['db'])} is of another version of the program: "
                     "build it anew (assistant-x build --full, then assistant-x embed)."

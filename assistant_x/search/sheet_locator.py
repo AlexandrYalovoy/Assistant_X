@@ -277,7 +277,10 @@ def caption_status(text, reference, query, named, code):
         if (len(named) == 1 and code not in named) or wrong_connection(query, text, reference):
             return "conflict"
         return "present"
-    if numbered and text.count("|") >= 6 and reference not in TABLE.findall(text.casefold()):
+    # A strong caption at the start of a line is enough to reject a different requested table even when the PDF text
+    # layer lost every table rule. End markers and pages without a strong caption remain unconfirmed continuations.
+    strong = set(evidence.SHEET_CAPTION.findall(text))
+    if numbered and (strong or text.count("|") >= 6) and reference not in TABLE.findall(text.casefold()):
         return "conflict"
     return "unconfirmed"
 

@@ -186,6 +186,26 @@ def test_conflicting_caption_is_not_returned_as_evidence(lib, monkeypatch):
     assert any("different table" in note for note in out["notes"])
 
 
+def test_conflicting_caption_is_excluded_in_every_normal_mode(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.delenv("AX_OCR_RERANK", raising=False)
+    monkeypatch.delenv("AX_OCR_SEARCH", raising=False)
+
+    def fragments(query, k, stats, *args, **kwargs):
+        return [dict(kind="text", code="A", page=1, text="wrong table")]
+
+    monkeypatch.setattr(mcp_server, "find_fragments", fragments)
+    monkeypatch.setattr(lib, "page_text", lambda *_: "Table 2.3\n|wrong|table|data|one|two|three|")
+    for k, pages in ((3, 1), (4, 2), (8, 5)):
+        out = context.build("Show Table 2.30", k=k, pages=pages)
+        assert out["evidence_status"] == "no_pages"
+        assert not out["pages"] and not out["matches"]
+        assert any("different table" in note for note in out["notes"])
+        quoted = context.build("Show Table 2.30 for the row «TABLE 2.3 — SOURCE DATA»", k=k, pages=pages)
+        assert not quoted["pages"] and not quoted["matches"]
+
+
 def test_different_table_caption_does_not_hide_a_supported_continuation():
     from assistant_x.search.sheet_locator import caption_status
 
@@ -198,6 +218,13 @@ def test_different_table_caption_does_not_hide_a_supported_continuation():
     assert status("End of Table 3.10\n" + text, "3.10") == "unconfirmed"
     assert status(text + "\nTable 3.10", "3.10") == "present"
     assert status("No caption\n|a|b|c|d|e|f|", "3.10") == "unconfirmed"
+
+
+def test_strong_caption_conflict_does_not_need_table_rules():
+    from assistant_x.search.sheet_locator import caption_status
+
+    assert caption_status("TABLE 1 TO SECTION 68.130 — LIST OF SUBSTANCES", "51", "", [], "A") == "conflict"
+    assert caption_status("End of Table 51\nNo further caption", "51", "", [], "A") == "unconfirmed"
 
 
 def test_same_number_cannot_validate_another_source_or_connection():

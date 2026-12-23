@@ -59,7 +59,13 @@ class SectionTracker:
         for no, text in pages:
             hs = {heading_text(l) for l in text.splitlines()} - {None}
             seen.update(hs)
-            if sum(bool(NUM_HEAD_RX.match(h)) for h in hs) >= 8 or TOC_HEADING_RX.search(text):
+            # Plain lists of tables/figures have no Markdown heading. Several caption lines ending in a page number
+            # identify the list itself; one caption with a number is not enough to reject a real table.
+            listed = sum(
+                bool(TOC_LINE_RX.match(_plain(line))) and any(rx.match(line) for rx in DEF_RX.values())
+                for line in text.splitlines()
+            )
+            if listed >= 3 or sum(bool(NUM_HEAD_RX.match(h)) for h in hs) >= 8 or TOC_HEADING_RX.search(text):
                 self.toc.add(no)
         self.running = {h for h, c in seen.items() if c >= 4}
         self.levels, self.plain = {}, []

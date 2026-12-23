@@ -178,6 +178,10 @@ def test_unquoted_quantity_is_unverified_even_with_valid_page(reader):
     result = server.verify_answer("The operating limit is 84 kPa [N-00001, PDF 1].")
     assert result["references"][0]["ok"] and not result["ok"]
     assert result["citation_checks_ok"] and result["claim_status"] == "needs_review"
+    assert result["next_action"] == "review_original" and result["stop_reason"] == "expert_review_required"
+    assert not result["retry_same_input"]
+    invalid = server.verify_answer("Missing page [N-00001, PDF 999]")
+    assert invalid["next_action"] == "correct_citations" and not invalid["retry_same_input"]
     for token in ("«84»", "[84]", "84 MPa"):
         assert not server.verify_answer(f"Limit {token} [N-00001, PDF 1].")["ok"]
 

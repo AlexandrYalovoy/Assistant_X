@@ -198,3 +198,24 @@ def test_a_base_of_markdown_cards_is_built_anew(tmp_path):
     with pytest.raises(OldBase, match="build it anew"):  # the search does not read it half-way either
         Library(cfg)
     run(path, "--full")
+
+
+def test_old_caption_fragment_rules_require_a_full_rebuild(tmp_path):
+    from assistant_x.search.retrieval import Library, OldBase
+
+    path = make_library(str(tmp_path / "Библиотека"))
+    run(path)
+    cfg = common.load_config(path)
+    con = common.connect(cfg["db"])
+    con.execute("UPDATE meta SET value='1' WHERE key='chunk_version'")
+    con.commit()
+    con.close()
+    with pytest.raises(SystemExit, match="fragments of version"):
+        run(path)
+    with pytest.raises(OldBase, match="build it anew"):
+        Library(cfg)
+    run(path, "--full")
+    cfg = common.load_config(path)
+    con = common.connect(cfg["db"], readonly=True)
+    assert con.execute("SELECT value FROM meta WHERE key='chunk_version'").fetchone()[0] == common.CHUNK_VERSION
+    con.close()

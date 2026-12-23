@@ -9,7 +9,7 @@ One local command searches, reads the best full pages and returns compact JSON: 
 page bodies with ready citations, source quality and search notes. balanced is the default; deep allows more pages.
 """
 
-import argparse, json
+import argparse, json, re
 
 from assistant_x.core import env
 from assistant_x.core.formats import escape_marker, page_marker
@@ -66,12 +66,14 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     named = stats.get("designation") or []
     table_ref = None
     table_seen = False
-    if policy.get("selective") and type(stats.get("ocr_review")) is int:
-        from assistant_x.search import sheet_locator
+    from assistant_x.search import sheet_locator
 
-        refs = sheet_locator.TABLE.findall(query.casefold())
-        if len(refs) == 1 and refs[0][0].isdigit() and stats.get("primary_cue") != "appendix_lead":
-            table_ref = refs[0]
+    # A quoted source row may itself mention another table. Only the unquoted request identifies the requested table.
+    unquoted = re.sub(r'«[^»\n]*»|“[^”\n]*”|"[^"\n]*"', " ", query)
+    refs = sheet_locator.TABLE.findall(unquoted.casefold())
+    if len(refs) == 1 and refs[0][0].isdigit() and stats.get("primary_cue") != "appendix_lead":
+        # Explicit caption conflicts are unsafe in every mode, not only in the experimental selective route.
+        table_ref = refs[0]
     seen = set()
     for r in visible:
         if r.get("kind") in ("card", "card_q") or not r.get("page"):

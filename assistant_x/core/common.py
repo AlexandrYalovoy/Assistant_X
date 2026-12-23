@@ -509,8 +509,9 @@ def model_text(title, heading, text, table_rows=False):
 # 2: fragments carry the heading of their section; 3: short fragments joined, long tables and texts cut with overlap;
 # 4: fragments are offsets into the page text, the overlap and the repeated header only lead their search text;
 # 5: a card is a fragment per language and one of its questions (card.search_texts).
+# 6: plain caption lists are excluded from the actual table and figure locations (textmap.SectionTracker).
 # An older base needs build_index.py --full
-CHUNK_VERSION = "5"
+CHUNK_VERSION = "6"
 
 
 # running headers and footers: a line among the first or the last RUNNING_EDGE lines of a page that stands there on

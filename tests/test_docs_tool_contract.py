@@ -85,7 +85,7 @@ def calls(text, tools):
         args = balanced(text, m.end() - 1)
         if args:
             yield m[1], keys_of(args), m.start()
-    for m in re.finditer(r'action\s*=\s*"(\w+)"', text):  # library(action="read_pages", args={...})
+    for m in re.finditer(r'(?<!\w)action\s*=\s*"(\w+)"', text):  # library(action="read_pages", args={...})
         rest = text[m.end() : m.end() + 400]
         a = re.match(r"\s*,\s*args\s*=\s*\{", rest)
         yield "@" + m[1], keys_of(balanced(rest, rest.index("{"), "{", "}")) if a else set(), m.start()
@@ -125,3 +125,4 @@ def test_the_parser_of_the_calls_finds_a_stale_name(schema):
     assert ("read_pages", frozenset({"code", "start", "end_page"})) in got
     assert ("@search_library", frozenset({"q"})) in got
     assert json.dumps(sorted(schema["read_pages"])) == json.dumps(["code", "end_page", "start_page"])
+    assert not list(calls('next_action="review_original"', schema))

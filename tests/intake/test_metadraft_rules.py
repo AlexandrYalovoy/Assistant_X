@@ -8,6 +8,7 @@ import json
 
 import pytest
 
+from assistant_x.core import textmap
 from assistant_x.core.formats import natural_key
 from assistant_x.intake import build, meta_schema, metadraft, prepare
 from assistant_x.intake.state import State
@@ -89,6 +90,21 @@ def test_contents_without_picture_names_and_with_chapter_titles():
         "Глава 2. Осушка природного газа",
         "Глава 3. Очистка газа от сероводорода",
     ]
+
+
+def test_plain_caption_list_is_not_used_as_actual_table_locations():
+    pages = [
+        (
+            1,
+            "List of tables\nTable 1 Types of Capacitors . . . . 13\n"
+            "Table 2 Types of Transformers . . . . 21\nTable 3 Types of Reactors . . . . 34",
+        ),
+        (2, "Table 1 — Actual measurements\n| Item | Value |\n|---|---|\n| A | 12 |"),
+    ]
+    tracker = textmap.SectionTracker(pages)
+    assert 1 in tracker.toc and 2 not in tracker.toc
+    _, objects = textmap.build(pages)
+    assert objects == {("t", "1"): 2}
 
 
 def test_noisy_contents_left_out():
