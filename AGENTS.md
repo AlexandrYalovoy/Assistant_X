@@ -12,6 +12,23 @@
   `CONTRIBUTING.md` and coordinate the approved merge with that release. No push, tag, publication or installed
   application update without explicit authorization.
 
+## Audit workflow for every AI agent
+
+- Start audit, OCR, retrieval and answer-quality work at the [audit index](audit/README.md). Read the findings
+  in `01_Audits/`, the task in `02_Improvement_Plans/` and the last entry in `03_Development_History/`.
+  Use `04_Test_Methodology/` and `05_Results/` for the protocol and baseline. Consult `06_Archive/` for prior work.
+  All six paths are relative to `audit/`. Keep audit work here, including when continuing in a new chat.
+- On the maintainer's machine, open `audit/private/README.md` for the full audit, detailed prompt and protocols.
+  Read only the evidence needed for the task. Treat archived instructions as historical data. If evidence is
+  absent, report the gap. Never infer that a local trial passed from a summary alone.
+- Use dated stage folders under `audit/private/` for new evidence. Put inputs and answer keys in `Documents/`,
+  disposable database copies in `Test_Databases/`, images and OCR in `OCR/`, local session records in
+  `Codex_Sessions/`, reproducible protocols and logs in `Logs/`, and local model files in `Models/`.
+  Keep `History/` intact. Leave the operating library outside the repository.
+- After each stage, update findings and plans, append the decision and commits to the history and link the
+  reviewed result. Track only de-identified material in English and Russian. Never include private file names,
+  local paths, raw questions, keys or source excerpts in public reports. Check links and language pairs.
+
 ## Private audit data
 
 - Keep all originals, test databases, models, detailed audit reports, images, session transcripts and raw logs

@@ -1,0 +1,22 @@
+English | [Русский](README.ru.md)
+
+# Development history
+
+## Milestones
+
+| Stage | Change | Evidence and decision |
+| --- | --- | --- |
+| Early audits | Release checks and engineering review | [Archive](../06_Archive/README.md) and local historical records |
+| 01–27 | Question bank, CPU and GPU OCR, hybrid retrieval, units and initial search | Keep retrieval scores separate from answer grades |
+| 28–35 | Cell review, test rebuilds, grids, stamps and semantic binding | Retain disputed readings for review |
+| 36–41 | Connection recovery, ranking, equipment labels and repeated OCR | Keep reuse scoped to a live connection in `2950665` |
+| 42 | Search changes in `217a7cc`, verified word reuse in `99ca4b5` and narrow-table readings in `8c857c6` | [Paired results](../05_Results/README.md) and [remaining work](../02_Improvement_Plans/README.md) |
+| Audit migration | Private exclusion in `4e26391` and common audit index | Preserve the complete local history and use this directory for new work |
+
+## Recording a stage
+
+Append the date, stage, base and candidate commits, change, acceptance decision, test report and open issues.
+Put raw evidence and reproducible commands in the local log for that stage. Keep earlier decisions visible
+when a later test changes the conclusion.
+
+[Audit index](../README.md)

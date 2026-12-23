@@ -463,6 +463,14 @@ The author is not responsible for the documents and libraries that users load in
 documents belong to their right holders; users are responsible for checking that they may load and use what they load.
 This is in addition to the no-warranty clause of the GNU AGPL.
 
+## Audits and improvement plans
+
+Start with the [audit index](audit/README.md) for the current findings, plan, development history, test
+methodology, results and archive. Contributors and AI agents should read the findings and plan before resuming
+work. Record each step and its reviewed results there. Keep original documents, databases, images, model
+files and raw logs in the ignored `audit/private/` directory. Its local entry point is `audit/private/README.md`.
+Back up private material separately.
+
 The [engineering audit](docs/AUDIT-0.7.2.md) records the release checks, dependency findings and remaining qualification work.
 
 ## AI-assisted development

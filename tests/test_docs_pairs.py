@@ -29,6 +29,13 @@ DOCS = [
     "docs/SKILL_CLIENT.md",
     "docs/COST.md",
     "docs/AUDIT-0.7.2.md",
+    "audit/README.md",
+    "audit/01_Audits/README.md",
+    "audit/02_Improvement_Plans/README.md",
+    "audit/03_Development_History/README.md",
+    "audit/04_Test_Methodology/README.md",
+    "audit/05_Results/README.md",
+    "audit/06_Archive/README.md",
 ]
 FENCE = re.compile(r"^```.*?^```", re.M | re.S)
 LINK = re.compile(r"\]\(([^)\s]+)\)")

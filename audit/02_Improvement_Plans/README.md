@@ -1,0 +1,30 @@
+English | [Русский](README.ru.md)
+
+# Improvement plan after stage 42
+
+## Task prompt for the next stage
+
+Work on a test copy. Read the [open findings](../01_Audits/README.md) and [baseline](../05_Results/README.md).
+On the local machine, use `audit/private/README.md` to locate the detailed prompt, frozen answer key, rankings
+and original page images. If local evidence is unavailable, record the missing inputs before interpreting results.
+
+1. Reproduce the eight misses. For the five missing documents, trace identifiers, fractional model sizes,
+   spelling variants and document families through lexical and vector retrieval. For the three wrong pages,
+   inspect inherited headers, formula indices, adjacent rows and context selection. Record each rank change.
+2. Keep dotted and undotted tags distinct. Test misleading section numbers, crossed wires without a junction,
+   missing conductors and a conflicting schedule. Preserve the printed quantity, its unit and any recalculation
+   separately. Avoid rules tied to a particular file, page or answer.
+3. Measure cold and repeated OCR separately with CPU Tesseract and optional GPU verification. Reduce image size
+   only if headers, units, nearby labels and contradictory sheets remain available. Trace queue time and retries.
+4. Replay six prior sets without the model. Alternate order for at least three paired timing runs. Use 20 unseen
+   multipage documents for the next independent trial under the [test protocol](../04_Test_Methodology/README.md).
+   Include different drawing families and questions with insufficient evidence.
+
+## Acceptance targets
+
+Require 20 complete answers, zero false claims, no missed labeled contradictions and at least 17 first-pair hits.
+Aim for at least 10% lower median latency and uncached input tokens, with no increase in P95. Review both the full
+set and pairs without connection warnings. Verify interruption recovery, source integrity and rollback on a copy
+before requesting approval for any full rebuild.
+
+[Audit index](../README.md)
