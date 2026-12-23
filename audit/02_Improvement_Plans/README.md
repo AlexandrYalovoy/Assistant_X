@@ -1,8 +1,20 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 44
+# Improvement plan after stage 45
 
 ## Next verification
+
+Start from the [field trial](../05_Results/README.md). Preserve the CPU path and raw readings. Measure recovery of
+missing separators, signs and identifiers against a second sample with known alphabets and ambiguous lookalikes.
+Include vertically adjacent values and merged headers. Verify automatic assignment to the correct row, column,
+indicator and unit separately from reading a supplied box. Require zero silently accepted conflicting values.
+
+Test complete fractions, multi-character subscripts and exponents on an independent sample. Count exact expressions,
+incorrect readings and abstentions separately. Include controls with subtraction, line rules and no displaced digits.
+Do not infer connections from cable schedules. Verify topology against actual circuit drawings before claiming support.
+Prioritize accuracy over the stage 44 timing change. Keep model sessions off for direct OCR tests.
+
+## Previous plan after stage 44
 
 Repeat paired timing tests in alternating order at least three times. Separate index lookup, reranking and
 caption scans. Confirm that legitimate continuations, repeated headers and tables split across columns

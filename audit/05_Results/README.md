@@ -1,6 +1,30 @@
 English | [Русский](README.ru.md)
 
-# Retrieval and answer results
+# Retrieval, OCR and answer results
+
+## Stage 45 · Field OCR on the stage 44 documents
+
+On December 23, 2026, we checked the same target page in each of 20 PDFs. The paired columns use 93 manually
+located fields rendered at 300 dpi without PDF text. CPU used Tesseract and GPU used local PP-OCRv5 on CUDA.
+The whole-page test used a separate resolution and includes localization errors.
+
+| Field | Count | CPU before | CPU after | GPU before | GPU after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Table entries | 64 | 32 | 60 | 61 | 62 |
+| Cable schedule fields | 16 | 9 | 16 | 16 | 16 |
+| Title block fields | 8 | 3 | 4 | 8 | 8 |
+| Expressions | 5 | 2 | 2 | 2 | 2 |
+| **Total** | **93** | **46** | **82** | **87** | **88** |
+
+The [scoring rules](../04_Test_Methodology/README.md) allow visual letter equivalents in codes. With that rule,
+whole pages yielded 61/93 on CPU and 86/93 on GPU. No previously correct crop regressed. Requiring the reference
+alphabet reduced the final crop scores to 72/93 and 77/93. Ten of 76 exact engine agreements differed from the
+reference alphabet. Another 15 readings differed between engines and two GPU crops lacked a single usable line.
+
+The inspection found a decimal mark in four sheet numbers, including three missed by CPU. Both engines read two
+arithmetic expressions. A fraction bar, a negative power and five raised or lowered digits helped review three
+other expressions. These cues earned no credit for a complete transcription. No automatic selection, connection
+tracing, new model chats or full-library changes were involved. The same set informed tuning and verification.
 
 ## Stage 44 · New documents and changed references
 

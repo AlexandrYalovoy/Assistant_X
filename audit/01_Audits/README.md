@@ -1,6 +1,17 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 44
+# Audit findings through stage 45
+
+## Accuracy of selected fields
+
+[Paired checks](../05_Results/README.md) found that outer rules and faint edges obscured decimal points and signs.
+Review copies helped Tesseract most. CUDA read more title block fields. The engines agreed on ten drawing labels
+with a different alphabet from the reference. The raster alone cannot settle visually identical letters.
+Keep the original identifier and verify its alphabet against a register before joining records.
+
+The [inspection command](../../docs/INTAKE.md) provides additional evidence without selecting a value.
+Three complex expressions still require image review. Neither automatic field selection nor an unattended
+library rebuild has passed acceptance.
 
 ## Current retrieval status
 

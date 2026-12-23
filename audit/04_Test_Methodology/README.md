@@ -2,6 +2,15 @@ English | [Русский](README.ru.md)
 
 # Test methodology
 
+## Paired OCR on selected regions
+
+Record source and raster hashes. Check the boxes visually before scoring. A whole-page observation must have its
+center and at least 60% of its area inside the target box. Compare the full ordered reading. Test the same upright
+crops before and after changes, excluding native PDF text. Give no partial credit for an expression or a missing
+sign. Ignore spaces, unify dash variants and decimal commas between digits. For technical identifiers also report
+results with and without matching visually identical uppercase Latin and Cyrillic letters. Keep native strings,
+disagreements and geometric evidence separate. Tuning and testing on the same set only establish a regression check.
+
 ## Freeze the inputs
 
 Use a verified test copy. Record the code revisions, model, runtime, OCR engines, hardware and index fingerprints.

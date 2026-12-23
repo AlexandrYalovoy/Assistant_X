@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR and answer quality through stage 44. Stage 44 tests retrieval on new documents and changed references. The last independent answers are from stage 42.
+then check the latest completed step. The current review covers retrieval, OCR and answer quality through stage 45. [Stage 45](05_Results/README.md) compares CPU and GPU OCR on the same documents as stage 44. The last independent answers are from stage 42.
 
 | Section | Contents |
 | --- | --- |
