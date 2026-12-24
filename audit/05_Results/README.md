@@ -28,6 +28,16 @@ On the 60-case set, the v6 baseline produced 180 records with Recall@1 33.3%, Re
 
 On the disjoint 20-case confirmation set, the candidate produced 60 records with Recall@1 60.0%, Recall@2 66.7% and negative clearance 100%. This is 10 of 15 positive cases in the first pair, below the release target. Median latency was 1.424 s and P95 2.631 s. Independent validators checked every metric and key hash. The candidate is therefore a measured improvement, not a release-quality or live-answer acceptance claim. Work is paused at a recorded checkpoint; no background task remains.
 
+Subsequent measured packages through `8aeac76` retained named sources, exact objects, explicit PDF addresses and title pages, bounded named reranking and rejected unconfirmed tables on contents pages. On the 60-case set the final route preserved Recall@1 77.8%, Recall@2 86.7% and negative clearance 100% over 180 records, with no observed regressions against the preceding candidate. Median latency was 0.889 s and P95 2.759 s; it remains slower than the original baseline. Mean response size was 7,962 characters.
+
+A fresh, disjoint final 20-document set then reached 100% positive Recall@1/@2 and 100% negative clearance over 60 records after the contents-page correction. Median latency was 0.933 s and P95 2.380 s. The earlier confirmation result of 10/15 positive pages remains visible as a warning about transferability; a different final set does not erase it. No live finished-answer acceptance was performed.
+
+The same final set with both models explicitly assigned to CPU reached 93.3% Recall@1/@2 and 100% negative clearance. One drawing differed from the GPU result. CPU median latency was 4.641 s and P95 14.349 s. This confirms a functional but costly fallback, not parity with GPU. Independent validators checked all run arithmetic and frozen-key hashes.
+
+A storage review measured about 76.1 GB under `audit`, including 58.9 GB of test databases and 4.59 GB of copied models. The complete v6 snapshot occupies about 45.75 GB; free space was about 138.7 GB at measurement time. No files were deleted or moved. Test evidence is not automatically classified as disposable, and the unrelated user material was left unchanged. Both Python and PowerShell check runners now inspect only tracked Python files.
+
+After the final code change, the full fast suite passed 2,413 tests, skipped 3 and deselected 11 in 414.54 s. Ruff and formatting passed for 397 tracked Python files, and the bilingual documentation, privacy and release checks passed 142 tests. Earlier failures remain recorded in the private evidence. This verifies the measured code package; it does not replace live Kimi Work answer acceptance, restoration/rollback evidence or maintainer approval.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.

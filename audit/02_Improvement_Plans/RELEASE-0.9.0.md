@@ -120,6 +120,6 @@ Run live independent sessions only in Kimi Work. Start each question in a fresh 
 
 ## Immediate next step
 
-Resume from the recorded stage-49 checkpoint. Inspect the remaining candidate misses by retrieval stage, preserve every negative control and reduce named-route latency without weakening reranking. Use a fresh unused holdout for any further tuning. Keep the operating library unchanged, complete the full regression suite before the next code package and do not merge into `main`.
+Complete the recorded final test run, then perform live answer acceptance only in Kimi Work with fresh sessions and frozen references. Preserve the earlier holdout warning, the remaining latency gap and the CPU drawing difference in the candidate review. Demonstrate backup restoration and rollback on an isolated copy. Do not update clients, rebuild the operating library or merge into `main` without separate maintainer approval.
 
 [Audit index](../README.md)
