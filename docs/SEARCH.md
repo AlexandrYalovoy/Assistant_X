@@ -268,8 +268,9 @@ per server start); else 0.5.
   in a part title identify that part too, while plain years and short numbers do not. An explicit caller filter takes precedence. A table, figure, formula or appendix requested outside quotations is also looked up in the
   book map among the named or leading documents. A single explicit PDF page is a filtered address; quoted or multiple
   pages receive no arbitrary priority. Exact object pages keep their place ahead of generic topic norms.
-  Ordinary filters still apply, and the answer context rejects a conflicting table caption. Exact objects retain their
-  order after jurisdiction supplements. When word and dense search lead with the same text page, that page precedes
+  Ordinary filters still apply, and the answer context rejects a conflicting table caption. For a named source, a title-block
+  or sheet-count question includes its first page unless another explicit address exists; it does not add every part.
+  Exact objects retain their order after jurisdiction supplements. When word and dense search lead with the same text page, that page precedes
   generic topic norms without removing them. These cues locate a page; they do not verify its values or layout.
 - Filters: section (the shelf, by its letter, its folder or its name in English or Russian, so "Datasheets" also finds
   "Datasheets and catalogs"), codes, genres (`doc_types`), languages of the documents (`langs`), years, jurisdictions

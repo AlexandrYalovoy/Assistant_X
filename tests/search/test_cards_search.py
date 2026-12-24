@@ -127,6 +127,19 @@ def test_explicit_pdf_page_is_a_filtered_address(lib):
         assert "pdf_pages" not in stats or not stats["pdf_pages"]
 
 
+def test_named_title_block_includes_the_first_page_only_without_another_address(lib):
+    stats = {}
+    res = lib.search("В ГОСТ Р 00001-2024: сколько листов указано в основной надписи?", dense=False, stats=stats)
+    assert stats["title_pages"] == [["N-00001", 1]]
+    assert next(row for row in res if row["kind"] == "text")["page"] == 1
+    stats = {}
+    lib.search("В ГОСТ Р 00001-2024: что указано на PDF-странице 3?", dense=False, stats=stats)
+    assert "title_pages" not in stats and stats["pdf_pages"] == [["N-00001", 3]]
+    stats = {}
+    lib.search("Сколько листов в основной надписи?", dense=False, stats=stats)
+    assert "title_pages" not in stats
+
+
 def test_terms_of_the_cards_are_synonyms(lib):
     q = lib.fts_query("electric submersible pump")
     assert f'"{tokens("ЭЦН")[0]}"' in q

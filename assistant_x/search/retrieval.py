@@ -100,6 +100,12 @@ PDF_PAGE_SERIES_RX = re.compile(
     r"(?:,|and\b|\u0438\b|[-–—])\s*\d{1,5}",
     re.I,
 )
+TITLE_BLOCK_RX = re.compile(
+    r"\b(?:title\s*block|sheet\s*count|number\s+of\s+(?:pages|sheets))\b|"
+    r"\u043e\u0441\u043d\u043e\u0432\u043d\w*\s*\u043d\u0430\u0434\u043f\u0438\u0441|"
+    r"\u0441\u043a\u043e\u043b\u044c\u043a\u043e\s*(?:\u0441\u0442\u0440\u0430\u043d\u0438\u0446|\u043b\u0438\u0441\u0442\u043e\u0432)",
+    re.I,
+)
 DIGIT_RX, LETTER_RX, INNER_RX = re.compile(r"\d"), re.compile(r"[^\W\d_]"), re.compile(r"[-./]")
 QUOTE_RATIO = 0.9  # verify_quote: a place this similar to the quote (difflib) is found with small differences
 MAX_QUOTE = 2000  # verify_quote: characters of a quote it compares (a longer one would hold a thread of the service)
@@ -749,10 +755,19 @@ class Library:
                 if cid and cid not in object_ids:
                     object_ids.append(cid)
                     pdf_pages.append([code, page])
+        title_pages = []
+        if named and not object_ids and TITLE_BLOCK_RX.search(query):
+            for code in named:
+                cid = page_chunk(code, 1)
+                if cid:
+                    object_ids.append(cid)
+                    title_pages.append([code, 1])
         if object_ids:
             stats["object_pages"] = object_pages
             if pdf_pages:
                 stats["pdf_pages"] = pdf_pages
+            if title_pages:
+                stats["title_pages"] = title_pages
             rows.update(self._search_rows([i for i in object_ids if i not in rows]))
             for cid in object_ids:
                 fused.setdefault(cid, 0.0)
