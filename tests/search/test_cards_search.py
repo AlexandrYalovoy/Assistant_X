@@ -140,6 +140,19 @@ def test_named_title_block_includes_the_first_page_only_without_another_address(
     assert "title_pages" not in stats
 
 
+def test_longest_designation_controls_title_page_priority(lib):
+    """A full part designation precedes its parent even when the parent was loaded first."""
+    designation = "ГОСТ Р 00001-2024-А"
+    lib._desig.append((C.designation_key(designation), "N-00002", designation))
+    query = f"В {designation}: сколько листов указано в основной надписи?"
+    assert lib.designations_in(query) == ["N-00002", "N-00001"]
+    stats = {}
+    res = lib.search(query, dense=False, rerank=False, stats=stats)
+    assert stats["title_pages"] == [["N-00002", 1], ["N-00001", 1]]
+    first_text = next(row for row in res if row["kind"] == "text")
+    assert [first_text["code"], first_text["page"]] == ["N-00002", 1]
+
+
 def test_terms_of_the_cards_are_synonyms(lib):
     q = lib.fts_query("electric submersible pump")
     assert f'"{tokens("ЭЦН")[0]}"' in q

@@ -258,6 +258,8 @@ class Library:
             at = q.find(k)
             if at >= 0 and not q[at + len(k) : at + len(k) + 1].isdigit():
                 out.append((code, text))
+        # A full part designation precedes its parent or another prefix collision, independent of database order.
+        out.sort(key=lambda item: len(C.designation_key(item[1])), reverse=True)
         return out
 
     def book_map(self, code, page=None):
@@ -756,12 +758,13 @@ class Library:
                 if cid and cid not in object_ids:
                     object_ids.append(cid)
                     pdf_pages.append([code, page])
-        title_pages = []
+        title_pages, title_ids = [], []
         if named and not object_ids and TITLE_BLOCK_RX.search(query):
             for code in named:
                 cid = page_chunk(code, 1)
                 if cid:
                     object_ids.append(cid)
+                    title_ids.append(cid)
                     title_pages.append([code, 1])
         if object_ids:
             stats["object_pages"] = object_pages
@@ -772,7 +775,8 @@ class Library:
             rows.update(self._search_rows([i for i in object_ids if i not in rows]))
             for cid in object_ids:
                 fused.setdefault(cid, 0.0)
-            object_ids.sort(key=lambda i: -fused[i])
+            if not title_pages:
+                object_ids.sort(key=lambda i: -fused[i])
             order = object_ids + [i for i in order if i not in object_ids]
         sources = []
         if rerank and order and review_path:
@@ -849,6 +853,9 @@ class Library:
                     # Multiple cards with the same designation could fill the entire budget.
                     if len(named) > 1:
                         first = preferred + first
+        if title_ids:
+            # Exact title-block sources keep longest-designation priority after the model scores the same pool.
+            order = title_ids + [i for i in order if i not in title_ids]
         if object_ids and not stats.get("primary_cue"):
             preferred = [i for i in order if i in set(object_ids)]
             order = preferred + [i for i in order if i not in object_ids]
