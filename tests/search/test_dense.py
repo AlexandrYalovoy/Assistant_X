@@ -184,6 +184,22 @@ def test_designation_first_survives_reranking(dense):
     assert "N-00001" not in {r["code"] for r in dense.search(q, k=5, rerank=True, doc_types=["book"])}
 
 
+def test_exact_objects_keep_their_reranked_order(dense, monkeypatch):
+    """Equal object numbers in different sources are ordered by evidence, not by document code."""
+    monkeypatch.setattr(dense.maps, "requested", lambda query, codes: [("N-00001", 3), ("N-00002", 1)])
+    title = dense.doc("N-00002")["title"]
+    monkeypatch.setattr(
+        dense._reranker,
+        "predict",
+        lambda pairs, **k: np.array([10.0 if text.startswith(title) else -10.0 for _, text in pairs]),
+    )
+    stats = {}
+    res = dense.search("Таблица 1: допустимая скорость газа в сепараторе", k=4, rerank=True, stats=stats)
+    assert set(map(tuple, stats["object_pages"])) == {("N-00001", 3), ("N-00002", 1)}
+    first_text = next(row for row in res if row["kind"] == "text")
+    assert (first_text["code"], first_text["page"]) == ("N-00002", 1)
+
+
 def test_rerank_refines_the_fused_order(dense, monkeypatch):
     """final = fused / max(fused) + weight * sigmoid(logit): with weight 0 the reranker changes nothing, with a big
     weight its order wins; it reads the fragment as the vector was made of it (title, heading, search text)."""

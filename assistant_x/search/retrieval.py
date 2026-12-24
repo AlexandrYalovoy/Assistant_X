@@ -693,6 +693,11 @@ class Library:
                 object_pages.append([code, page])
         if object_ids:
             stats["object_pages"] = object_pages
+            rows.update(self._search_rows([i for i in object_ids if i not in rows]))
+            for cid in object_ids:
+                fused.setdefault(cid, 0.0)
+            object_ids.sort(key=lambda i: -fused[i])
+            order = object_ids + [i for i in order if i not in object_ids]
         sources = []
         if rerank and order and review_path:
             if stats.get("source_anchors"):
@@ -769,8 +774,8 @@ class Library:
                     if len(named) > 1:
                         first = preferred + first
         if object_ids and not stats.get("primary_cue"):
-            rows.update(self._search_rows([i for i in object_ids if i not in rows]))
-            order = object_ids + [i for i in order if i not in object_ids]
+            preferred = [i for i in order if i in set(object_ids)]
+            order = preferred + [i for i in order if i not in object_ids]
         order = [i for i in first if i in rows] + [i for i in order if i not in first]
         fill = max_per_doc is None  # the default quota gives way to free places; one asked for holds
         max_per_doc = MAX_PER_DOC if fill else max_per_doc
