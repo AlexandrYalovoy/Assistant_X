@@ -690,8 +690,9 @@ class Library:
                 )
             ]
         self._weigh(query, fused)
-        # the pool before the merging: a document of many close pages must not fill it alone (max 3 per document)
-        order = sorted(fused, key=fused.get, reverse=True)[: max(POOL, k * 4)]
+        # A named source needs a smaller pool: the source is already identified, and the model still reranks its pages.
+        pool = max(8, k * 4) if named else max(POOL, k * 4)
+        order = sorted(fused, key=fused.get, reverse=True)[:pool]
         rows = self._search_rows(order + first)
         order = [i for i in order if i in rows]  # a fragment removed by a rebuild a moment ago
         if len(lists) > 1:

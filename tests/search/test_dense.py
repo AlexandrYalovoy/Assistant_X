@@ -255,6 +255,18 @@ def test_on_a_processor_the_reranker_reads_the_first_candidates_only(dense, monk
     assert seen[-1] > 8 or seen[-1] == len(plain)
 
 
+def test_named_sources_use_a_bounded_reranking_pool(dense, monkeypatch):
+    seen = []
+    monkeypatch.setattr(dense._reranker, "predict", lambda pairs, **k: seen.append(len(pairs)) or np.zeros(len(pairs)))
+    monkeypatch.setattr(dense, "_cuda", True)
+    dense.search("ГОСТ Р 00001-2024: расчёт дебита", k=4, rerank=True)
+    assert seen[-1] <= 16
+    dense.search("ГОСТ Р 00001-2024: расчёт дебита", k=8, rerank=True)
+    assert seen[-1] <= 32
+    dense.search("расчёт дебита", k=4, rerank=True)
+    assert seen[-1] > 16
+
+
 def test_a_page_and_a_document_once(dense):
     res = dense.search("обводнённости продукции сепаратора", k=10, max_per_doc=1)
     assert len({r["code"] for r in res}) == len(res)
