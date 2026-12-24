@@ -213,6 +213,46 @@ def test_conflicting_caption_is_excluded_in_every_normal_mode(lib, monkeypatch):
         assert not quoted["pages"] and not quoted["matches"]
 
 
+def test_unconfirmed_requested_table_is_explicitly_leads_only(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.setattr(
+        mcp_server,
+        "find_fragments",
+        lambda *args, **kwargs: [dict(kind="text", code="A", page=1, text="possible row")],
+    )
+    monkeypatch.setattr(lib, "page_text", lambda *_: "A row without a requested caption\n|a|b|c|d|e|f|")
+    out = context.build("Show Table 51")
+    assert out["evidence_status"] == "leads_only"
+    assert out["requested_object_status"] == "not_confirmed"
+    assert out["next_action"] == "verify_original_or_report_missing"
+    assert out["stop_reason"] == "requested_caption_not_confirmed"
+    assert len(out["pages"]) == 1
+
+
+def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    title = "Detailed metering unit technical description report"
+    rows = [
+        dict(kind="text", code="A", page=1, title=title, text="requested source"),
+        dict(kind="text", code="B", page=2, title="Unrelated engineering handbook", text="other source"),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(
+        lib,
+        "page_text",
+        lambda code, _: "No caption here\n|a|b|c|d|e|f|" if code == "A" else "Table 51\n|a|b|c|d|e|f|",
+    )
+    out = context.build(f"Show Table 51 in {title}")
+    assert out["source_scope"] == "named_title" and out["source_scope_conflicts"] == 1
+    other = next(page for page in out["pages"] if page["code"] == "B")
+    assert other["source_check"] == "named_title_mismatch"
+    assert "named_source_mismatch" in other["risks"]
+    assert out["evidence_status"] == "leads_only"
+    assert out["requested_object_status"] == "not_confirmed"
+
+
 def test_different_table_caption_does_not_hide_a_supported_continuation():
     from assistant_x.search.sheet_locator import caption_status
 

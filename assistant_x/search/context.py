@@ -14,7 +14,7 @@ import argparse, json, re
 from assistant_x.core import env
 from assistant_x.core.formats import escape_marker, page_marker
 from assistant_x.search.evidence import risks
-from assistant_x.search.project_lookup import paired_tax_totals, tax_arithmetic, unconfirmed_attachment_dates
+from assistant_x.search.project_lookup import paired_tax_totals, tax_arithmetic, title_in_query, unconfirmed_attachment_dates
 from assistant_x.search.source_identity import identity_check
 
 MODES = {"fast": (3, 1, 12000), "balanced": (4, 2, 24000), "deep": (8, 5, 40000)}
@@ -37,6 +37,26 @@ def excerpt(query, body, hit, budget):
         at = next((m.start() for m in quotes.WORD.finditer(body) if any(m[0].lower().startswith(s) for s in want)), 0)
     start = max(0, min(len(body) - budget, at - budget // 3))
     return body[start : start + budget]
+
+
+def mark_named_title_scope(query, pages, matches):
+    """Mark other document families when an exact, sufficiently long title identifies the requested source."""
+    families = {
+        row["code"][:7] for row in [*pages, *matches] if row.get("code") and title_in_query(query, row.get("title") or "")
+    }
+    if not families:
+        return set()
+    for row in [*pages, *matches]:
+        if row["code"][:7] in families:
+            continue
+        row["source_check"] = "named_title_mismatch"
+        row["identity_check"] = (
+            "The query contains another document's exact title. Do not transfer values from this page. "
+            "Check the requested source separately."
+        )
+        if "named_source_mismatch" not in row.setdefault("risks", []):
+            row["risks"].append("named_source_mismatch")
+    return families
 
 
 def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light=False):
@@ -129,8 +149,9 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         code, page = r["code"], r["page"]
         body = (r["text"] if r.get("expanded") else m.lib().page_text(code, page)) or ""
         review = r.get("ocr_review")
+        caption_state = None
         if table_ref and not review:
-            status = sheet_locator.caption_status(body, table_ref, query, named, code)
+            caption_state = status = sheet_locator.caption_status(body, table_ref, query, named, code)
             if status == "conflict" or (status == "unconfirmed" and sheet_locator.evidence.contents_page(body)):
                 rejected.add((code, page))
                 continue
@@ -174,6 +195,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 "text": text,
             }
         )
+        if caption_state:
+            page_rows[-1]["requested_caption_status"] = caption_state
         if evidence:
             entry = page_rows[-1]
             entry["ocr_review"] = evidence
@@ -194,7 +217,23 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             "" if (r["code"], r["page"]) in returned_pages else quotes_mod.window(query, r.get("text") or "")[:700]
         )
         matches.append(item)
-    notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible)) if x]
+    named_families = mark_named_title_scope(query, page_rows, matches)
+    source_scope_conflicts = len(
+        {
+            (row["code"], row.get("pdf_page") or row.get("page"))
+            for row in [*page_rows, *matches]
+            if row.get("source_check") == "named_title_mismatch"
+        }
+    )
+    if named_families:
+        notes_title = "The query contains an exact document title. Other document families are out of scope; do not transfer their values."
+    else:
+        notes_title = ""
+    if table_ref and named_families:
+        table_seen = any(
+            page.get("requested_caption_status") == "present" and page["code"][:7] in named_families for page in page_rows
+        )
+    notes = [x for x in (m.common.stale_note(m.lib().cfg), m.search_note(stats, light, query, visible), notes_title) if x]
     notes.extend(dict.fromkeys(f"{p['code']}: {p['publication']['note']}" for p in page_rows if p.get("publication")))
     if stats.get("primary_cue") == "catalog_lead":
         notes.insert(0, "Partial catalog name. Check the manufacturer on the cover. Do not infer a date from metadata.")
@@ -309,9 +348,18 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         )
     if res and not page_rows:
         notes.append("Matches found, but no supporting page text was returned. Read a source page before citing.")
+    evidence_status = "pages_available" if page_rows else "no_pages"
+    contract = {}
+    if table_ref:
+        contract["requested_object_status"] = "confirmed" if table_seen else ("not_confirmed" if page_rows else "no_pages")
+        if page_rows and not table_seen:
+            evidence_status = "leads_only"
+            contract.update(next_action="verify_original_or_report_missing", stop_reason="requested_caption_not_confirmed")
+    if named_families:
+        contract.update(source_scope="named_title", source_scope_conflicts=source_scope_conflicts)
     return {
         "status": "ok" if res else "not_found",
-        "evidence_status": "pages_available" if page_rows else "no_pages",
+        "evidence_status": evidence_status,
         "query": query,
         "matches": matches,
         "pages": page_rows,
@@ -321,6 +369,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         "project_country": m.lib().cfg.get("project_country") or "",
         "page_chars": max_chars - remaining,
         "limits": {"k": k, "pages": pages, "max_chars": max_chars},
+        **contract,
     }
 
 
