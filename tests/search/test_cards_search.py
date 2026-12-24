@@ -82,6 +82,25 @@ def test_filters_of_genre_and_language(lib):
     assert [d["code"] for d in lib.list_docs("журнал")] == ["J-00001"]
 
 
+def test_requested_objects_use_the_book_map_without_quoted_or_unknown_targets(lib):
+    assert lib.maps.requested("Какой дебит указан в таблице 1?", ["N-00001"]) == [("N-00001", 3)]
+    assert lib.maps.requested("Что показано на рисунке 1?", ["N-00001"]) == []
+    assert lib.maps.requested("Проверить пункт 2481", ["N-00001"]) == []
+    assert lib.maps.requested("Процитировать «по таблице 1»", ["N-00001"]) == []
+    stats = {}
+    res = lib.search(
+        "В тестовом стандарте о дебите скважин: какие значения приведены в таблице 1?", dense=False, stats=stats
+    )
+    assert stats["object_pages"] == [["N-00001", 3]]
+    assert next(r for r in res if r["kind"] == "text")["page"] == 3
+    stats = {}
+    lib.search("В тестовом стандарте: таблица 199", dense=False, stats=stats)
+    assert "object_pages" not in stats
+    blocked = {}
+    res = lib.search("ГОСТ Р 00001-2024, таблица 1", dense=False, doc_types=["book"], stats=blocked)
+    assert "N-00001" not in {r["code"] for r in res} and "object_pages" not in blocked
+
+
 def test_terms_of_the_cards_are_synonyms(lib):
     q = lib.fts_query("electric submersible pump")
     assert f'"{tokens("ЭЦН")[0]}"' in q

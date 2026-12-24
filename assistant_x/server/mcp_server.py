@@ -851,7 +851,8 @@ def find_fragments(
     project_country = str(lib().cfg.get("project_country") or "").strip().upper()
     room = jur.room() if jur and not codes else 0
     primary = dict(kw, selective=True) if selective else kw
-    res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes, stats=stats, **primary)
+    named = [] if codes else lib().designations_in(query)
+    res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes or named, stats=stats, **primary)
     exact_project = None
     if bounded and selective and stats.get("primary_cue") == "short_project" and res:
         from assistant_x.search.project_lookup import title_in_query
@@ -868,7 +869,9 @@ def find_fragments(
     # supplement are left out then; a filter of jurisdictions keeps the key norms of those jurisdictions only
     narrowed = scope != "all" or any(flt.get(x) for x in ("doc_types", "langs", "year_from", "year_to"))
     wanted = {x.strip().upper() for x in flt.get("jurisdictions") or []}
-    if not codes and not narrowed and (not sections or "N" in sections):  # the key norms of a design question first
+    if (
+        not codes and not named and not narrowed and not stats.get("object_pages") and (not sections or "N" in sections)
+    ):  # Generic topic norms never displace an explicitly named source or an exact requested object.
         first = key_hits(f"{query} {context}" if context else query)
         if wanted:
             first = [r for r in first if jur and jur.of(r) in wanted]

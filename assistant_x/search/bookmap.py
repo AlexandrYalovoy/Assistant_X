@@ -109,6 +109,29 @@ class Maps:
         ).fetchone()
         return dict(r) if r else None
 
+    def requested(self, query, codes, limit=4):
+        """Exact pages of tables, figures, formulas or appendices explicitly requested outside quotations."""
+        if not self.ok or not codes:
+            return []
+        out = []
+        unquoted = re.sub(r'«[^»\n]*»|“[^”\n]*”|"[^"\n]*"', " ", query)
+        for match in REF_RX.finditer(unquoted):
+            kind, num = ref_kind(match.group("k")), norm(match.group(2))
+            if kind not in KIND_NAME or re.match(r"[\d.\-]", unquoted[match.end() :]):
+                continue
+            marks = ",".join("?" * len(codes))
+            rows = self.con.execute(
+                f"SELECT code,page FROM objects WHERE kind=? AND num=? AND code IN ({marks}) ORDER BY code,page",
+                [kind, num, *codes],
+            )
+            for row in rows:
+                target = (row["code"], row["page"])
+                if target not in out:
+                    out.append(target)
+                if len(out) >= limit:
+                    return out
+        return out
+
     def targets(self, code, page, text, limit=6):
         """[(label, page)] that the references in text lead to, other than the page itself."""
         if not self.ok:

@@ -264,6 +264,11 @@ per server start); else 0.5.
   document first; the terms of the cards (an abbreviation, its name in every language, its expansion) join the synonym
   groups; a fragment inside a chapter of the contents of its card (the table `toc`, with the last page of every entry)
   whose title shares half of the words of the question is raised by a quarter (`[search] toc_boost`).
+- A known designation in the question restricts the primary search to that document and its parts; an explicit caller
+  filter takes precedence. A table, figure, formula or appendix requested outside quotations is also looked up in the
+  book map among the named or leading documents. Exact object pages keep their place ahead of generic topic norms.
+  Ordinary filters still apply, and the answer context rejects a conflicting table caption. These cues locate a page;
+  they do not verify its values or layout.
 - Filters: section (the shelf, by its letter, its folder or its name in English or Russian, so "Datasheets" also finds
   "Datasheets and catalogs"), codes, genres (`doc_types`), languages of the documents (`langs`), years, jurisdictions
   (`jurisdictions`: `doc.jurisdiction` of the cards, `KZ`, `RU`, `US`, `EAEU`, `CIS`, `EU`, `INT`; a document without

@@ -629,6 +629,7 @@ class Library:
         selective = selective and rerank is not True
         rerank = self.want_rerank(query, k) if rerank is None else rerank
         stats["rerank"] = bool(rerank)
+        named = self.designations_in(query)
         lists = [self.word_search(query, **flt)]
         stats["words"] = len(lists[0])
         if dense and (self.dense_error or self._model_mismatch):
@@ -644,7 +645,6 @@ class Library:
         for lst in lists:
             for rank, cid in enumerate(lst):
                 fused[cid] = fused.get(cid, 0) + 1 / (RRF_K + rank)
-        named = self.designations_in(query)
         stats["designation"] = named
         first = []
         if named:  # "GOST 1510-84" in the question: the card of that document first (unless the filters exclude it)
@@ -672,6 +672,27 @@ class Library:
             if rows[i]["kind"] == "text" and toc_like(rows[i]["text"]):
                 fused[i] *= TOC_WEIGHT
         order.sort(key=lambda i: -fused[i])
+        object_ids, object_pages = [], []
+        object_codes = self.with_parts(named) if named else []
+        if not object_codes:
+            for cid in order:
+                code = rows[cid]["code"]
+                if code not in object_codes:
+                    object_codes.append(code)
+                if len(object_codes) >= max(1, k):
+                    break
+        fsql, fargs = self._filter_sql(**flt)
+        for code, page in self.maps.requested(query, object_codes):
+            row = self.con.execute(
+                f"""SELECT c.id FROM chunks c JOIN docs d ON d.code=c.code
+                    WHERE c.code=? AND c.page=? AND c.kind='text' {fsql} ORDER BY c.n LIMIT 1""",
+                [code, page, *fargs],
+            ).fetchone()
+            if row and row[0] not in object_ids:
+                object_ids.append(row[0])
+                object_pages.append([code, page])
+        if object_ids:
+            stats["object_pages"] = object_pages
         sources = []
         if rerank and order and review_path:
             if stats.get("source_anchors"):
@@ -747,6 +768,9 @@ class Library:
                     # Multiple cards with the same designation could fill the entire budget.
                     if len(named) > 1:
                         first = preferred + first
+        if object_ids and not stats.get("primary_cue"):
+            rows.update(self._search_rows([i for i in object_ids if i not in rows]))
+            order = object_ids + [i for i in order if i not in object_ids]
         order = [i for i in first if i in rows] + [i for i in order if i not in first]
         fill = max_per_doc is None  # the default quota gives way to free places; one asked for holds
         max_per_doc = MAX_PER_DOC if fill else max_per_doc

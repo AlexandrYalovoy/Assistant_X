@@ -97,6 +97,11 @@ def test_the_key_pages_come_first_in_search_library(server):
         assert (hits[0]["code"], hits[0]["page"], hits[0].get("key")) == ("N-00001", 2, True)
         assert all(h["page"] != 999 for h in hits)
         assert "[N-00001, PDF 2]" in server.search_library("обводнённости газового фактора", k=3, quotes=True)
+        named = server.find_fragments("ГОСТ Р 00002-2024: что сказано об обводнённости?", 3, {})
+        assert named and {h["code"] for h in named} == {"N-00002"}
+        assert not any(h.get("key") for h in named)
+        explicit = server.find_fragments("ГОСТ Р 00002-2024: обводнённость", 3, {}, codes=["N-00001"])
+        assert explicit and {h["code"] for h in explicit} == {"N-00001"}
     finally:
         os.remove(K.path_of(server.lib().cfg))
 
