@@ -908,8 +908,9 @@ def find_fragments(
         jur and not codes and (jur.asked(query) or project_country)
     ):  # "by ASME", "Kazakh norms": its documents before the key norms too
         res = jur.arrange(res, query, len(res), project_country)
-    elif jur and jur.extra and not codes and not narrowed and not wanted and (not bounded or len(res) < k):
+    elif jur and jur.extra and not codes and not named and not narrowed and not wanted and (not bounded or len(res) < k):
         # Supplements are append-only. A full context would discard them after a second search and model pass.
+        # An explicitly named document is already scoped; do not launch a second global search for other jurisdictions.
         res = res + supplement(query, jur, res, sections, kw)
     if not named and (stats.get("object_pages") or stats.get("pdf_pages")):
         wanted_objects = {tuple(page) for key in ("object_pages", "pdf_pages") for page in stats.get(key, [])}
