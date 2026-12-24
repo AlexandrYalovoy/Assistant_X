@@ -234,6 +234,20 @@ def test_strong_caption_conflict_does_not_need_table_rules():
     assert caption_status("End of Table 51\nNo further caption", "51", "", [], "A") == "unconfirmed"
 
 
+def test_contents_page_cannot_answer_an_unconfirmed_table_request(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.setattr(
+        mcp_server, "find_fragments", lambda *args, **kwargs: [dict(kind="text", code="A", page=3, text="contents")]
+    )
+    monkeypatch.setattr(lib, "page_text", lambda *_: "TABLE CONTENTS\nTABLE\n1\nStandard Finishes")
+    out = context.build("Show Table 51")
+    assert not out["pages"] and not out["matches"]
+    monkeypatch.setattr(lib, "page_text", lambda *_: "TABLE CONTENTS\nTable 1\nStandard Finishes")
+    out = context.build("Show Table 1")
+    assert len(out["pages"]) == 1
+
+
 def test_same_number_cannot_validate_another_source_or_connection():
     from assistant_x.search.sheet_locator import caption_status
 

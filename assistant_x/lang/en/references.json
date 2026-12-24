@@ -2,7 +2,9 @@
   "_comment": "English captions of tables, figures and appendices, the words of references in running text ('see Table 4.2', 'Fig. 3', 'equation (12)', 'clause 5.3'), the words of a table of contents and the letters OCR makes of dot leaders, for the book map (search/bookmap.py, core/textmap.py). Regex pieces.",
   "toc_words": [
     "contents",
-    "table of contents"
+    "table of contents",
+    "table contents",
+    "list of tables"
   ],
   "dot_leader_letters": "eE",
   "ref_num_suffix": "a-z",

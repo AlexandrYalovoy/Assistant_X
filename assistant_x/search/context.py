@@ -131,7 +131,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         review = r.get("ocr_review")
         if table_ref and not review:
             status = sheet_locator.caption_status(body, table_ref, query, named, code)
-            if status == "conflict":
+            if status == "conflict" or (status == "unconfirmed" and sheet_locator.evidence.contents_page(body)):
                 rejected.add((code, page))
                 continue
             table_seen |= status == "present"

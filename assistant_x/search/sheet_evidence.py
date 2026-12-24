@@ -5,6 +5,7 @@
 from itertools import takewhile
 import re
 
+from assistant_x.core import lang
 from assistant_x.core.lang import homoglyphs
 from assistant_x.search.project_lookup import _support, _words
 
@@ -140,6 +141,11 @@ END_CAPTION = re.compile(
 
 def captions(text):
     return set(SHEET_CAPTION.findall(text)) | set(END_CAPTION.findall(text))
+
+
+def contents_page(text):
+    """Recognize an explicit contents/list heading, including OCR that lost dot leaders."""
+    return bool(re.search(rf"(?im)^[# *_\t]*(?:{lang.alt('toc_words')})\s*$", text or ""))
 
 
 TYPE = re.compile(
