@@ -12,9 +12,12 @@ $env:PYTHONUTF8 = "1"
 $env:AX_NO_OPEN = "1"
 $env:PYTHONDONTWRITEBYTECODE = "1"
 Write-Host "ruff..."
-& $py -m ruff check $root
+$tracked = & git -C $root ls-files "*.py" 2>$null
+$targets = @($tracked | ForEach-Object { Join-Path $root $_ })
+if ($targets.Count -eq 0) { $targets = @($root) }
+& $py -m ruff check @targets
 if ($LASTEXITCODE -ne 0) { Write-Host "check: ruff found errors"; exit 1 }
-& $py -m ruff format --check $root
+& $py -m ruff format --check @targets
 if ($LASTEXITCODE -ne 0) { Write-Host "check: files not formatted: python -m ruff format ."; exit 1 }
 Write-Host "tests..."
 # Start-Process joins the arguments with spaces: the ones with a space are quoted here

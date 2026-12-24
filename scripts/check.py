@@ -23,6 +23,15 @@ def pytest_args(fast=False, log="", extra=()):
     return args + list(extra)
 
 
+def ruff_targets():
+    """Check tracked Python sources, not unrelated untracked material beside the project."""
+    try:
+        files = subprocess.check_output(["git", "ls-files", "*.py"], cwd=ROOT, text=True).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return [ROOT]
+    return [os.path.normpath(os.path.join(ROOT, path)) for path in files] or [ROOT]
+
+
 def low_priority(pid):
     try:
         import psutil
@@ -44,8 +53,9 @@ def main(argv=None):
         del argv[i : i + 2]
     env = dict(os.environ, PYTHONUTF8="1", AX_NO_OPEN="1", PYTHONDONTWRITEBYTECODE="1")
     print("ruff...", flush=True)
-    for cmd in (["check", ROOT], ["format", "--check", ROOT]):
-        if subprocess.run([sys.executable, "-m", "ruff", *cmd], env=env).returncode:
+    targets = ruff_targets()
+    for cmd in (["check"], ["format", "--check"]):
+        if subprocess.run([sys.executable, "-m", "ruff", *cmd, *targets], env=env).returncode:
             print("check: ruff found errors" if cmd[0] == "check" else "check: files not formatted: python -m ruff format .")
             return 1
     print("tests...", flush=True)

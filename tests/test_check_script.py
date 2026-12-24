@@ -4,6 +4,7 @@
 same pytest options, --fast, --log FOLDER and the arguments it does not know passed on."""
 
 import importlib.util, os, sys
+from unittest.mock import patch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -22,6 +23,15 @@ def test_the_pytest_options(tmp_path):
     fast = check.pytest_args(fast=True, log=str(tmp_path), extra=["-k", "bridge"])
     assert ["-m", "not slow"] == fast[fast.index("-m", 3) : fast.index("-m", 3) + 2]
     assert "--durations=30" in fast and f"--junitxml={tmp_path / 'junit.xml'}" in fast and fast[-2:] == ["-k", "bridge"]
+
+
+def test_ruff_uses_tracked_python_files_only():
+    check = load()
+    with patch.object(check.subprocess, "check_output", return_value="assistant_x/module.py\ntests/test_module.py\n"):
+        assert check.ruff_targets() == [
+            os.path.join(check.ROOT, "assistant_x", "module.py"),
+            os.path.join(check.ROOT, "tests", "test_module.py"),
+        ]
 
 
 def test_the_powershell_and_the_python_check_agree():
