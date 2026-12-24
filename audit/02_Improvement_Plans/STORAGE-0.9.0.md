@@ -79,6 +79,14 @@ The expected reduction in stored card JSON is about 188 MB on the current snapsh
 5. Reject the candidate on page loss, unconfirmed source changes or new unsupported links.
 6. Update base packages only after migration and reading compatibility pass.
 
+## Priorities and project cleanup
+
+1. **Evidence first:** separate raw CPU/GPU readings, provenance, geometry, review status and table roles. This reduces wrong-answer risk rather than merely saving space.
+2. **Machine contracts next:** add stable `format_kind`, explicit index generations and content-based binding of supplemental OCR to the base.
+3. **Size afterwards:** repeated parent cards account for about 188 MB, only roughly 0.4% of the complete 45.75 GB snapshot. This normalization is useful but is neither the main disk-space reserve nor a promised final saving.
+4. **Cleanup requires explicit approval:** no large tracked junk was found. The local environment, caches, test databases, models and private history serve different purposes; none is deleted automatically. Preserve the three unrelated user objects.
+5. Before future cleanup, give the maintainer concrete paths, sizes, reasons, recoverability and reproducibility impact. Do not offer the current candidate's complete evidence as disposable.
+
 ## Limits
 
 - Identifier normalization must never merge editions or visually similar alphabets without review.

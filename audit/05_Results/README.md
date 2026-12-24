@@ -44,6 +44,10 @@ A new live-acceptance kit was frozen before any retrieval: 30 documents with 15 
 
 The live answer series itself has not run. The current session provides no mechanism to create 30 independent fresh Kimi Work conversations; direct CLI retrieval is not a substitute for finished answers. The live acceptance gate therefore remains open even though the frozen kit is ready.
 
+Commit `4b6c3ab` removes the second global search and reranking pass over supplemental jurisdictions for a question with an explicitly named document. Quality on the 60-case regression set remained unchanged at 77.8% / 86.7% with 100% negative clearance. Across all 180 records, P95 fell from 2.342 to 1.513 s (−35.4%) and mean context size fell by 2.9%; median rose from 0.844 to 0.936 s (+0.092 s). On the final 20, quality remained 100% / 100%, P95 across 60 records fell from 2.578 to 1.394 s (−45.9%), and median changed from 0.923 to 0.948 s. Independent validators passed. The change is retained for tail latency and exclusion of unrelated supplements; further micro-optimization of the small median difference is paused. The formal target of at least a 10% median reduction is not met, and cost per correct live answer remains unmeasured without sessions and actual token usage.
+
+After this change, the full fast suite passed **2,414 tests, skipped 3 and deselected 11 in 425.15 s**; Ruff and formatting passed for 397 tracked Python files. Fresh isolated runs then repeated the complete raster-intake cycle on CPU and in GPU comparison mode: each produced 4 documents, 8 pages, 28 fragments and zero missing vectors. Texts were byte-identical within the pair and against the previous run. GPU checked 2 pages and flagged 2 conflicts; 2 further pages reported `busy`, and Tesseract remained selected in all 4 cases. This demonstrates repeatability on a known regression, not visual OCR correctness or transferability to new documents.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.
