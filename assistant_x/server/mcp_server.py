@@ -870,7 +870,12 @@ def find_fragments(
     narrowed = scope != "all" or any(flt.get(x) for x in ("doc_types", "langs", "year_from", "year_to"))
     wanted = {x.strip().upper() for x in flt.get("jurisdictions") or []}
     if (
-        not codes and not named and not narrowed and not stats.get("object_pages") and (not sections or "N" in sections)
+        not codes
+        and not named
+        and not narrowed
+        and not stats.get("object_pages")
+        and not stats.get("pdf_pages")
+        and (not sections or "N" in sections)
     ):  # Generic topic norms never displace an explicitly named source or an exact requested object.
         first = key_hits(f"{query} {context}" if context else query)
         if wanted:
@@ -905,8 +910,8 @@ def find_fragments(
     elif jur and jur.extra and not codes and not narrowed and not wanted and (not bounded or len(res) < k):
         # Supplements are append-only. A full context would discard them after a second search and model pass.
         res = res + supplement(query, jur, res, sections, kw)
-    if not named and stats.get("object_pages"):
-        wanted_objects = {tuple(page) for page in stats["object_pages"]}
+    if not named and (stats.get("object_pages") or stats.get("pdf_pages")):
+        wanted_objects = {tuple(page) for key in ("object_pages", "pdf_pages") for page in stats.get(key, [])}
         preferred = [r for r in res if (r["code"], r.get("page")) in wanted_objects]
         res = preferred + [r for r in res if (r["code"], r.get("page")) not in wanted_objects]
     # A standard mentioned inside a literal drawing title must not hide that drawing.

@@ -266,7 +266,8 @@ per server start); else 0.5.
   whose title shares half of the words of the question is raised by a quarter (`[search] toc_boost`).
 - A known designation in the question restricts the primary search to that document and its parts; structured identifiers
   in a part title identify that part too, while plain years and short numbers do not. An explicit caller filter takes precedence. A table, figure, formula or appendix requested outside quotations is also looked up in the
-  book map among the named or leading documents. Exact object pages keep their place ahead of generic topic norms.
+  book map among the named or leading documents. A single explicit PDF page is a filtered address; quoted or multiple
+  pages receive no arbitrary priority. Exact object pages keep their place ahead of generic topic norms.
   Ordinary filters still apply, and the answer context rejects a conflicting table caption. Exact objects retain their
   order after jurisdiction supplements. When word and dense search lead with the same text page, that page precedes
   generic topic norms without removing them. These cues locate a page; they do not verify its values or layout.

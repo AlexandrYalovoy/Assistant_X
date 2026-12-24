@@ -94,6 +94,10 @@ def title_identifiers(text):
 
 
 QUOTED_RX = re.compile(r'["«“]([^"«»“”]{2,300})["»”]')  # a phrase in quotes in a question
+PDF_PAGE_RX = re.compile(r"\bPDF\s*[-–—]?\s*(?:page\s*|страниц\w*\s*)?(\d{1,5})\b", re.I)
+PDF_PAGE_SERIES_RX = re.compile(
+    r"\bPDF\s*[-–—]?\s*(?:pages?\s*|страниц\w*\s*)?\d{1,5}\s*(?:,|and\b|и\b|[-–—])\s*\d{1,5}", re.I
+)
 DIGIT_RX, LETTER_RX, INNER_RX = re.compile(r"\d"), re.compile(r"[^\W\d_]"), re.compile(r"[-./]")
 QUOTE_RATIO = 0.9  # verify_quote: a place this similar to the quote (difflib) is found with small differences
 MAX_QUOTE = 2000  # verify_quote: characters of a quote it compares (a longer one would hold a thread of the service)
@@ -717,17 +721,36 @@ class Library:
                 if len(object_codes) >= max(1, k):
                     break
         fsql, fargs = self._filter_sql(**flt)
-        for code, page in self.maps.requested(query, object_codes):
+
+        def page_chunk(code, page):
             row = self.con.execute(
                 f"""SELECT c.id FROM chunks c JOIN docs d ON d.code=c.code
                     WHERE c.code=? AND c.page=? AND c.kind='text' {fsql} ORDER BY c.n LIMIT 1""",
                 [code, page, *fargs],
             ).fetchone()
-            if row and row[0] not in object_ids:
-                object_ids.append(row[0])
+            return row[0] if row else None
+
+        for code, page in self.maps.requested(query, object_codes):
+            cid = page_chunk(code, page)
+            if cid and cid not in object_ids:
+                object_ids.append(cid)
                 object_pages.append([code, page])
+        pdf_pages = []
+        unquoted = QUOTED_RX.sub(" ", query)
+        requested_pdf = (
+            [] if PDF_PAGE_SERIES_RX.search(unquoted) else list(dict.fromkeys(map(int, PDF_PAGE_RX.findall(unquoted))))
+        )
+        if len(requested_pdf) == 1:
+            for code in object_codes:
+                page = requested_pdf[0]
+                cid = page_chunk(code, page)
+                if cid and cid not in object_ids:
+                    object_ids.append(cid)
+                    pdf_pages.append([code, page])
         if object_ids:
             stats["object_pages"] = object_pages
+            if pdf_pages:
+                stats["pdf_pages"] = pdf_pages
             rows.update(self._search_rows([i for i in object_ids if i not in rows]))
             for cid in object_ids:
                 fused.setdefault(cid, 0.0)

@@ -112,6 +112,21 @@ def test_requested_objects_use_the_book_map_without_quoted_or_unknown_targets(li
     assert "N-00001" not in {r["code"] for r in res} and "object_pages" not in blocked
 
 
+def test_explicit_pdf_page_is_a_filtered_address(lib):
+    stats = {}
+    res = lib.search("В тестовом стандарте о дебите скважин: что сказано на PDF-странице 2?", dense=False, stats=stats)
+    assert stats["pdf_pages"][0] == ["N-00001", 2]
+    assert next(row for row in res if row["kind"] == "text")["page"] == 2
+    for query in (
+        "В тестовом стандарте: PDF-страница 99",
+        "Процитировать «PDF-страницу 2»",
+        "Сравнить PDF-страницы 2 и 3",
+    ):
+        stats = {}
+        lib.search(query, dense=False, stats=stats)
+        assert "pdf_pages" not in stats or not stats["pdf_pages"]
+
+
 def test_terms_of_the_cards_are_synonyms(lib):
     q = lib.fts_query("electric submersible pump")
     assert f'"{tokens("ЭЦН")[0]}"' in q
