@@ -60,7 +60,7 @@ Distinguish `other_version`, `replaces`, `amends`, `adopts`, `references` and `m
 
 ## Base schema 4
 
-1. Add `format_kind` as a stable enum from `file.format.kind`; generate display wording only for presentation.
+1. Add `format_kind` as a stable enum from the existing `file.format.kind`; generate display wording only for presentation. Do not create a second independent format vocabulary: the card schema already contains the canonical enum.
 2. Store the main card under a `card_id`; part rows reference it instead of repeating the full JSON.
 3. Keep pages and fragment ranges as verifiable links, with foreign keys where compatible with rebuilding.
 4. Add uniqueness and duplicate prevention for derived records without restricting valid external references.

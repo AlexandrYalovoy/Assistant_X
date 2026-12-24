@@ -64,6 +64,7 @@ Workspace, path, process and intake variables form a separate group. They must n
 - The service accepts only local token-bearing connections. A code-generation change must be detected without mixing old and new answers.
 - `page_image` is limited to 12 million pixels and 2 MiB per image. `read_pages` reads at most 15 pages per call.
 - A review rebuild accepts 1–64 selected sheets; a PDF is limited to 64 MiB and a stored evidence payload to 8 MiB. Such observations never automatically become quotations or search text.
+- `leads_only` means that the requested object is unconfirmed and pages are leads only; `next_action=verify_original_or_report_missing` is terminal, not a reason for identical retries. `named_title_mismatch` prohibits transferring values from another document family.
 
 ## Client acceptance boundaries
 
