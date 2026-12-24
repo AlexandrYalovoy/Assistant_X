@@ -64,6 +64,17 @@ def test_designation_in_the_question_comes_first(lib):
     assert "N-00001" not in {r["code"] for r in lib.search("ГОСТ Р 00001-2024", dense=False, doc_types=["book"])}
 
 
+def test_structured_identifiers_in_part_titles(lib):
+    from assistant_x.search.retrieval import title_identifiers
+
+    title = "Pump station (part 25: instruction 3695-006-15294711-2013, revised 2024)"
+    assert title_identifiers(title) == ["3695-006-15294711-2013"]
+    assert title_identifiers("Annual report 2024") == []
+    key = C.designation_key("3695-006-15294711-2013")
+    lib._desig.append((key, "E-00001-02", "3695-006-15294711-2013"))
+    assert lib.designations_in("What is required by instruction 3695-006-15294711-2013?") == ["E-00001-02"]
+
+
 def test_unit_of_a_journal_issue(lib):
     res = lib.search("Souders-Brown equation gas velocity", dense=False)
     unit = next(r for r in res if r["kind"] == "unit")

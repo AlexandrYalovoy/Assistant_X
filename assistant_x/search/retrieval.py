@@ -81,6 +81,18 @@ RERANK_CPU_TOP = 8  # candidates the reranker reads on a processor (Q3: the whol
 EXACT_ROWS = 100_000  # a filter letting fewer fragments through: exact search over them, even with a FAISS index
 SCORE_STEP = 20_000  # rows scored at once: a block of float32 vectors stays below ~100 MB
 MIN_DESIG_KEY = 5  # shorter designations ("API") are no exact match
+
+
+def title_identifiers(text):
+    """Structured identifiers in a document or part title; plain years and short numbers are excluded."""
+    out = []
+    for token in exact_tokens(text or ""):
+        inner = sum(token.count(mark) for mark in ".-/")
+        if len(token) >= MIN_DESIG_KEY and DIGIT_RX.search(token) and (LETTER_RX.search(token) or inner >= 2):
+            out.append(token)
+    return list(dict.fromkeys(out))
+
+
 QUOTED_RX = re.compile(r'["«“]([^"«»“”]{2,300})["»”]')  # a phrase in quotes in a question
 DIGIT_RX, LETTER_RX, INNER_RX = re.compile(r"\d"), re.compile(r"[^\W\d_]"), re.compile(r"[-./]")
 QUOTE_RATIO = 0.9  # verify_quote: a place this similar to the quote (difflib) is found with small differences
@@ -196,20 +208,28 @@ class Library:
         """From the cards of the base: the designations (exact match) and the terms (synonym groups); each list made
         apart and put in place whole, so a question of another thread meanwhile reads the old one, never half."""
         desig, groups = [], []
-        for r in self.con.execute("SELECT code, card FROM docs WHERE coalesce(parent, '') = ''"):
+        for r in self.con.execute("SELECT code, card, title, parent FROM docs"):
             try:
                 doc = json.loads(r["card"] or "{}").get("doc") or {}
             except ValueError:
                 continue
-            for d in C.all_texts(doc.get("designation")):
+            if not r["parent"]:
+                for d in C.all_texts(doc.get("designation")):
+                    k = C.designation_key(d)
+                    if len(k) >= MIN_DESIG_KEY and re.search(r"\d", k):
+                        desig.append((k, r["code"], d))
+                for t in doc.get("terms") or []:
+                    g = [
+                        tuple(tokens(x))
+                        for x in C.all_texts(t.get("name")) + ([t["expansion"]] if t.get("expansion") else [])
+                    ]
+                    g = list(dict.fromkeys(x for x in g if x))
+                    if len(g) > 1:
+                        groups.append(g)
+            for d in title_identifiers(r["title"]):
                 k = C.designation_key(d)
                 if len(k) >= MIN_DESIG_KEY and re.search(r"\d", k):
                     desig.append((k, r["code"], d))
-            for t in doc.get("terms") or []:
-                g = [tuple(tokens(x)) for x in C.all_texts(t.get("name")) + ([t["expansion"]] if t.get("expansion") else [])]
-                g = list(dict.fromkeys(x for x in g if x))
-                if len(g) > 1:
-                    groups.append(g)
         desig.sort(key=lambda x: -len(x[0]))
         self._desig = desig
         self.syn = self.syn_profile + groups
