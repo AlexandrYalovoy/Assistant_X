@@ -22,6 +22,12 @@ Project inventory found 556 tracked files occupying about 8.5 MB and no tracked 
 
 The final committed package passed Ruff and formatting on 415 checked paths. Its full fast suite passed 2,401 tests, skipped 3 and deselected 11 in 400.54 s. The final documentation, privacy and release set passed 140 checks. This verifies the recorded package, not the unfinished 60-question independent set.
 
+A visually reviewed 60-document key was then frozen before retrieval: 33 ordinary positive, 15 negative and 12 drawing cases. A separate 20-document confirmation key was frozen without overlap by document or source hash. A complete isolated workspace preserved 7,671 documents, 370,936 pages and 1,109,139 fragments. The guarded chunk-6 rebuild took 42.4 minutes, reused 1,107,782 cached vectors, computed 1,357 and ended with zero missing vectors and zero deep-check errors. The ANN build itself took 102 seconds. Neither the operating library nor `main` changed.
+
+On the 60-case set, the v6 baseline produced 180 records with Recall@1 33.3%, Recall@2 40.0%, negative clearance 100%, median 0.694 s and P95 1.622 s. Ablations showed that generic key norms displaced named or exact evidence, while disabling reranking caused six regressions. Commit `bac874b` scopes named-source retrieval and preserves exact book-map objects. Its 180 records reached Recall@1 48.9% and Recall@2 64.4%, with 11 improvements and no regressions; median latency rose to 0.874 s and P95 to 2.583 s. Mean response size fell to 8,312 characters. The focused package passed 202 tests, Ruff and formatting.
+
+On the disjoint 20-case confirmation set, the candidate produced 60 records with Recall@1 60.0%, Recall@2 66.7% and negative clearance 100%. This is 10 of 15 positive cases in the first pair, below the release target. Median latency was 1.424 s and P95 2.631 s. Independent validators checked every metric and key hash. The candidate is therefore a measured improvement, not a release-quality or live-answer acceptance claim. Work is paused at a recorded checkpoint; no background task remains.
+
 ## Stage 48 · Branch review and release readiness
 
 On December 24, 2026, we reviewed `d92ddf0` against `main` at `0ac6435` without live model sessions, a production rebuild or client-setting changes.

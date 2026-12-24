@@ -120,6 +120,6 @@ Run live independent sessions only in Kimi Work. Start each question in a fresh 
 
 ## Immediate next step
 
-Start stage 49 with the mode inventory and independent test plan. Until it is complete, add no OCR heuristics, run no production rebuild and do not merge into `main`.
+Resume from the recorded stage-49 checkpoint. Inspect the remaining candidate misses by retrieval stage, preserve every negative control and reduce named-route latency without weakening reranking. Use a fresh unused holdout for any further tuning. Keep the operating library unchanged, complete the full regression suite before the next code package and do not merge into `main`.
 
 [Audit index](../README.md)
