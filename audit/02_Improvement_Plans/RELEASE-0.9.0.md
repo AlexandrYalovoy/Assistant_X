@@ -120,6 +120,6 @@ Run live independent sessions only in Kimi Work. Start each question in a fresh 
 
 ## Immediate next step
 
-Complete the recorded final test run, then perform live answer acceptance only in Kimi Work with fresh sessions and frozen references. Preserve the earlier holdout warning, the remaining latency gap and the CPU drawing difference in the candidate review. Demonstrate backup restoration and rollback on an isolated copy. Do not update clients, rebuild the operating library or merge into `main` without separate maintainer approval.
+Backup restoration and rollback are now demonstrated on isolated copies. The 30-question kit was frozen before retrieval and distributes `fast`, `balanced` and `deep` evenly; the next mandatory gate is to run every question in a fresh Kimi Work session without hints and retain every interruption. Until that series, continue latency, cost, OCR and storage measurements on copies only, without presenting them as live acceptance. Preserve the earlier holdout warning, remaining latency gap and CPU drawing difference in the candidate review. Do not update clients, rebuild the operating library or merge into `main` without separate maintainer approval.
 
 [Audit index](../README.md)

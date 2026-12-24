@@ -36,7 +36,13 @@ The same final set with both models explicitly assigned to CPU reached 93.3% Rec
 
 A storage review measured about 76.1 GB under `audit`, including 58.9 GB of test databases and 4.59 GB of copied models. The complete v6 snapshot occupies about 45.75 GB; free space was about 138.7 GB at measurement time. No files were deleted or moved. Test evidence is not automatically classified as disposable, and the unrelated user material was left unchanged. Both Python and PowerShell check runners now inspect only tracked Python files.
 
-After the final code change, the full fast suite passed 2,413 tests, skipped 3 and deselected 11 in 414.54 s. Ruff and formatting passed for 397 tracked Python files, and the bilingual documentation, privacy and release checks passed 142 tests. Earlier failures remain recorded in the private evidence. This verifies the measured code package; it does not replace live Kimi Work answer acceptance, restoration/rollback evidence or maintainer approval.
+After the final code change, the full fast suite passed 2,413 tests, skipped 3 and deselected 11 in 414.54 s. Ruff and formatting passed for 397 tracked Python files, and the bilingual documentation, privacy and release checks passed 142 tests. Earlier failures remain recorded in the private evidence. This verifies the measured code package; it does not replace live Kimi Work answer acceptance or maintainer approval.
+
+Backup restoration and rollback were exercised on isolated copies. The restored database passed `integrity_check`, retained 7,671 documents, 370,936 pages, 1,109,139 fragments and the signatures of the three principal tables; no vectors were missing. Three control searches matched the original snapshot. Rollback selected the previous generation, preserved the other generation and repeated the same three matches; a truncated copy was detected. The original SQLite and vector SHA-256 values remained unchanged, and the operating library was not modified. The exercise took 229.48 s.
+
+A new live-acceptance kit was frozen before any retrieval: 30 documents with 15 positive, 8 negative and 7 drawing cases, and 10 questions for each mode. The key SHA-256 is `fde2c5b549e07ae80b0cdaa57688057b4d91dd4408cb47838cd96d390883b58e`. One negative case with an effectively blank image was excluded with a recorded reason and replaced by a visually confirmed document; the original evidence was preserved. An independent validator checked uniqueness, source and image hashes, modes, answers, forbidden targets, and disjointness from previous sets and exclusions.
+
+The live answer series itself has not run. The current session provides no mechanism to create 30 independent fresh Kimi Work conversations; direct CLI retrieval is not a substitute for finished answers. The live acceptance gate therefore remains open even though the frozen kit is ready.
 
 ## Stage 48 · Branch review and release readiness
 

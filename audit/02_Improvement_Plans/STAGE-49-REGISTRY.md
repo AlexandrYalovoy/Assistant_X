@@ -86,8 +86,8 @@ Record the candidate version, model, client, mode, question, attempt, completene
 
 ## Independent baseline status
 
-The existing 120 questions are regression. A visually reviewed pilot of 20 new documents is now frozen and measured: Recall@1 is 33.3%, Recall@2 is 46.7%, and only 20% of the five negative controls exclude the forbidden original page. This is a direct-retrieval result, not an answer-quality score. Stage 49 cannot be called complete until at least 60 independent questions, their parent-code and SHA-256 disjointness, and baseline measurements on an unchanged candidate are recorded.
+The existing 120 questions are regression. The independent 60-document set and complete isolated snapshot are frozen; the final route reached Recall@1 77.8%, Recall@2 86.7% and negative clearance 100%. A fresh final 20-document set reached 100% / 100%, but the earlier holdout remains a transferability warning. These are direct-retrieval results, not finished-answer grades.
 
-Kimi Work plans at least 30 new end-to-end sessions per candidate, evenly covering the three modes. The other clients receive only the shared feedback kit. Environment, versions and test-index generation are recorded in the local stage log separately from public documents.
+Kimi Work now has 30 frozen end-to-end questions, 10 per mode, but the live sessions have not run. The other clients use only the shared feedback-kit principle without transferring quality claims. Environment, versions and test-index generation are recorded in the local stage log separately from public documents.
 
 [Release plan](RELEASE-0.9.0.md) · [Test methodology](../04_Test_Methodology/README.md) · [Storage proposal](STORAGE-0.9.0.md)
