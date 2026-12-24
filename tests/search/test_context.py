@@ -56,6 +56,13 @@ def test_deep_reads_pages_beside_the_best_fragments(lib, monkeypatch):
     assert all("=== page " in p["text"] for p in out["pages"])
 
 
+def test_deep_does_not_expand_pages_when_the_question_terms_are_missing(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    out = context.build("Какой серийный номер у установленного на объекте компрессора?", k=4, pages=3)
+    assert out["pages"] and not any(page["expanded"] for page in out["pages"])
+
+
 def test_internal_key_norms_cannot_exceed_the_public_match_budget(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())

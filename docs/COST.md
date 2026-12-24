@@ -14,7 +14,8 @@ explicit modes, a short reading guide and a one-command fallback.
 | `AX: глубоко <question>` | `deep` | 8 | 5 | 40 000 | Design, calculation, conflicting norms |
 
 Deep also reads neighbouring pages of the two leading documents: a clause, a table and its continuation often stand
-next to the best fragment. Fast and balanced do not expand the neighbourhood.
+next to the best fragment. When the substantive question terms are absent from the leading results, deep does not expand
+that weak neighbourhood. Fast and balanced do not expand the neighbourhood.
 
 ## One fallback command
 

@@ -83,7 +83,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             continue
         seen.add(key)
         candidates.append(r)
-    if pages > 2:  # deep: a requirement and its table often continue on the pages beside the best fragment
+    if pages > 2 and not m.missing_note(query, visible):  # deep: expand only a relevant leading source
         primary = []
         primary_codes = set()
         for r in candidates:

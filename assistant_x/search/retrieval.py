@@ -94,9 +94,11 @@ def title_identifiers(text):
 
 
 QUOTED_RX = re.compile(r'["«“]([^"«»“”]{2,300})["»”]')  # a phrase in quotes in a question
-PDF_PAGE_RX = re.compile(r"\bPDF\s*[-–—]?\s*(?:page\s*|страниц\w*\s*)?(\d{1,5})\b", re.I)
+PDF_PAGE_RX = re.compile(r"\bPDF\s*[-–—]?\s*(?:page\s*|\u0441\u0442\u0440\u0430\u043d\u0438\u0446\w*\s*)?(\d{1,5})\b", re.I)
 PDF_PAGE_SERIES_RX = re.compile(
-    r"\bPDF\s*[-–—]?\s*(?:pages?\s*|страниц\w*\s*)?\d{1,5}\s*(?:,|and\b|и\b|[-–—])\s*\d{1,5}", re.I
+    r"\bPDF\s*[-–—]?\s*(?:pages?\s*|\u0441\u0442\u0440\u0430\u043d\u0438\u0446\w*\s*)?\d{1,5}\s*"
+    r"(?:,|and\b|\u0438\b|[-–—])\s*\d{1,5}",
+    re.I,
 )
 DIGIT_RX, LETTER_RX, INNER_RX = re.compile(r"\d"), re.compile(r"[^\W\d_]"), re.compile(r"[-./]")
 QUOTE_RATIO = 0.9  # verify_quote: a place this similar to the quote (difflib) is found with small differences
