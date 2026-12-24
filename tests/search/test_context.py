@@ -253,6 +253,16 @@ def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkey
     assert out["requested_object_status"] == "not_confirmed"
 
 
+def test_explicit_comparison_does_not_exclude_other_sources():
+    title = "Detailed metering unit technical description report"
+    pages = [
+        dict(code="A", title=title),
+        dict(code="B", title="Unrelated engineering handbook"),
+    ]
+    assert context.mark_named_title_scope(f"Compare {title} with another report", pages, []) == set()
+    assert all("source_check" not in page for page in pages)
+
+
 def test_different_table_caption_does_not_hide_a_supported_continuation():
     from assistant_x.search.sheet_locator import caption_status
 

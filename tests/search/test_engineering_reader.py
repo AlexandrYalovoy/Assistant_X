@@ -215,6 +215,7 @@ def test_stateless_evidence_search_recovers_only_the_read_only_guide(monkeypatch
     assert server.first_rules(ctx) == ""
     assert "Skip unrequested dates" in texts.EVIDENCE_GUIDE
     assert "title block" in texts.EVIDENCE_GUIDE
+    assert "leads_only" in texts.EVIDENCE_GUIDE and "named_title_mismatch" in texts.EVIDENCE_GUIDE
     assert "read_scan=true and check_sheet=true" in texts.EVIDENCE_GUIDE
 
 
