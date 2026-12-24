@@ -662,6 +662,21 @@ class Library:
         order = sorted(fused, key=fused.get, reverse=True)[: max(POOL, k * 4)]
         rows = self._search_rows(order + first)
         order = [i for i in order if i in rows]  # a fragment removed by a rebuild a moment ago
+        if len(lists) > 1:
+            leading = []
+            for ids in lists[:2]:
+                page = next(
+                    (
+                        [rows[cid]["code"], rows[cid]["page"]]
+                        for cid in ids
+                        if cid in rows and rows[cid]["kind"] == "text" and rows[cid]["page"]
+                    ),
+                    None,
+                )
+                if page:
+                    leading.append(page)
+            if len(leading) == 2 and leading[0] == leading[1]:
+                stats["agreed_page"] = leading[0]
         if review_path := env.get("OCR_SEARCH"):
             from assistant_x.search import ocr_index
 

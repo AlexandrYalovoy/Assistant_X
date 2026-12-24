@@ -885,8 +885,19 @@ def find_fragments(
             reserved = ocr_index.reserve_pages(query, res, stats)
             protected = {(r["code"], r["page"]) for r in reserved}
             first = reserved + [r for r in first if (r["code"], r["page"]) not in protected]
-        seen = {(r["code"], r["page"]) for r in first}
-        res = first + [r for r in res if (r["code"], r.get("page")) not in seen]
+        if stats.get("agreed_page"):
+            agreed = stats["agreed_page"]
+            merged = [r for r in res if [r["code"], r.get("page")] == agreed] + first + res
+            seen = set()
+            res = []
+            for hit in merged:
+                key = (hit["code"], hit.get("page"))
+                if key not in seen:
+                    seen.add(key)
+                    res.append(hit)
+        else:
+            seen = {(r["code"], r["page"]) for r in first}
+            res = first + [r for r in res if (r["code"], r.get("page")) not in seen]
     if (
         jur and not codes and (jur.asked(query) or project_country)
     ):  # "by ASME", "Kazakh norms": its documents before the key norms too
@@ -894,6 +905,10 @@ def find_fragments(
     elif jur and jur.extra and not codes and not narrowed and not wanted and (not bounded or len(res) < k):
         # Supplements are append-only. A full context would discard them after a second search and model pass.
         res = res + supplement(query, jur, res, sections, kw)
+    if not named and stats.get("object_pages"):
+        wanted_objects = {tuple(page) for page in stats["object_pages"]}
+        preferred = [r for r in res if (r["code"], r.get("page")) in wanted_objects]
+        res = preferred + [r for r in res if (r["code"], r.get("page")) not in wanted_objects]
     # A standard mentioned inside a literal drawing title must not hide that drawing.
     if exact_project and exact_project in res:
         res = [exact_project] + [r for r in res if r is not exact_project]

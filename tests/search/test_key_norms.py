@@ -106,6 +106,47 @@ def test_the_key_pages_come_first_in_search_library(server):
         os.remove(K.path_of(server.lib().cfg))
 
 
+def test_agreed_direct_page_precedes_but_does_not_remove_key_norms(server, monkeypatch):
+    data = {"topics": [dict(TOPIC, ask=[["обводнен"]], entries=[dict(code="N-00001", pdf_page=2, level=5, quote="q")])]}
+    K.write(K.path_of(server.lib().cfg), data)
+    original = server.lib().search
+
+    def direct(query, k, stats=None, **kwargs):
+        hits = original("сепаратор", k, stats=stats, **kwargs)
+        if stats is not None:
+            page = next(hit for hit in hits if hit["kind"] == "text")
+            stats["agreed_page"] = [page["code"], page["page"]]
+        return hits
+
+    monkeypatch.setattr(server.lib(), "search", direct)
+    try:
+        hits = server.find_fragments("обводнённости газового фактора", 4, {})
+        assert (hits[0]["code"], hits[0]["page"]) == ("N-00002", 1)
+        assert any(hit.get("key") and hit["code"] == "N-00001" for hit in hits)
+    finally:
+        os.remove(K.path_of(server.lib().cfg))
+
+
+def test_exact_objects_survive_jurisdiction_reordering(server, monkeypatch):
+    original = server.lib().search
+    expected = []
+
+    def with_object(query, k, stats=None, **kwargs):
+        hits = original(query, k, stats=stats, **kwargs)
+        if stats is not None:
+            page = next(hit for hit in hits if hit["kind"] == "text")
+            expected[:] = [page["code"], page["page"]]
+            stats["object_pages"] = [expected]
+        return hits
+
+    from assistant_x.search import jurisdiction
+
+    monkeypatch.setattr(server.lib(), "search", with_object)
+    monkeypatch.setattr(jurisdiction.Jurisdictions, "arrange", lambda self, res, query, k, country="": list(reversed(res)))
+    hits = server.find_fragments("обводнённости газового фактора", 3, {}, bounded=True)
+    assert [hits[0]["code"], hits[0]["page"]] == expected
+
+
 def test_a_package_carries_the_key_norms_with_its_codes_renamed(tmp_path, monkeypatch):
     a = make_library(str(tmp_path / "A"))
     build(a)

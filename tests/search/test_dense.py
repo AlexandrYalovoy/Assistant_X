@@ -148,6 +148,15 @@ def test_fusion_has_both_lists(dense, monkeypatch):
     assert {r["code"] for r in dense.search("что угодно")} == {"L-00001", "E-00001-02"}
 
 
+def test_leading_text_page_agreement_is_reported(dense, monkeypatch):
+    target = ids_of(dense)[("N-00001", 2, "text")]
+    monkeypatch.setattr(dense, "word_search", lambda query, **kwargs: [target])
+    monkeypatch.setattr(dense, "dense_search", lambda query, **kwargs: [target])
+    stats = {}
+    dense.search("расчёт дебита", stats=stats)
+    assert stats["agreed_page"] == ["N-00001", 2]
+
+
 def test_weigh_kinds_and_chapters(dense):
     ids = ids_of(dense)
     card, unit, text = ids[("N-00001", 0, "card")], ids[("J-00001", 2, "unit")], ids[("N-00002", 1, "text")]
