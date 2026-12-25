@@ -72,6 +72,12 @@ def visible_hits(rows, k):
     rows = list(rows)
     keys = [row for row in rows if row.get("key")]
     ranked = [row for row in rows if not row.get("key")]
+    strong = [row for row in ranked if (row.get("sure") or 0) >= 0.7]
+    if k >= 2 and len(strong) >= 2:
+        # Two strong direct methods deserve both full-page slots before a generic key norm.
+        lead = rows[0]
+        second = next(row for row in strong if row is not lead)
+        return [lead, second] + [row for row in rows if row is not lead and row is not second][: k - 2]
     if not keys or not ranked:
         return rows[:k]
     key_count = min(len(keys), max(1, k // 2))

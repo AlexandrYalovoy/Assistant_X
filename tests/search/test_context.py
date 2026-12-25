@@ -137,6 +137,22 @@ def test_key_norms_cannot_starve_ranked_search(lib, monkeypatch):
     assert [row["code"] for row in out["pages"]] == ["K-00000", "R-00000"]
 
 
+def test_two_strong_direct_methods_get_both_full_page_slots(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [
+        dict(kind="text", code="R-00001", page=51, title="First direct method", sure=0.99),
+        dict(kind="text", code="K-00001", page=34, title="Generic key norm", key=True),
+        dict(kind="text", code="K-00002", page=6, title="Second key norm", key=True),
+        dict(kind="text", code="R-00002", page=108, title="Second direct method", sure=0.98),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page}")
+    out = context.build("retention time by density and water cut", k=4, pages=2, max_chars=4000)
+    assert [row["code"] for row in out["pages"]] == ["R-00001", "R-00002"]
+    assert [row["code"] for row in out["matches"]][:2] == ["R-00001", "R-00002"]
+
+
 def test_empty_best_page_falls_back_to_another_ranked_hit(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())

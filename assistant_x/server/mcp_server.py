@@ -864,7 +864,11 @@ def find_fragments(
         from assistant_x.search import key_norms
 
         data = key_norms.load(lib().cfg)
-        res = [r for r in res if not r.get("page") or not key_norms.medium_conflict(data, query, r.get("text") or "")]
+        res = [
+            r
+            for r in res
+            if not r.get("page") or not key_norms.medium_conflict(data, query, r.get("text") or "", r.get("title") or "")
+        ]
     exact_project = None
     if bounded and selective and stats.get("primary_cue") == "short_project" and res:
         from assistant_x.search.project_lookup import title_in_query

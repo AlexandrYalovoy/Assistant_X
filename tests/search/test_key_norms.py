@@ -123,6 +123,49 @@ def test_oil_question_excludes_a_water_only_key_quote():
     assert [e["code"] for e in got] == ["N-00003", "N-00002"]
 
 
+def test_identical_parent_and_part_quotes_do_not_consume_two_key_slots():
+    topic = dict(
+        TOPIC,
+        ask=[["retention"], ["separator"]],
+        entries=[
+            dict(code="N-00002", pdf_page=34, level=5, quote="retention time is 10 minutes", title="Typical solution"),
+            dict(code="N-00002-106", pdf_page=21, level=5, quote="retention time is 10 minutes", title="HAZOP appendix"),
+            dict(
+                code="N-00003",
+                pdf_page=108,
+                level=6,
+                quote="retention time by density and water cut in a three-phase separator",
+                title="Method",
+            ),
+        ],
+    )
+    got = K.entries_for({"topics": [topic]}, "retention time by density and water cut in a three-phase separator")
+    assert [e["code"] for e in got][:2] == ["N-00003", "N-00002"]
+    assert "N-00002-106" not in [e["code"] for e in got]
+
+
+def test_water_phase_is_preserved_in_an_oil_treatment_source():
+    conflict = {
+        "query": [["\u043d\u0435\u0444\u0442"]],
+        "quote": [["\u0432\u043e\u0434"]],
+        "unless": [["\u043d\u0435\u0444\u0442", "\u044d\u043c\u0443\u043b\u044c\u0441"]],
+        "title_unless": [["\u043d\u0435\u0444\u0442"], ["\u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a"]],
+    }
+    topic = dict(
+        TOPIC,
+        ask=[["\u0432\u0440\u0435\u043c"], ["\u0441\u0435\u043f\u0430\u0440\u0430\u0446"]],
+        quote_conflicts=[conflict],
+        entries=[dict(code="N-00002", pdf_page=1, level=5, quote="oil retention time")],
+    )
+    data = {"topics": [topic]}
+    query = "\u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438"
+    water = "\u0432\u0440\u0435\u043c\u044f \u043f\u0440\u0435\u0431\u044b\u0432\u0430\u043d\u0438\u044f \u0432\u043e\u0434\u044b"
+    treatment = "\u043f\u0440\u043e\u0435\u043a\u0442\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043e\u0431\u044a\u0435\u043a\u0442\u043e\u0432 \u043f\u043e\u0434\u0433\u043e\u0442\u043e\u0432\u043a\u0438 \u043d\u0435\u0444\u0442\u0438"
+    generic = "\u043e\u0431\u0443\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432\u043e \u043c\u0435\u0441\u0442\u043e\u0440\u043e\u0436\u0434\u0435\u043d\u0438\u0439 \u043d\u0435\u0444\u0442\u0438"
+    assert not K.medium_conflict(data, query, water, treatment)
+    assert K.medium_conflict(data, query, water, generic)
+
+
 def test_load_applies_runtime_medium_rules_to_cached_key_norms(tmp_path, monkeypatch):
     rule = {"query": [["oil"]], "quote": [["water"]], "unless": [["oil", "emulsion"]]}
     data = {"topics": [{"id": "separator-residence", "ask": [["time"]], "entries": []}]}

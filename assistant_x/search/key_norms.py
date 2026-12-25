@@ -329,8 +329,12 @@ def match(data, query):
 def quote_conflict(topic, entry, query_words):
     """Reject a key quote about another medium, but only when the topic declares that explicit conflict."""
     quote_words = words(entry.get("quote") or "")
+    title_words = words(entry.get("title") or "")
     for rule in topic.get("quote_conflicts", []):
         unless = rule.get("unless") or []
+        title_unless = rule.get("title_unless") or []
+        if title_unless and has(title_unless, title_words):
+            continue
         if (
             has(rule.get("query") or [], query_words)
             and has(rule.get("quote") or [], quote_words)
@@ -340,23 +344,27 @@ def quote_conflict(topic, entry, query_words):
     return False
 
 
-def medium_conflict(data, query, text):
+def medium_conflict(data, query, text, title=""):
     """Apply a matched topic's explicit quote-medium conflict to an ordinary search fragment too."""
     ws = words(query)
-    return any(quote_conflict(t, {"quote": text}, ws) for t in match(data, query))
+    return any(quote_conflict(t, {"quote": text, "title": title}, ws) for t in match(data, query))
 
 
 def entries_for(data, query, n=FIRST):
     """The key norm pages most relevant to the question, n at most, no page twice and FIRST_DOC pages of one document.
     Specific evidence wins; hierarchy and topic fit break ties instead of displacing a closer method automatically."""
-    got, seen, ws = [], set(), words(query)
+    got, seen, evidence_seen, ws = [], set(), set(), words(query)
     want = quotes.stems(query)
     for t in match(data, query):
         fit = sum(1 for g in t["ask"] for s in g if any(w.startswith(s) for w in ws))  # the words of the question
         for e in t["entries"]:
-            if (e["code"], e["pdf_page"]) in seen or quote_conflict(t, e, ws):
+            signature = quotes.clean(e.get("quote") or "")
+            duplicate = (e["code"], e["pdf_page"]) in seen or (e["code"][:7], signature) in evidence_seen
+            if duplicate or quote_conflict(t, e, ws):
                 continue
             seen.add((e["code"], e["pdf_page"]))
+            if signature:
+                evidence_seen.add((e["code"][:7], signature))
             text = " ".join(e.get(key) or "" for key in ("quote", "title", "designation"))
             got.append((e, fit, len(quotes.found(want, text))))
     got = [
