@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 52 · Engineering answer corrections and regression results
+
+The [stage 52 corrections](STAGE-52-ANSWER-FIXES.md) implement relevant key-norm ranking, medium filtering, direct-method page priority, evidence coverage, source status and direct-page reading rules. The targeted separation route returns `N-01074` and `N-00752`; the technical-water page is excluded and the RD status is explicit. The 60-case set has no hit regressions after the identifier fix and reaches 88.89% Recall@2 with 100% negative clearance; the final 20 retains 100% on all three measures. Full fast checks passed 2,442 tests. Latency and live finished-answer acceptance remain open; the plugin awaits the maintainer's Update.
+
 ## Stage 51 · Engineering answer completeness and latency
 
 The [stage 51 review](STAGE-51-ANSWER-QUALITY.md) found the direct RD and methodological evidence missing from a reviewed oil-separation answer. The natural `deep` query amplified an irrelevant technical-water key norm, while a coverage-targeted query found the right methods without returning every required full page. The causes are static key-norm priority, insufficient medium filtering, direct-page displacement by adjacent expansion and missing answer-coverage gates. Separate cold CLI calls took about 20 seconds; no acceleration or improved live answer is claimed. Correction and independent acceptance remain open.

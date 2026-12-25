@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 51
+# Audit findings through stage 52
+
+## Engineering answer corrections
+
+The [stage 52 implementation](../05_Results/STAGE-52-ANSWER-FIXES.md) closes the confirmed key-norm, page-allocation, status and reader-contract defects. Additional review found and fixed runtime-rule, duplicate-quote, direct-medium and designation-suffix failures. The 60-case regression has no lost target hits after correction, while the final 20 retains 100% on every measure. The same-library base pair is unchanged on the general engineering set. Latency is slower on the measured medians and independent finished-answer acceptance has not run.
 
 ## Engineering answer quality
 

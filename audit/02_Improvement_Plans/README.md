@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 51
+# Improvement plan after stage 52
+
+## Live answer acceptance
+
+Apply the registered plugin update through the maintainer's normal Update action, then run fresh Kimi Work questions without codes or expected answers. Grade complete engineering answers, source-status reporting and false assertions separately from direct retrieval. Record cold and warm latency, calls and tokens; the stage 52 medians are slower and no speedup is established. Propose `0.9.1` only after the live gate and the normal release procedure, without changing `main` or the operating library prematurely.
 
 ## Engineering answer-quality corrections
 
