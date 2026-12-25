@@ -75,6 +75,15 @@ def test_structured_identifiers_in_part_titles(lib):
     assert lib.designations_in("What is required by instruction 3695-006-15294711-2013?") == ["E-00001-02"]
 
 
+def test_designation_suffix_does_not_hide_the_verified_named_document(server):
+    from assistant_x.core import card as C
+
+    designation = "EPA-453/R-95-017"
+    server.lib()._desig.append((C.designation_key(designation), "N-00002", designation))
+    hits = server.find_fragments(f"In {designation}: what is TABLE 2-1?", 3, {})
+    assert hits and {hit["code"] for hit in hits} == {"N-00002"}
+
+
 def test_unit_of_a_journal_issue(lib):
     res = lib.search("Souders-Brown equation gas velocity", dense=False)
     unit = next(r for r in res if r["kind"] == "unit")

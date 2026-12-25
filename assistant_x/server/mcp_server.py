@@ -856,8 +856,13 @@ def find_fragments(
     room = jur.room() if jur and not codes else 0
     primary = dict(kw, selective=True) if selective else kw
     # An internal code plus a PDF page is an exact evidence address, not another full-text search term.
+    detected = not codes
     codes = list(codes) if codes else query_codes(query)
-    named = [] if codes else getattr(lib(), "designations_in", lambda query: [])(query)
+    designated = getattr(lib(), "designations_in", lambda query: [])(query) if detected else []
+    if codes and designated and not any(lib().doc(code) for code in codes):
+        # A designation suffix can resemble an internal code; the verified card designation wins over that false code.
+        codes = []
+    named = designated if not codes else []
     res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes or named, stats=stats, **primary)
     if not codes and not named:
         # A direct hit can bypass key-norm filtering. Reject only an explicit topic conflict, never a named source.
