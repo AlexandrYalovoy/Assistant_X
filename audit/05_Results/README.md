@@ -10,6 +10,8 @@ The first MCP run exposed a cold-answer instability: while the semantic model wa
 
 The plugin is registered in Personal with registry read-back and has now been installed by the maintainer. The installed copy has `enabled=true`; its configuration is byte-identical to the verified source by SHA-256 and retains V6 and `one_evidence`. The full suite on `f9ca9e5` completed with **2,430 passed and 4 skipped in 571.61 s**. This confirms technical readiness of the separate environment, but is not yet a series of independent answers in fresh conversations.
 
+The first real question in a fresh chat selected the old `assistant-x:assistant-x` skill and therefore hit `OldBase` in the operating database again. The installed new skill and CMD were themselves correct. The plugin source was updated to `0.1.0+local.20261225-105148`: only the full ID `assistant-x-v6-acceptance:assistant-x-v6` is now allowed, and the old ID is explicitly forbidden. Validation and registration passed again; until the maintainer clicks **Update**, the state is `updatable`, not a corrected live answer. The fallback CMD separately passed a native Windows invocation in 26.8 s with `returncode=0`.
+
 ## Stage 49 · Baseline environment, in progress
 
 The release-hardening branch started from `13ac115`. A local manifest recorded Python 3.11.9, Windows, available CUDA, the oil-and-gas profile, BGE-M3 and BGE-reranker-v2-m3, FP16 vectors and the active index generation. The capture process had no OCR engine, model, comparison, reranking or search overrides. The library service was not running at capture time.
