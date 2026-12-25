@@ -8,6 +8,18 @@ from assistant_x.core.common import skeleton
 from assistant_x.core.textmap import has_formula, PRESSURE, UNCERTAIN_UNIT
 
 PRESSURE_TOKEN = re.compile(PRESSURE.pattern, re.I)
+NOT_IN_FORCE = re.compile(
+    r"(?:\u043d\u0435\s+\u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u0442\u0441\u044f\s+\u0441\s+\d{2}\.\d{2}\.\d{4}|"
+    r"\b(?:not in force|withdrawn)(?:\s+since\s+\d{4}-\d{2}-\d{2})?)",
+    re.I,
+)
+
+
+def validity_notice(text):
+    """Return a short validity notice only from the page header, never from a cited discussion in its body."""
+    head = " ".join((text or "")[:800].split())
+    match = NOT_IN_FORCE.search(head)
+    return {"status": "not_in_force", "notice": match.group(0), "basis": "page_header"} if match else {}
 
 
 def _units(text):

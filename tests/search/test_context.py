@@ -308,6 +308,39 @@ def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkey
     assert out["requested_object_status"] == "not_confirmed"
 
 
+def test_validity_notice_is_limited_to_the_page_header():
+    from assistant_x.search.evidence import validity_notice
+
+    notice = "\u041d\u0435 \u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u0442\u0441\u044f \u0441 01.05.1995"
+    got = validity_notice("=== page 44 ===\nStandard\n" + notice)
+    assert got["status"] == "not_in_force" and got["notice"] == notice
+    assert validity_notice("x" * 900 + notice) == {}
+
+
+def test_parameter_selection_coverage_lists_missing_facets_without_overclaiming():
+    query = "\u043a\u0430\u043a \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438 \u0438 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0443 \u0442\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u043e\u0433\u043e \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0430"
+    pages = [
+        dict(
+            text="\u0441\u0442\u0443\u043f\u0435\u043d\u044c, \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c \u0438 \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c",
+            edition="1.0",
+        )
+    ]
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "incomplete"
+    assert {"water_cut", "temperature", "applicability"}.issubset(out["missing_facets"])
+    assert "match-only" in out["citation_rule"]
+    pages.append(
+        dict(
+            text="\u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430, \u043f\u0440\u0438 \u043e\u0442\u0441\u0443\u0442\u0441\u0442\u0432\u0438\u0438 \u0438\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0439",
+            source_status={"status": "not_in_force"},
+        )
+    )
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "terms_present" and not out["missing_facets"]
+    targeted = "\u0432\u0440\u0435\u043c\u044f \u0432 \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435: \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c, \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c, \u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0438 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430"
+    assert context.coverage_contract(targeted, pages)["coverage_status"] == "terms_present"
+
+
 def test_semantic_warmup_is_not_presented_as_finished_evidence(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())

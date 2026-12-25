@@ -13,7 +13,7 @@ import argparse, json, re
 
 from assistant_x.core import env
 from assistant_x.core.formats import escape_marker, page_marker
-from assistant_x.search.evidence import risks
+from assistant_x.search.evidence import risks, validity_notice
 from assistant_x.search.project_lookup import paired_tax_totals, tax_arithmetic, title_in_query, unconfirmed_attachment_dates
 from assistant_x.search.source_identity import identity_check
 
@@ -86,6 +86,101 @@ def visible_hits(rows, k):
     picked = {id(row) for row in out}
     out.extend(row for row in rows if id(row) not in picked and len(out) < k)
     return out[:k]
+
+
+SEPARATION_FACETS = {
+    "process_stage": [
+        "\u0441\u0442\u0443\u043f\u0435",
+        "\u0432\u0445\u043e\u0434\u043d",
+        "\u043f\u0440\u0435\u0434\u0432\u0430\u0440",
+    ],
+    "density": ["\u043f\u043b\u043e\u0442\u043d", "api"],
+    "viscosity": ["\u0432\u044f\u0437\u043a", "\u0441\u0441\u0442", "\u043c\u043f\u0430"],
+    "water_cut": ["\u043e\u0431\u0432\u043e\u0434", "\u0432\u043e\u0434\u043e\u0441\u043e\u0434\u0435\u0440\u0436"],
+    "applicability": [
+        "\u043f\u0440\u0438\u043c\u0435\u043d",
+        "\u043e\u0431\u043b\u0430\u0441\u0442",
+        "\u043e\u0442\u0441\u0443\u0442",
+        "\u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434",
+    ],
+}
+
+
+def facet_terms(text, prefixes):
+    from assistant_x.server import quotes
+
+    stems = quotes.stems(text or "")
+    return any(stem.startswith(prefix) for stem in stems for prefix in prefixes)
+
+
+def coverage_contract(query, page_rows):
+    """Expose missing engineering facets without pretending that term presence proves a complete answer."""
+    from assistant_x.server import quotes
+
+    query_stems = quotes.stems(query or "")
+    if not {"\u0432\u0440\u0435\u043c", "\u0441\u0435\u043f\u0430\u0440"}.issubset(
+        query_stems
+    ) or not query_stems.intersection(
+        {
+            "\u0432\u044b\u0431\u0440\u0430",
+            "\u0440\u0430\u0441\u0441\u0447",
+            "\u0434\u043e\u043f\u0443\u0441",
+            "\u043f\u043b\u043e\u0442\u043d",
+            "\u0432\u044f\u0437\u043a",
+            "\u0442\u0435\u043c\u043f\u0435",
+            "\u043e\u0431\u0432\u043e\u0434",
+        }
+    ):
+        return {}
+    required = ["process_stage", "density", "viscosity", "water_cut"]
+    if "\u0442\u0435\u043c\u043f\u0435" in query_stems:
+        required.append("temperature")
+    required += ["source_status", "applicability"]
+    present = []
+    for facet in required:
+        if facet == "temperature":
+            found = any(
+                facet_terms(
+                    p.get("text"), ["\u0442\u0435\u043c\u043f\u0435", "\u0434\u043d\u043f", "\u043d\u0430\u0441\u044b\u0449"]
+                )
+                for p in page_rows
+            )
+        elif facet == "source_status":
+            found = any(
+                p.get("source_status")
+                or p.get("edition")
+                or facet_terms(
+                    p.get("text"),
+                    [
+                        "\u0432\u0435\u0440\u0441\u0438",
+                        "\u0438\u0437\u0434\u0430\u043d",
+                        "\u043d\u0435\u0434\u0435\u0439\u0441\u0442\u0432",
+                    ],
+                )
+                for p in page_rows
+            )
+        elif facet == "applicability":
+            found = any(
+                p.get("applicability_source") or facet_terms(p.get("text"), SEPARATION_FACETS[facet]) for p in page_rows
+            )
+        else:
+            found = any(facet_terms(p.get("text"), SEPARATION_FACETS[facet]) for p in page_rows)
+        if found:
+            present.append(facet)
+    missing = [facet for facet in required if facet not in present]
+    return {
+        "kind": "parameter_selection",
+        "required_facets": required,
+        "facets_with_page_terms": present,
+        "missing_facets": missing,
+        "coverage_status": "terms_present" if not missing else "incomplete",
+        "next_action": (
+            "Answer from the returned full pages and verify critical tables and source status."
+            if not missing
+            else "Use one targeted second search for the missing facets, read discovered pages directly, and report any remaining gap."
+        ),
+        "citation_rule": "Do not cite a match-only snippet as a fully read page.",
+    }
 
 
 def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light=False):
@@ -226,6 +321,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 "text": text,
             }
         )
+        if validity := validity_notice(body):
+            page_rows[-1]["source_status"] = validity
         if caption_state:
             page_rows[-1]["requested_caption_status"] = caption_state
         if evidence:
@@ -396,6 +493,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             retry_same_input=True,
             retry_after_seconds=10,
         )
+    coverage = coverage_contract(query, page_rows)
     return {
         "status": "degraded" if stats.get("dense_pending") else ("ok" if res else "not_found"),
         "evidence_status": evidence_status,
@@ -408,6 +506,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         "project_country": m.lib().cfg.get("project_country") or "",
         "page_chars": max_chars - remaining,
         "limits": {"k": k, "pages": pages, "max_chars": max_chars},
+        **({"coverage": coverage} if coverage else {}),
         **contract,
     }
 

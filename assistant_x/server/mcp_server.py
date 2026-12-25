@@ -1259,6 +1259,11 @@ def read_pages(code: str, start_page: int, end_page: int) -> str:
     ]
     if printed:
         txt += "\n\nPrinted pages: " + ", ".join(printed)
+    from assistant_x.search.evidence import validity_notice
+
+    validities = [f"PDF {p}: {notice['notice']}" for p, body in bodies.items() if (notice := validity_notice(body))]
+    if validities:
+        txt = "Document status: " + "; ".join(validities) + "\n\n" + txt
     if notes:
         txt = "\n".join(notes) + "\n\n" + txt
     if asked > end_page:
