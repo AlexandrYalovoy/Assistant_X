@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 52
+# Audit findings through stage 53
+
+## Complete engineering answers
+
+The [stage 53 implementation](../05_Results/STAGE-53-COMPLETE-ANSWERS.md) corrects defects found in two actual answers: the separation response omitted the RD, conceptual method and numerical water-cut corrections, and the pipeline response bypassed the library and omitted the velocity limit. Complementary three-mode evidence bundles now include methodological and reference sources with explicit roles and statuses. Regression routes retain their target pages, but independent post-update answer acceptance is still required.
 
 ## Engineering answer corrections
 

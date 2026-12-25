@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 52. [Stage 52](05_Results/STAGE-52-ANSWER-FIXES.md) implements and regression-qualifies the answer-quality corrections. The last independent answers are from stage 42. [Stage 49](02_Improvement_Plans/STAGE-49-REGISTRY.md) is in progress on the release-hardening branch; its independent set and baseline measurements are not frozen yet.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 53. [Stage 53](05_Results/STAGE-53-COMPLETE-ANSWERS.md) assembles complete engineering evidence and checks two authored answers. The last independent answers are from stage 42. [Stage 49](02_Improvement_Plans/STAGE-49-REGISTRY.md) is in progress on the release-hardening branch; its independent set and baseline measurements are not frozen yet.
 
 | Section | Contents |
 | --- | --- |

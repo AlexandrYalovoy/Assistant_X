@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 53 · Complete engineering evidence and answer review
+
+The [stage 53 review](STAGE-53-COMPLETE-ANSWERS.md) adds complementary three-mode evidence bundles. The separation package includes the RD, conceptual method, company method and reference example with water-cut percentages and source status; the pipeline package includes the numerical velocity limit, hydraulic and multiphase constraints. The complete route has no hit regressions on the 60-case set and retains 100% on the final 20. Two authored engineering answers pass citation checks. Independent post-update chats remain open.
+
 ## Stage 52 · Engineering answer corrections and regression results
 
 The [stage 52 corrections](STAGE-52-ANSWER-FIXES.md) implement relevant key-norm ranking, medium filtering, direct-method page priority, evidence coverage, source status and direct-page reading rules. The targeted separation route returns `N-01074` and `N-00752`; the technical-water page is excluded and the RD status is explicit. The 60-case set has no hit regressions after the identifier fix and reaches 88.89% Recall@2 with 100% negative clearance; the final 20 retains 100% on all three measures. Full fast checks passed 2,442 tests. Latency and live finished-answer acceptance remain open; the plugin awaits the maintainer's Update.
