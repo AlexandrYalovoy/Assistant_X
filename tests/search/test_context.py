@@ -64,13 +64,38 @@ def test_missing_page_text_keeps_hits_without_fabricating_a_page(lib, monkeypatc
     assert any("no supporting page text" in note for note in out["notes"])
 
 
-def test_deep_reads_pages_beside_the_best_fragments(lib, monkeypatch):
+def test_deep_does_not_expand_a_key_norm_without_a_direct_source(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
     out = context.build("обводнённости", k=4, pages=3, max_chars=6000)
-    assert len(out["pages"]) == 3 and any(p["expanded"] for p in out["pages"])
-    assert any(not p["expanded"] for p in out["pages"])
+    assert len(out["pages"]) == 3 and not any(p["expanded"] for p in out["pages"])
     assert all("=== page " in p["text"] for p in out["pages"])
+
+
+def test_deep_direct_pages_precede_neighbours_and_key_norms_are_not_expanded(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [
+        dict(kind="text", code="K-00001", page=10, title="Generic key norm", key=True, text="retention time"),
+        dict(kind="text", code="R-00001", page=20, title="Direct method", text="retention time in a three-phase separator"),
+        dict(
+            kind="text",
+            code="R-00002",
+            page=30,
+            title="Second direct method",
+            text="retention time in a three-phase separator",
+        ),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page} with relevant evidence")
+    out = context.build("retention time in a three-phase separator", k=5, pages=5, max_chars=6000)
+    direct = [p for p in out["pages"] if not p["expanded"]]
+    expanded = [p for p in out["pages"] if p["expanded"]]
+    assert len(out["pages"]) == len(direct) + len(expanded)
+    assert [p["code"] for p in direct] == ["K-00001", "R-00001", "R-00002"]
+    assert expanded and all(p["code"] != "K-00001" for p in expanded)
+    assert max(out["pages"].index(p) for p in direct) < min(out["pages"].index(p) for p in expanded)
+    assert len(direct) + len(expanded) <= 5
 
 
 def test_deep_does_not_expand_pages_when_the_question_terms_are_missing(lib, monkeypatch):

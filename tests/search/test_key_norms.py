@@ -60,6 +60,122 @@ def test_a_question_finds_its_topic_and_its_pages_in_the_order_of_the_hierarchy(
     assert [x["code"] for x in K.entries_for(data, "скорость газа в трубопроводе", n=2)] == ["N-00001", "N-00390"]
 
 
+def test_specific_key_method_precedes_hierarchy():
+    topic = dict(
+        TOPIC,
+        ask=[["retention"], ["separator"]],
+        entries=[
+            dict(code="N-00001", pdf_page=2, level=1, quote="retention time of liquid in a separator", title="Standard"),
+            dict(
+                code="N-00002",
+                pdf_page=3,
+                level=7,
+                quote="retention time by density and viscosity in a three-phase separator",
+                title="Method",
+            ),
+        ],
+    )
+    data = {"topics": [topic]}
+    got = K.entries_for(data, "retention time by density and viscosity in a three-phase separator")
+    assert [e["code"] for e in got] == ["N-00002", "N-00001"]
+
+
+def test_oil_question_excludes_a_water_only_key_quote():
+    conflict = {
+        "query": [["\u043d\u0435\u0444\u0442"]],
+        "quote": [["\u0432\u043e\u0434"]],
+        "unless": [["\u043d\u0435\u0444\u0442", "\u044d\u043c\u0443\u043b\u044c\u0441"]],
+    }
+    topic = dict(
+        TOPIC,
+        ask=[
+            ["\u0432\u0440\u0435\u043c"],
+            ["\u0441\u0435\u043f\u0430\u0440\u0430\u0446"],
+            ["\u0441\u0435\u043f\u0430\u0440\u0430\u0442", "\u0430\u043f\u043f\u0430\u0440\u0430\u0442"],
+        ],
+        quote_conflicts=[conflict],
+        entries=[
+            dict(
+                code="N-00001",
+                pdf_page=102,
+                level=5,
+                quote="\u0412\u0440\u0435\u043c\u044f \u043f\u0440\u0435\u0431\u044b\u0432\u0430\u043d\u0438\u044f \u0432\u043e\u0434\u044b \u0432 \u0430\u043f\u043f\u0430\u0440\u0430\u0442\u0430\u0445 20 \u043c\u0438\u043d",
+                title="Standard",
+            ),
+            dict(
+                code="N-00002",
+                pdf_page=6,
+                level=6,
+                quote="\u0412\u0440\u0435\u043c\u044f \u043f\u0440\u0435\u0431\u044b\u0432\u0430\u043d\u0438\u044f \u0436\u0438\u0434\u043a\u043e\u0441\u0442\u0438 \u0432 \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435 10 \u043c\u0438\u043d",
+                title="Typical solution",
+            ),
+            dict(
+                code="N-00003",
+                pdf_page=51,
+                level=6,
+                quote="\u0412\u0440\u0435\u043c\u044f \u0432 \u0442\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u043e\u043c \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435: \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c \u0438 \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c \u043d\u0435\u0444\u0442\u0438",
+                title="Oil treatment method",
+            ),
+        ],
+    )
+    query = "\u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438 \u0432 \u0442\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u043e\u043c \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435"
+    got = K.entries_for({"topics": [topic]}, query)
+    assert [e["code"] for e in got] == ["N-00003", "N-00002"]
+
+
+def test_load_applies_runtime_medium_rules_to_cached_key_norms(tmp_path, monkeypatch):
+    rule = {"query": [["oil"]], "quote": [["water"]], "unless": [["oil", "emulsion"]]}
+    data = {"topics": [{"id": "separator-residence", "ask": [["time"]], "entries": []}]}
+    catalog = tmp_path / "index" / "catalog.json"
+    catalog.parent.mkdir()
+    (catalog.parent / K.FILE).write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setattr(K, "topics_of", lambda cfg: [dict(data["topics"][0], quote_conflicts=[rule])])
+    monkeypatch.setattr(K, "_cache", {})
+    got = K.load({"catalog": str(catalog), "profile": "oil-gas-ru"})
+    assert got["topics"][0]["quote_conflicts"] == [rule]
+
+
+def test_direct_water_hit_cannot_bypass_the_oil_medium_filter(server, monkeypatch):
+    conflict = {
+        "query": [["\u043d\u0435\u0444\u0442"]],
+        "quote": [["\u0432\u043e\u0434"]],
+        "unless": [["\u043d\u0435\u0444\u0442", "\u044d\u043c\u0443\u043b\u044c\u0441"]],
+    }
+    topic = dict(
+        TOPIC,
+        ask=[["\u0432\u0440\u0435\u043c"], ["\u0441\u0435\u043f\u0430\u0440\u0430\u0446"]],
+        quote_conflicts=[conflict],
+        entries=[dict(code="N-00002", pdf_page=1, level=5, quote="oil retention time", designation="", title="")],
+    )
+    K.write(K.path_of(server.lib().cfg), {"topics": [topic]})
+    rows = [
+        dict(
+            kind="text",
+            code="N-00001",
+            page=1,
+            title="Water standard",
+            text="\u0432\u0440\u0435\u043c\u044f \u043f\u0440\u0435\u0431\u044b\u0432\u0430\u043d\u0438\u044f \u0432\u043e\u0434\u044b",
+        ),
+        dict(
+            kind="text",
+            code="N-00002",
+            page=1,
+            title="Oil method",
+            text="\u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438",
+        ),
+    ]
+    monkeypatch.setattr(server.lib(), "search", lambda *args, **kwargs: rows)
+    try:
+        hits = server.find_fragments(
+            "\u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438",
+            3,
+            {},
+        )
+        assert {hit["code"] for hit in hits} == {"N-00002"}
+    finally:
+        os.remove(K.path_of(server.lib().cfg))
+
+
 def test_merge_and_remap():
     e = lambda code, level, page=1: dict(code=code, pdf_page=page, level=level, quote="q")  # noqa: E731
     own = {"topics": [dict(TOPIC, entries=[e("N-00002", 7)])]}

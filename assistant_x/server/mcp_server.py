@@ -859,6 +859,12 @@ def find_fragments(
     codes = list(codes) if codes else query_codes(query)
     named = [] if codes else getattr(lib(), "designations_in", lambda query: [])(query)
     res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes or named, stats=stats, **primary)
+    if not codes and not named:
+        # A direct hit can bypass key-norm filtering. Reject only an explicit topic conflict, never a named source.
+        from assistant_x.search import key_norms
+
+        data = key_norms.load(lib().cfg)
+        res = [r for r in res if not r.get("page") or not key_norms.medium_conflict(data, query, r.get("text") or "")]
     exact_project = None
     if bounded and selective and stats.get("primary_cue") == "short_project" and res:
         from assistant_x.search.project_lookup import title_in_query

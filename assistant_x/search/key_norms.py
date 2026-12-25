@@ -299,7 +299,14 @@ def load(cfg):
         return {}
     if _cache.get(p, (None,))[0] != stamp:
         try:
-            _cache[p] = (stamp, json.loads(open(p, encoding="utf-8").read()))
+            data = json.loads(open(p, encoding="utf-8").read())
+            # Runtime topic rules refine cached evidence without requiring an operating-index rebuild.
+            profile = {t["id"]: t for t in topics_of(cfg)}
+            for topic in data.get("topics", []):
+                source = profile.get(topic.get("id"), {})
+                if "quote_conflicts" in source:
+                    topic["quote_conflicts"] = source["quote_conflicts"]
+            _cache[p] = (stamp, data)
         except (OSError, ValueError):
             _cache[p] = (stamp, {})
     return _cache[p][1]
@@ -319,19 +326,46 @@ def match(data, query):
     return [t for t in (data or {}).get("topics", []) if t.get("entries") and asks(t["ask"], ws)]
 
 
+def quote_conflict(topic, entry, query_words):
+    """Reject a key quote about another medium, but only when the topic declares that explicit conflict."""
+    quote_words = words(entry.get("quote") or "")
+    for rule in topic.get("quote_conflicts", []):
+        unless = rule.get("unless") or []
+        if (
+            has(rule.get("query") or [], query_words)
+            and has(rule.get("quote") or [], quote_words)
+            and (not unless or not has(unless, quote_words))
+        ):
+            return True
+    return False
+
+
+def medium_conflict(data, query, text):
+    """Apply a matched topic's explicit quote-medium conflict to an ordinary search fragment too."""
+    ws = words(query)
+    return any(quote_conflict(t, {"quote": text}, ws) for t in match(data, query))
+
+
 def entries_for(data, query, n=FIRST):
-    """The key norm pages of the topics of a question, the highest level first, n at most, no page twice and FIRST_DOC
-    pages of one document at most (the places of the answer go to the search too)."""
+    """The key norm pages most relevant to the question, n at most, no page twice and FIRST_DOC pages of one document.
+    Specific evidence wins; hierarchy and topic fit break ties instead of displacing a closer method automatically."""
     got, seen, ws = [], set(), words(query)
+    want = quotes.stems(query)
     for t in match(data, query):
         fit = sum(1 for g in t["ask"] for s in g if any(w.startswith(s) for w in ws))  # the words of the question
         for e in t["entries"]:
-            if (e["code"], e["pdf_page"]) not in seen:
-                seen.add((e["code"], e["pdf_page"]))
-                got.append((e, fit))
-    # the highest level first; within a level the topic that has more words of the question (the settling time of
-    # water before the injection of water, for "how long is water held in the apparatus")
-    got = [e for e, _ in sorted(got, key=lambda x: (x[0]["level"] if x[0].get("level") is not None else 99, -x[1]))]
+            if (e["code"], e["pdf_page"]) in seen or quote_conflict(t, e, ws):
+                continue
+            seen.add((e["code"], e["pdf_page"]))
+            text = " ".join(e.get(key) or "" for key in ("quote", "title", "designation"))
+            got.append((e, fit, len(quotes.found(want, text))))
+    got = [
+        e
+        for e, _, _ in sorted(
+            got,
+            key=lambda x: (-x[2], x[0]["level"] if x[0].get("level") is not None else 99, -x[1]),
+        )
+    ]
     out, per = [], {}
     for e in got:
         if per.get(e["code"], 0) < FIRST_DOC:

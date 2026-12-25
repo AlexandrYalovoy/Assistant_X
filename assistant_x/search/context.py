@@ -136,7 +136,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     if pages > 2 and not m.missing_note(query, visible):  # deep: expand only a relevant leading source
         primary = []
         primary_codes = set()
-        for r in candidates:
+        # A generic key norm is not evidence of the specific question and must not consume adjacent-page slots.
+        for r in (row for row in candidates if not row.get("key")):
             if r["code"] not in primary_codes:
                 primary.append(r)
                 primary_codes.add(r["code"])
@@ -165,8 +166,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                     )
                 )
                 seen.add((r["code"], page))
-        primary_keys = {(r["code"], r["page"]) for r in primary}
-        chosen = primary + expanded + [r for r in candidates if (r["code"], r["page"]) not in primary_keys]
+        # Every direct candidate precedes neighbours. Expansion fills only the remaining full-page budget.
+        chosen = candidates + expanded
     else:
         chosen = candidates
     page_rows = []
