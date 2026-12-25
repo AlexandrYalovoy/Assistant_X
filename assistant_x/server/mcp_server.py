@@ -868,7 +868,7 @@ def find_fragments(
         # A direct hit can bypass key-norm filtering. Reject only an explicit topic conflict, never a named source.
         from assistant_x.search import key_norms
 
-        data = key_norms.load(lib().cfg)
+        data = key_norms.load(lib().cfg) if lib().cfg.get("catalog") else {}
         res = [
             r
             for r in res

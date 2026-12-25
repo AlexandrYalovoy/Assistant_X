@@ -135,7 +135,7 @@ again, compare control queries and regenerate any separate OCR review index for 
 `assistant-x context "question" [--mode fast|balanced|deep]` is the one-command fallback when an agent cannot call MCP. It
 prints JSON only (model logs stay out of a successful answer): matches, the best full pages, citations, source quality
 and notes, with no page text duplicated in the matches. Fast allows 3 matches, 1 page and 12 000 page characters;
-balanced allows 4, 2 and 24 000; deep allows 8, 5 and 40 000. Every direct candidate precedes adjacent expansion, which uses only the two leading direct documents and never a generic key norm alone.
+balanced allows 4, 2 and 24 000; deep allows 8, 5 and 40 000. The two leading documents and their adjacent pages precede other candidates. Two strong direct methods can take both full-page slots in balanced before a generic key norm.
 `--code`, `--section`, `--k`, `--pages` and `--max-chars` narrow the request.
 
 Key-norm candidates are ordered by question-specific evidence, with hierarchy and topic fit as tiebreakers. Explicit quote-medium conflicts are rejected in both key and ordinary hits without filtering an explicitly named source. Runtime topic rules apply without an operating-index rebuild. For oil-separation parameter selection, `coverage` lists missing engineering facets without treating term presence as a complete-answer proof. `source_status` preserves a validity notice found in a page header; direct `read_pages` shows the same notice.
