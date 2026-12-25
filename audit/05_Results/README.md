@@ -2,6 +2,14 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 50 · Separate V6 acceptance environment, in progress
+
+After `4226ee8`, a separate personal plugin `assistant-x-v6-acceptance` was prepared. It has its own plugin ID, skill and MCP name, points strictly to the isolated V6 workspace and uses `one_evidence`: reading and verification only, without export or changes. Its fallback CMD is also pinned to V6. The local plugin structure passed validation with no findings; the operating library and original plugin were not modified.
+
+The first MCP run exposed a cold-answer instability: while the semantic model was loading, pages from another document were returned with a `Found by words only` note. A warm repeat returned the correct page, and a fresh cold run reproduced the problem. Commit `f9ca9e5` makes `answer_context` wait up to 60 s for the model and returns an explicit `degraded` / `semantic_pending` with a bounded retry if the wait expires. After the correction, a cold run found the correct page in 22.4 s and a repeat on the same service took 0.497 s; both returned the same pages. All 87 focused tests passed. Test services were stopped.
+
+The plugin is registered in Personal with registry read-back, but remains `not_installed` until the maintainer clicks **＋** on **Assistant X V6 — приёмка**. This is neither installation nor independent acceptance. The full suite on `f9ca9e5` is running; its result will be recorded after completion.
+
 ## Stage 49 · Baseline environment, in progress
 
 The release-hardening branch started from `13ac115`. A local manifest recorded Python 3.11.9, Windows, available CUDA, the oil-and-gas profile, BGE-M3 and BGE-reranker-v2-m3, FP16 vectors and the active index generation. The capture process had no OCR engine, model, comparison, reranking or search overrides. The library service was not running at capture time.
@@ -60,7 +68,9 @@ The package's full fast suite passed 2,417 tests, skipped 3 and deselected 11 in
 
 The complete suite including slow tests on `b933d9d` passed **2,428 tests and skipped 4 in 567.57 s**. Six readers survived three service losses and a client replacement with identical answers. Skips were no 7-Zip, no named external Codex CLI and a POSIX-only scenario. The CUDA release test first required an explicit model path, then separately passed embedding and reranking on GPU in 16.69 s. This is local acceptance, not a substitute for Windows/Linux CI.
 
-The final inventory measured about 106.3 GB under `audit` and 102.5 GB free. Growth is dominated by complete test and restore copies. Nothing was deleted or moved; cleanup requires a concrete list and maintainer approval. One auxiliary inventory waiter expired before the full suite finished; this was not a product-test failure, and the post-test rerun passed.
+The final inventory measured about 106.3 GB under `audit` and 102.5 GB free. Growth is dominated by complete test and restore copies. One auxiliary inventory waiter expired before the full suite finished; this was not a product-test failure, and the post-test rerun passed.
+
+The maintainer then explicitly approved deleting the two completed restore copies. Exactly 28.73 GB were deleted, leaving 124.0 GB free. Logs and final JSON evidence were preserved; V6, models, code and the operating library were untouched. No other deletions occurred.
 
 ## Stage 48 · Branch review and release readiness
 
