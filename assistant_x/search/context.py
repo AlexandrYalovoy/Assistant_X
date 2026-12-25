@@ -641,18 +641,20 @@ def build_complete(query, mode="balanced", sections=None, codes=None, light=Fals
     """Build a mode-specific engineering evidence bundle in one warm process."""
     from assistant_x.search import key_norms
 
-    base = build(query, *MODES[mode], sections=sections, codes=codes, light=light)
+    base = build(query, *MODES[mode], sections, codes, light)
     config = COMPLETE_MODES[mode]
     base["evidence_plan"] = {"mode": mode, "search_count": 1, "supplemental_queries": []}
     if not config["supplements"] or codes or (base.get("search") or {}).get("designation"):
         return base
+    from assistant_x.core.common import load_config
     from assistant_x.server import mcp_server as m
 
-    data = key_norms.load(m.lib().cfg) if m.lib().cfg.get("catalog") else {}
+    cfg = m._lib.cfg if m._lib is not None else load_config()
+    data = key_norms.load(cfg) if cfg.get("catalog") else {}
     queries = key_norms.supplemental_queries(data, query)[: config["supplements"]]
     supplements = []
     for supplemental in queries:
-        result = build(supplemental, *MODES["balanced"], sections=sections, codes=codes, light=light)
+        result = build(supplemental, *MODES["balanced"], sections, codes, light)
         supplements.append(result)
         if result.get("evidence_status") == "semantic_pending":
             return dict(
