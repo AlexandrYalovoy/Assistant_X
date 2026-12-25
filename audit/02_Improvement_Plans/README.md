@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 48
+# Improvement plan after stage 51
+
+## Engineering answer-quality corrections
+
+Implement the [stage 51 correction plan](../05_Results/STAGE-51-ANSWER-QUALITY.md) on a separate branch. First require medium compatibility and question-specific key-norm ranking, then preserve distinct direct pages before adjacent expansion. Add the engineering coverage gate and explicit document-status presentation. Use the frozen separation case only as a regression. Run 20 new natural Kimi Work questions after focused retrieval tests; require zero false claims and missed source-status contradictions, at least 17 first-pair required-page hits and the existing latency/token targets without higher P95. Do not claim improvement from direct CLI evidence alone.
 
 ## Major release plan
 

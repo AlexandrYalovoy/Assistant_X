@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 48
+# Audit findings through stage 51
+
+## Engineering answer quality
+
+The [stage 51 review](../05_Results/STAGE-51-ANSWER-QUALITY.md) confirmed that a weak oil-separation answer was not caused by missing library documents. The primary RD and two direct methodological sources are present. A static key-norm route promoted an irrelevant technical-water page, and `deep` expanded that source instead of preserving distinct direct evidence. A targeted query improved matches but not all full-page delivery. Correct medium filtering, question-specific key-norm ranking, page allocation and the mandatory engineering answer contract together. No finished-answer improvement or speedup has yet been demonstrated.
 
 ## Release readiness
 

@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 51 · Engineering answer completeness and latency
+
+The [stage 51 review](STAGE-51-ANSWER-QUALITY.md) found the direct RD and methodological evidence missing from a reviewed oil-separation answer. The natural `deep` query amplified an irrelevant technical-water key norm, while a coverage-targeted query found the right methods without returning every required full page. The causes are static key-norm priority, insufficient medium filtering, direct-page displacement by adjacent expansion and missing answer-coverage gates. Separate cold CLI calls took about 20 seconds; no acceleration or improved live answer is claimed. Correction and independent acceptance remain open.
+
 ## Stage 50 · Separate V6 acceptance environment, in progress
 
 After `4226ee8`, a separate personal plugin `assistant-x-v6-acceptance` was prepared. It has its own plugin ID, skill and MCP name, points strictly to the isolated V6 workspace and uses `one_evidence`: reading and verification only, without export or changes. Its fallback CMD is also pinned to V6. The local plugin structure passed validation with no findings; the operating library and original plugin were not modified.
