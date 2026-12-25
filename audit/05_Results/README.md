@@ -8,7 +8,7 @@ After `4226ee8`, a separate personal plugin `assistant-x-v6-acceptance` was prep
 
 The first MCP run exposed a cold-answer instability: while the semantic model was loading, pages from another document were returned with a `Found by words only` note. A warm repeat returned the correct page, and a fresh cold run reproduced the problem. Commit `f9ca9e5` makes `answer_context` wait up to 60 s for the model and returns an explicit `degraded` / `semantic_pending` with a bounded retry if the wait expires. After the correction, a cold run found the correct page in 22.4 s and a repeat on the same service took 0.497 s; both returned the same pages. All 87 focused tests passed. Test services were stopped.
 
-The plugin is registered in Personal with registry read-back, but remains `not_installed` until the maintainer clicks **＋** on **Assistant X V6 — приёмка**. This is neither installation nor independent acceptance. The full suite on `f9ca9e5` is running; its result will be recorded after completion.
+The plugin is registered in Personal with registry read-back and has now been installed by the maintainer. The installed copy has `enabled=true`; its configuration is byte-identical to the verified source by SHA-256 and retains V6 and `one_evidence`. The full suite on `f9ca9e5` completed with **2,430 passed and 4 skipped in 571.61 s**. This confirms technical readiness of the separate environment, but is not yet a series of independent answers in fresh conversations.
 
 ## Stage 49 · Baseline environment, in progress
 
