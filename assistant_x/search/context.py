@@ -618,8 +618,11 @@ def merge_complete(base, supplements, mode):
     for page in pages:
         page.setdefault("evidence_role", evidence_role(page.get("doc_type")))
     pages = pages[: limits["pages"]]
+    while len(pages) > 1 and sum(len(p.get("text") or "") for p in pages) > limits["max_chars"]:
+        pages.pop()  # Drop only whole lower-priority pages; never cut a table or a clause mid-page.
     matches = matches[: limits["matches"]]
     notes = list(dict.fromkeys(notes))
+    notes = [note for note in notes if not note.startswith(("Weak match", "Low closeness"))]
     notes.append(
         "Methodologies and reference sources have different roles; verify status, scope, units and applicability before combining them."
     )

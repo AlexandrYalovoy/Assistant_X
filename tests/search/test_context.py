@@ -396,6 +396,27 @@ def test_complete_mode_bundles_complementary_sources(lib, monkeypatch):
         os.remove(K.path_of(lib.cfg))
 
 
+def test_merge_complete_enforces_page_budget_and_clears_stale_weak_note(monkeypatch):
+    monkeypatch.setitem(context.COMPLETE_MODES, "balanced", {"matches": 10, "pages": 6, "max_chars": 150, "supplements": 2})
+    base = {
+        "query": "retention time in a separator",
+        "pages": [
+            dict(code="R-00001", pdf_page=1, text="x" * 100, doc_type="guideline"),
+            dict(code="R-00002", pdf_page=2, text="y" * 100, doc_type="handbook"),
+        ],
+        "matches": [],
+        "notes": ["Weak match: do not search on"],
+    }
+    supplement = {
+        "pages": [dict(code="R-00003", pdf_page=3, text="z" * 100, doc_type="handbook")],
+        "matches": [],
+        "notes": [],
+    }
+    out = context.merge_complete(base, [supplement], "balanced")
+    assert len(out["pages"]) == 1 and out["page_chars"] == 100
+    assert not any(note.startswith("Weak match") for note in out["notes"])
+
+
 def test_pipeline_coverage_requires_velocity_and_multiphase_limits():
     query = "\u0434\u0438\u0430\u043c\u0435\u0442\u0440 \u0433\u0430\u0437\u043e\u043f\u0440\u043e\u0432\u043e\u0434\u0430"
     pages = [
