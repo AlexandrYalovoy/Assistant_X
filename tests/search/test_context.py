@@ -253,6 +253,21 @@ def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkey
     assert out["requested_object_status"] == "not_confirmed"
 
 
+def test_semantic_warmup_is_not_presented_as_finished_evidence(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+
+    def fragments(query, k, stats, *args, **kwargs):
+        stats["dense_pending"] = True
+        return [dict(kind="text", code="A", page=1, text="preliminary")]
+
+    monkeypatch.setattr(mcp_server, "find_fragments", fragments)
+    out = context.build("pipeline")
+    assert out["status"] == "degraded" and out["evidence_status"] == "semantic_pending"
+    assert out["next_action"] == "retry_after_warmup" and out["retry_after_seconds"] == 10
+    assert out["retry_same_input"] is True
+
+
 def test_explicit_comparison_does_not_exclude_other_sources():
     title = "Detailed metering unit technical description report"
     pages = [

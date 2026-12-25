@@ -216,7 +216,24 @@ def test_stateless_evidence_search_recovers_only_the_read_only_guide(monkeypatch
     assert "Skip unrequested dates" in texts.EVIDENCE_GUIDE
     assert "title block" in texts.EVIDENCE_GUIDE
     assert "leads_only" in texts.EVIDENCE_GUIDE and "named_title_mismatch" in texts.EVIDENCE_GUIDE
+    assert "semantic_pending" in texts.EVIDENCE_GUIDE and "retry_after_seconds" in texts.EVIDENCE_GUIDE
     assert "read_scan=true and check_sheet=true" in texts.EVIDENCE_GUIDE
+
+
+def test_full_answer_context_waits_for_semantic_models(monkeypatch):
+    from assistant_x.search import context
+
+    calls = []
+    monkeypatch.setattr(server, "empty_library", lambda: "")
+    monkeypatch.setattr(server, "full_mode", lambda: True)
+    monkeypatch.setattr(server, "wait_models", calls.append)
+    monkeypatch.setattr(
+        context,
+        "build",
+        lambda *args, **kwargs: {"status": "ok", "evidence_status": "pages_available", "pages": [], "matches": []},
+    )
+    out = server.answer_context("pipeline", "balanced")
+    assert out["status"] == "ok" and calls == [server.REFERENCE_WAIT]
 
 
 def test_tail_previews_keep_the_original_evidence_route_for_conflicts():

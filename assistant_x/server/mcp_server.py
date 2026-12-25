@@ -559,6 +559,9 @@ def answer_context(
     light = not empty_library() and not full_mode()
     if light:
         cpu_mode()
+    else:
+        # The first answer must not become a word-only guess while the semantic model is still loading.
+        wait_models(REFERENCE_WAIT)
     result = context.build(query, *context.MODES[mode], sections=sections, codes=codes, light=light)
     return context.for_agent(result)
 

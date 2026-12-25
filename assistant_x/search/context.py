@@ -365,8 +365,16 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             contract.update(next_action="verify_original_or_report_missing", stop_reason="requested_caption_not_confirmed")
     if named_families:
         contract.update(source_scope="named_title", source_scope_conflicts=source_scope_conflicts)
+    if stats.get("dense_pending"):
+        evidence_status = "semantic_pending"
+        contract.update(
+            next_action="retry_after_warmup",
+            stop_reason="semantic_model_loading",
+            retry_same_input=True,
+            retry_after_seconds=10,
+        )
     return {
-        "status": "ok" if res else "not_found",
+        "status": "degraded" if stats.get("dense_pending") else ("ok" if res else "not_found"),
         "evidence_status": evidence_status,
         "query": query,
         "matches": matches,
