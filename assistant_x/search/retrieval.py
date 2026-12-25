@@ -45,6 +45,14 @@ RRF_K = 60
 # a question for every place: "all", "list", "where else", "every place" in the document languages
 ALL_PLACES_RX = re.compile(lang.alt("all_places_rx"), re.I)
 CODE_RX = re.compile(r"^[A-Z]-\d{1,6}(?:-\d{1,3})?$")  # N-00001, E-00006-02
+QUERY_CODE_RX = re.compile(r"(?<![\w-])([A-Z]-\d{1,6}(?:-\d{1,3})?)(?![\w-])", re.I)
+
+
+def query_codes(query):
+    """Internal document codes explicitly written in a question, in their original order."""
+    return list(dict.fromkeys(match[1].upper() for match in QUERY_CODE_RX.finditer(query or "")))
+
+
 # the weight of the fragments of each kind in the fusion: a card says what a document is about but cites no page
 KIND_WEIGHT = {"text": 1.0, "card": 0.7, "card_q": 0.85, "unit": 1.0}
 GARBLED_WEIGHT = 0.7  # a page whose recognition is garbled (page flag): its fragments weigh less in the answer
@@ -723,7 +731,8 @@ class Library:
                 fused[i] *= TOC_WEIGHT
         order.sort(key=lambda i: -fused[i])
         object_ids, object_pages = [], []
-        object_codes = self.with_parts(named) if named else []
+        requested_codes = named or flt.get("codes") or []
+        object_codes = self.with_parts(requested_codes) if requested_codes else []
         if not object_codes:
             for cid in order:
                 code = rows[cid]["code"]

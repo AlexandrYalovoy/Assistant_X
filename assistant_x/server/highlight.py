@@ -161,17 +161,24 @@ def mark(page, rects):
 
 
 def clause_text(text, clause):
-    """The text of clause (\"5.9\") on a page text: from the line it starts up to the line the next clause starts, or
-    "" when the page has no line that starts it."""
+    """The text of a clause or an inclusive numeric clause range on a page, or "" without a complete match."""
     from assistant_x.server import quotes
 
+    ranged = re.fullmatch(r"(\d+(?:\.\d+)*)\s*[-\u2013\u2014]\s*(\d+(?:\.\d+)*)", (clause or "").strip())
+    first, last = (ranged[1], ranged[2]) if ranged else (clause, None)
     lines = (text or "").splitlines()
-    start = re.compile(rf"^[\W_]*{re.escape(clause)}\.?\s")
+    start = re.compile(rf"^[\W_]*{re.escape(first)}\.?\s")
     i = next((k for k, x in enumerate(lines) if start.match(quotes.clean(x) + " ")), None)
     if i is None:
         return ""
+    first_i = i
+    if last:
+        finish = re.compile(rf"^[\W_]*{re.escape(last)}\.?\s")
+        i = next((k for k in range(i, len(lines)) if finish.match(quotes.clean(lines[k]) + " ")), None)
+        if i is None:
+            return ""
     j = next((k for k in range(i + 1, len(lines)) if quotes.HEAD_CLAUSE.match(quotes.clean(lines[k]))), len(lines))
-    body = [x for x in lines[i:j] if x.strip() and not re.fullmatch(r"\W*\d{1,4}\W*", x.strip())]  # no page number
+    body = [x for x in lines[first_i:j] if x.strip() and not re.fullmatch(r"\W*\d{1,4}\W*", x.strip())]
     return " ".join(" ".join(body).split())
 
 

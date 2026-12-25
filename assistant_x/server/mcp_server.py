@@ -23,7 +23,7 @@ from assistant_x.core.txn import lp
 try:
     from assistant_x.core import card as C
     from assistant_x.core.common import load_config
-    from assistant_x.search.retrieval import Library, page_note
+    from assistant_x.search.retrieval import Library, page_note, query_codes
     from mcp.types import ToolAnnotations
 
     try:  # mcp 2.x
@@ -855,6 +855,8 @@ def find_fragments(
     project_country = str(lib().cfg.get("project_country") or "").strip().upper()
     room = jur.room() if jur and not codes else 0
     primary = dict(kw, selective=True) if selective else kw
+    # An internal code plus a PDF page is an exact evidence address, not another full-text search term.
+    codes = list(codes) if codes else query_codes(query)
     named = [] if codes else getattr(lib(), "designations_in", lambda query: [])(query)
     res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes or named, stats=stats, **primary)
     exact_project = None
@@ -918,7 +920,11 @@ def find_fragments(
     if not named and (stats.get("object_pages") or stats.get("pdf_pages")):
         wanted_objects = {tuple(page) for key in ("object_pages", "pdf_pages") for page in stats.get(key, [])}
         preferred = [r for r in res if (r["code"], r.get("page")) in wanted_objects]
-        res = preferred + [r for r in res if (r["code"], r.get("page")) not in wanted_objects]
+        if codes and stats.get("pdf_pages"):
+            # An explicit internal code and PDF page identify one page; other pages are not useful fallbacks.
+            res = preferred
+        else:
+            res = preferred + [r for r in res if (r["code"], r.get("page")) not in wanted_objects]
     # A standard mentioned inside a literal drawing title must not hide that drawing.
     if exact_project and exact_project in res:
         res = [exact_project] + [r for r in res if r is not exact_project]
@@ -1100,8 +1106,11 @@ def search_note(stats, light, query="", res=None):
         why = ""
     if stats.get("rerank_error"):
         why = (why + "\n" if why else "") + "Reranking failed. Results use the initial ranking. Verify the cited pages."
-    words = missing_note(query, res) if meaning_unsure(stats) else ""  # a word missing alone says little
-    return "\n".join(x for x in (why, low_closeness(stats) or words or near_only(stats), gap) if x)
+    requested = {tuple(page) for page in stats.get("pdf_pages") or []}
+    answered = bool(res) and bool(requested) and requested <= {(r["code"], r.get("page")) for r in res}
+    words = missing_note(query, res) if meaning_unsure(stats) and not answered else ""  # a word missing alone says little
+    relevance = "" if answered else low_closeness(stats) or words or near_only(stats)
+    return "\n".join(x for x in (why, relevance, gap) if x)
 
 
 def near_only(stats):

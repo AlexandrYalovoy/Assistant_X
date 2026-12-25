@@ -204,6 +204,10 @@ def test_a_clause_named_is_marked_whole_a_table_row_alone():
     got = hl.clause_text(text, "5.9")
     assert got.startswith("5.9 Гидравлический") and "2 - 6 м/с" in got and "20 м/с" in got and "5.10" not in got
     assert hl.clause_text(text, "7.1") == ""
+    ranged = "4.1.3 First requirement stays.\n4.1.4 Second requirement stays.\n4.1.5 Next clause stops."
+    assert hl.clause_text(ranged, "4.1.3-4.1.4") == "4.1.3 First requirement stays. 4.1.4 Second requirement stays."
+    assert hl.clause_text(ranged, "4.1.3\u20134.1.5") == ranged.replace("\n", " ")
+    assert hl.clause_text(ranged, "4.1.3-4.1.9") == ""
     doc = pymupdf.open()
     p = doc.new_page()
     p.insert_htmlbox(pymupdf.Rect(50, 50, 550, 700), "<br>".join(lines))

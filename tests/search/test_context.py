@@ -36,6 +36,23 @@ def test_cost_modes_have_deliberate_limits():
     assert context.MODES["fast"][2] < context.MODES["balanced"][2] < context.MODES["deep"][2]
 
 
+def test_cli_show_request_returns_a_marked_page_image(lib, monkeypatch, tmp_path):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    query = "Show N-00001, cl. 2, PDF 2"
+    result = context.build(query)
+    out = context.attach_requested_images(result, query, str(tmp_path / "images"))
+    assert out["images"] and "image_errors" not in out
+    image = out["images"][0]
+    assert image["code"] == "N-00001" and image["pdf_page"] == 2
+    assert image["path"].startswith(str(tmp_path)) and image["markdown"].endswith(")")
+    from pathlib import Path
+
+    assert Path(image["path"]).read_bytes().startswith(b"\x89PNG")
+    assert "The image of N-00001, PDF 2" in image["note"]
+    assert "images" not in context.attach_requested_images(result, "Read PDF 2", str(tmp_path / "other"))
+
+
 def test_missing_page_text_keeps_hits_without_fabricating_a_page(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
@@ -80,6 +97,19 @@ def test_internal_key_norms_cannot_exceed_the_public_match_budget(lib, monkeypat
     monkeypatch.setattr(mcp_server, "search_note", note)
     out = context.build("обводнённости", k=2, pages=1, max_chars=3000)
     assert len(out["matches"]) == 2 and len(out["pages"]) == 1
+
+
+def test_key_norms_cannot_starve_ranked_search(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [dict(kind="text", code=f"K-{i:05d}", page=1, title=f"Key {i}", key=True) for i in range(4)]
+    rows += [dict(kind="text", code=f"R-{i:05d}", page=2, title=f"Ranked {i}") for i in range(4)]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page}")
+    out = context.build("retention time", k=4, pages=2, max_chars=4000)
+    assert len(out["matches"]) == 4 and len(out["pages"]) == 2
+    assert [row["code"] for row in out["matches"]] == ["K-00000", "R-00000", "K-00001", "R-00001"]
+    assert [row["code"] for row in out["pages"]] == ["K-00000", "R-00000"]
 
 
 def test_empty_best_page_falls_back_to_another_ranked_hit(lib, monkeypatch):

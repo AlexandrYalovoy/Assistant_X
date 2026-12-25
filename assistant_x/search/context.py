@@ -67,6 +67,27 @@ def mark_named_title_scope(query, pages, matches):
     return families
 
 
+def visible_hits(rows, k):
+    """Keep both curated key norms and ranked search evidence inside the public result budget."""
+    rows = list(rows)
+    keys = [row for row in rows if row.get("key")]
+    ranked = [row for row in rows if not row.get("key")]
+    if not keys or not ranked:
+        return rows[:k]
+    key_count = min(len(keys), max(1, k // 2))
+    first = keys[:key_count]
+    second = ranked[: k - key_count]
+    groups = (second, first) if not rows[0].get("key") else (first, second)
+    out = []
+    while first or second:
+        for group in groups:
+            if group:
+                out.append(group.pop(0))
+    picked = {id(row) for row in out}
+    out.extend(row for row in rows if id(row) not in picked and len(out) < k)
+    return out[:k]
+
+
 def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light=False):
     """The bounded JSON-compatible context of one question."""
     from assistant_x.server import mcp_server as m
@@ -88,7 +109,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         policy["selective"] = True
     res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, bounded=True, **policy)
     lang = m.answer_lang()
-    visible = res[:k]  # key norms and foreign supplements may enlarge the internal pool, never the promised budget
+    # Key norms may enlarge the internal pool, but must not starve the actual ranked search results.
+    visible = visible_hits(res, k)
     candidates = []
     rejected = set()
     named = stats.get("designation") or []
@@ -473,6 +495,63 @@ def for_agent(result):
     }
 
 
+SHOW_PAGE_RX = re.compile(
+    r"\b(?:show|display)\b|\u043f\u043e\u043a\u0430\u0436|\u043f\u043e\u043a\u0430\u0437\u0430\u0442\u044c", re.I
+)
+
+
+def attach_requested_images(result, query, folder):
+    """Save a marked original page for a CLI fallback when the user explicitly asks to show it."""
+    if not folder or not SHOW_PAGE_RX.search(query or "") or not result.get("pages"):
+        return result
+    from assistant_x.server import highlight, mcp_server as m
+    from assistant_x.search.retrieval import QUERY_CODE_RX, query_codes
+
+    codes = query_codes(query)
+    pages = result["pages"]
+    if codes:
+        pages = [page for page in pages if page["code"] in codes]
+    if not pages:
+        return result
+    page = pages[0]
+    match = QUERY_CODE_RX.search(query)
+    parts = query[match.end() :] if match else page.get("citation", "")
+    clause, table = highlight.parts_of(parts, [m.quotes_mod.labels(lang) for lang in ("en", "ru")])
+    image = m.page_image(page["code"], page["pdf_page"], clause=clause, table=table)
+    out = dict(result)
+    if not isinstance(image, list) or len(image) != 2:
+        out["image_errors"] = [str(image)]
+        return out
+    note, data = image
+    import hashlib, os
+
+    try:
+        target_dir = highlight.safe_folder(folder, m.library_folders())
+        os.makedirs(target_dir, exist_ok=True)
+        digest = hashlib.sha256(data.data).hexdigest()[:16]
+        ext = ".jpg" if getattr(data, "_mime_type", "") == "image/jpeg" else ".png"
+        path = os.path.join(target_dir, f"{page['code']}-PDF-{page['pdf_page']}-{digest}{ext}")
+        try:
+            with open(path, "xb") as stream:
+                stream.write(data.data)
+        except FileExistsError:
+            pass
+    except (OSError, ValueError) as exc:
+        out["image_errors"] = [str(exc)]
+        return out
+    out["images"] = [
+        {
+            "code": page["code"],
+            "pdf_page": page["pdf_page"],
+            "title": page.get("title") or "",
+            "path": path,
+            "note": note,
+            "markdown": f"![{page['code']}, PDF {page['pdf_page']}]({path})",
+        }
+    ]
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="assistant-x context", description=__doc__.split("\n\n")[0])
     ap.add_argument("query")
@@ -495,6 +574,7 @@ def main(argv=None):
     try:
         with contextlib.redirect_stderr(noise):  # model INFO/progress is not answer context and must not reach an agent
             out = build(a.query, k, pages, max_chars, a.sections, a.codes)
+            out = attach_requested_images(out, a.query, env.get("CONTEXT_IMAGE_DIR"))
     except Exception:
         sys.stderr.write(noise.getvalue()[-4000:])
         raise

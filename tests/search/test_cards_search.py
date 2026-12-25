@@ -127,6 +127,27 @@ def test_explicit_pdf_page_is_a_filtered_address(lib):
         assert "pdf_pages" not in stats or not stats["pdf_pages"]
 
 
+def test_internal_code_and_pdf_page_are_a_filtered_address(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    stats = {}
+    res = mcp_server.find_fragments("Show N-00001, PDF 2", 4, stats)
+    assert [(row["code"], row["page"]) for row in res] == [("N-00001", 2)]
+    assert stats["pdf_pages"] == [["N-00001", 2]]
+    assert res[0]["kind"] == "text"
+
+
+def test_exact_pdf_address_suppresses_generic_relevance_warnings(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "weak_threshold", lambda cfg: 0.5)
+    stats = {"pdf_pages": [["N-00001", 2]], "dense_top": 0.01, "rerank_top": 0.01}
+    rows = [dict(kind="text", code="N-00001", page=2, text="Requested page")]
+    note = mcp_server.search_note(stats, False, "Show N-00001, PDF 2", rows)
+    assert "Low closeness" not in note and "Weak match" not in note and "Low closeness:" not in note
+    missing = mcp_server.search_note(stats, False, "Show N-00001, PDF 2", [dict(rows[0], page=3)])
+    assert "Low closeness" in missing
+
+
 def test_named_title_block_includes_the_first_page_only_without_another_address(lib):
     stats = {}
     res = lib.search("В ГОСТ Р 00001-2024: сколько листов указано в основной надписи?", dense=False, stats=stats)
