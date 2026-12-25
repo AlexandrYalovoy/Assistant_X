@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The bounded one-command context: full best pages without duplicating their text in the search matches."""
 
-import json
+import json, os
 
 from assistant_x.search import context
 from assistant_x.server import mcp_server
@@ -355,6 +355,60 @@ def test_parameter_selection_coverage_lists_missing_facets_without_overclaiming(
     assert out["coverage_status"] == "terms_present" and not out["missing_facets"]
     targeted = "\u0432\u0440\u0435\u043c\u044f \u0432 \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435: \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c, \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c, \u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0438 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430"
     assert context.coverage_contract(targeted, pages)["coverage_status"] == "terms_present"
+
+
+def test_complete_mode_bundles_complementary_sources(lib, monkeypatch):
+    from assistant_x.search import key_norms as K
+
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    topic = dict(
+        id="test-separator-residence",
+        ask=[["retention"], ["separator"]],
+        entries=[dict(code="N-00001", pdf_page=1, level=5, quote="retention time")],
+        coverage_queries=["historical method", "temperature method"],
+    )
+    K.write(K.path_of(lib.cfg), {"topics": [topic]})
+    rows = {
+        "retention time in a separator": dict(
+            kind="text", code="R-00001", page=1, title="Method", doc_type="guideline", sure=0.99
+        ),
+        "historical method": dict(
+            kind="text", code="R-00002", page=2, title="Historical RD", doc_type="guideline", sure=0.98
+        ),
+        "temperature method": dict(
+            kind="text", code="R-00003", page=3, title="Temperature method", doc_type="handbook", sure=0.97
+        ),
+    }
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda query, *args, **kwargs: [rows[query]])
+    monkeypatch.setattr(
+        lib, "page_text", lambda code, page: f"{code} page {page} with retention time, density, viscosity and temperature"
+    )
+    try:
+        out = context.build_complete("retention time in a separator", mode="balanced")
+        assert out["evidence_plan"]["search_count"] == 3
+        assert [p["code"] for p in out["pages"]] == ["R-00001", "R-00002", "R-00003"]
+        assert out["pages"][0]["evidence_role"] == "methodology"
+        assert out["pages"][2]["evidence_role"] == "reference"
+        fast = context.build_complete("retention time in a separator", mode="fast")
+        assert fast["evidence_plan"]["search_count"] == 1 and len(fast["pages"]) == 1
+    finally:
+        os.remove(K.path_of(lib.cfg))
+
+
+def test_pipeline_coverage_requires_velocity_and_multiphase_limits():
+    query = "\u0434\u0438\u0430\u043c\u0435\u0442\u0440 \u0433\u0430\u0437\u043e\u043f\u0440\u043e\u0432\u043e\u0434\u0430"
+    pages = [
+        dict(
+            text="\u0434\u0430\u0432\u043b\u0435\u043d\u0438\u0435, \u043c\u0438\u043d\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u0438 \u043c\u0430\u043a\u0441\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u0440\u0430\u0441\u0445\u043e\u0434, \u044d\u0440\u043e\u0437\u0438\u044f, \u043f\u0440\u0438\u043c\u0435\u043d\u0435\u043d\u0438\u0435",
+            edition="2024",
+        )
+    ]
+    out = context.coverage_contract(query, pages)
+    assert out["kind"] == "pipeline_design" and "velocity_limit" in out["missing_facets"]
+    pages[0]["text"] += ", \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u044c 5-20 \u043c/\u0441"
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "terms_present" and not out["missing_facets"]
 
 
 def test_semantic_warmup_is_not_presented_as_finished_evidence(lib, monkeypatch):

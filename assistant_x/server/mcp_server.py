@@ -562,7 +562,7 @@ def answer_context(
     else:
         # The first answer must not become a word-only guess while the semantic model is still loading.
         wait_models(REFERENCE_WAIT)
-    result = context.build(query, *context.MODES[mode], sections=sections, codes=codes, light=light)
+    result = context.build_complete(query, mode=mode, sections=sections, codes=codes, light=light)
     return context.for_agent(result)
 
 

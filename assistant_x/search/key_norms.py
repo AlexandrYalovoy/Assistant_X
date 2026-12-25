@@ -306,6 +306,8 @@ def load(cfg):
                 source = profile.get(topic.get("id"), {})
                 if "quote_conflicts" in source:
                     topic["quote_conflicts"] = source["quote_conflicts"]
+                if "coverage_queries" in source:
+                    topic["coverage_queries"] = source["coverage_queries"]
             _cache[p] = (stamp, data)
         except (OSError, ValueError):
             _cache[p] = (stamp, {})
@@ -348,6 +350,14 @@ def medium_conflict(data, query, text, title=""):
     """Apply a matched topic's explicit quote-medium conflict to an ordinary search fragment too."""
     ws = words(query)
     return any(quote_conflict(t, {"quote": text, "title": title}, ws) for t in match(data, query))
+
+
+def supplemental_queries(data, query):
+    """Topic-specific complementary searches for a complete engineering evidence bundle."""
+    out = []
+    for topic in match(data, query):
+        out.extend(topic.get("coverage_queries") or [])
+    return list(dict.fromkeys(out))
 
 
 def entries_for(data, query, n=FIRST):

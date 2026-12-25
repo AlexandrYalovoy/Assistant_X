@@ -18,6 +18,11 @@ from assistant_x.search.project_lookup import paired_tax_totals, tax_arithmetic,
 from assistant_x.search.source_identity import identity_check
 
 MODES = {"fast": (3, 1, 12000), "balanced": (4, 2, 24000), "deep": (8, 5, 40000)}
+COMPLETE_MODES = {
+    "fast": {"matches": 3, "pages": 1, "max_chars": 12000, "supplements": 0},
+    "balanced": {"matches": 10, "pages": 6, "max_chars": 50000, "supplements": 2},
+    "deep": {"matches": 18, "pages": 12, "max_chars": 90000, "supplements": 2},
+}
 MULTI_SOURCE_RX = re.compile(
     r"\b(?:compare|comparison|versus|vs\.?)\b|"
     r"\u0441\u0440\u0430\u0432\u043d|\u0441\u043e\u043f\u043e\u0441\u0442\u0430\u0432|"
@@ -119,11 +124,71 @@ def facet_terms(text, prefixes):
     return any(stem.startswith(prefix) for stem in stems for prefix in prefixes)
 
 
+def pipeline_coverage(query_stems, page_rows):
+    groups = {
+        "velocity_limit": ["\u0441\u043a\u043e\u0440\u043e"],
+        "pressure_drop": [
+            "\u0434\u0430\u0432\u043b\u0435",
+            "\u043f\u0430\u0434\u0435\u043d",
+            "\u043f\u0435\u0440\u0435\u043f\u0430\u0434",
+        ],
+        "flow_regimes": [
+            "\u043c\u0438\u043d\u0438\u043c",
+            "\u043c\u0430\u043a\u0441\u0438",
+            "\u0433\u043e\u0434",
+            "\u0437\u0438\u043c",
+        ],
+        "erosion_multiphase": [
+            "\u044d\u0440\u043e\u0437",
+            "\u0432\u0438\u0431\u0440",
+            "\u0448\u0443\u043c",
+            "\u043f\u0435\u0441\u043a",
+            "\u0434\u0432\u0443\u0445\u0444\u0430\u0437",
+            "\u043c\u043d\u043e\u0433\u043e\u0444\u0430\u0437",
+            "\u043a\u0430\u043f\u0435\u043b",
+        ],
+        "applicability": [
+            "\u043f\u0440\u0438\u043c\u0435",
+            "\u043e\u0431\u043b\u0430\u0441\u0442",
+            "\u043e\u0442\u0441\u0443\u0442",
+            "\u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434",
+            "\u0437\u0430\u043a\u0430\u0437\u0447\u0438\u043a",
+        ],
+    }
+    required = [*groups, "source_status"]
+    present = []
+    for facet in required:
+        if facet == "source_status":
+            found = any(p.get("source_status") or p.get("edition") or p.get("year") for p in page_rows)
+        else:
+            found = any(facet_terms(p.get("text"), groups[facet]) for p in page_rows)
+        if found:
+            present.append(facet)
+    missing = [facet for facet in required if facet not in present]
+    return {
+        "kind": "pipeline_design",
+        "required_facets": required,
+        "facets_with_page_terms": present,
+        "missing_facets": missing,
+        "coverage_status": "terms_present" if not missing else "incomplete",
+        "next_action": (
+            "Answer from the returned full pages, show the velocity limit and check pressure and multiphase constraints."
+            if not missing
+            else "Use one targeted second search for the missing limits, read discovered pages directly, and report any remaining gap."
+        ),
+        "citation_rule": "Do not cite a match-only snippet as a fully read page.",
+    }
+
+
 def coverage_contract(query, page_rows):
     """Expose missing engineering facets without pretending that term presence proves a complete answer."""
     from assistant_x.server import quotes
 
     query_stems = quotes.stems(query or "")
+    if "\u0434\u0438\u0430\u043c\u0435" in query_stems and query_stems.intersection(
+        {"\u0433\u0430\u0437\u043e\u043f", "\u0442\u0440\u0443\u0431\u043e"}
+    ):
+        return pipeline_coverage(query_stems, page_rows)
     if not {"\u0432\u0440\u0435\u043c", "\u0441\u0435\u043f\u0430\u0440"}.issubset(
         query_stems
     ) or not query_stems.intersection(
@@ -155,6 +220,7 @@ def coverage_contract(query, page_rows):
             found = any(
                 p.get("source_status")
                 or p.get("edition")
+                or p.get("year")
                 or facet_terms(
                     p.get("text"),
                     [
@@ -313,6 +379,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 "citation": quotes_mod.head_cite(query, r, lang),
                 "suspect_text": m.addressed_to_ai(text),
                 "source_quality": r.get("quality") or "",
+                "doc_type": r.get("doc_type") or "",
                 "page_note": " ".join(dict.fromkeys(filter(None, [r.get("page_note"), m.page_note(None, "", body)]))),
                 "risks": risks(body, r.get("flags", "")) + (["truncated"] if truncated else []),
                 "source_check": "not_checked",
@@ -517,6 +584,87 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     }
 
 
+def evidence_role(doc_type):
+    return {
+        "standard": "standard",
+        "guideline": "methodology",
+        "handbook": "reference",
+        "book": "reference",
+        "report": "example",
+        "project": "example",
+    }.get(doc_type or "", "reference")
+
+
+def merge_complete(base, supplements, mode):
+    limits = COMPLETE_MODES[mode]
+    pages = list(base.get("pages") or [])
+    matches = list(base.get("matches") or [])
+    notes = list(base.get("notes") or [])
+    seen_pages = {(p["code"], p["pdf_page"]) for p in pages}
+    seen_matches = {(m["code"], m.get("pdf_page")) for m in matches}
+    for result in supplements:
+        for page in result.get("pages") or []:
+            key = (page["code"], page["pdf_page"])
+            if key not in seen_pages:
+                page = dict(page, evidence_role=evidence_role(page.get("doc_type")))
+                pages.append(page)
+                seen_pages.add(key)
+        for hit in result.get("matches") or []:
+            key = (hit["code"], hit.get("pdf_page"))
+            if key not in seen_matches:
+                matches.append(hit)
+                seen_matches.add(key)
+        notes.extend(result.get("notes") or [])
+    for page in pages:
+        page.setdefault("evidence_role", evidence_role(page.get("doc_type")))
+    pages = pages[: limits["pages"]]
+    matches = matches[: limits["matches"]]
+    notes = list(dict.fromkeys(notes))
+    notes.append(
+        "Methodologies and reference sources have different roles; verify status, scope, units and applicability before combining them."
+    )
+    out = {
+        **base,
+        "matches": matches,
+        "pages": pages,
+        "notes": notes,
+        "page_chars": sum(len(p.get("text") or "") for p in pages),
+        "limits": {"k": limits["matches"], "pages": limits["pages"], "max_chars": limits["max_chars"]},
+    }
+    coverage = coverage_contract(out.get("query") or "", pages)
+    if coverage:
+        out["coverage"] = coverage
+    return out
+
+
+def build_complete(query, mode="balanced", sections=None, codes=None, light=False):
+    """Build a mode-specific engineering evidence bundle in one warm process."""
+    from assistant_x.search import key_norms
+
+    base = build(query, *MODES[mode], sections=sections, codes=codes, light=light)
+    config = COMPLETE_MODES[mode]
+    base["evidence_plan"] = {"mode": mode, "search_count": 1, "supplemental_queries": []}
+    if not config["supplements"] or codes or (base.get("search") or {}).get("designation"):
+        return base
+    from assistant_x.server import mcp_server as m
+
+    data = key_norms.load(m.lib().cfg) if m.lib().cfg.get("catalog") else {}
+    queries = key_norms.supplemental_queries(data, query)[: config["supplements"]]
+    supplements = []
+    for supplemental in queries:
+        result = build(supplemental, *MODES["balanced"], sections=sections, codes=codes, light=light)
+        supplements.append(result)
+        if result.get("evidence_status") == "semantic_pending":
+            return dict(
+                result, evidence_plan={"mode": mode, "search_count": 1 + len(supplements), "supplemental_queries": queries}
+            )
+    if not supplements:
+        return base
+    out = merge_complete(base, supplements, mode)
+    out["evidence_plan"] = {"mode": mode, "search_count": 1 + len(supplements), "supplemental_queries": queries}
+    return out
+
+
 def _visible_heading(path, text):
     """A cached outline can carry a previous section across a page or edition boundary."""
     lines = {" ".join(line.strip(" #*_\t").split()) for line in text.splitlines()}
@@ -679,7 +827,11 @@ def main(argv=None):
     noise = io.StringIO()
     try:
         with contextlib.redirect_stderr(noise):  # model INFO/progress is not answer context and must not reach an agent
-            out = build(a.query, k, pages, max_chars, a.sections, a.codes)
+            out = (
+                build_complete(a.query, mode=a.mode, sections=a.sections, codes=a.codes)
+                if (a.k, a.pages, a.max_chars) == (None, None, None)
+                else build(a.query, k, pages, max_chars, a.sections, a.codes)
+            )
             out = attach_requested_images(out, a.query, env.get("CONTEXT_IMAGE_DIR"))
     except Exception:
         sys.stderr.write(noise.getvalue()[-4000:])
