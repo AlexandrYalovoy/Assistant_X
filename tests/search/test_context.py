@@ -417,6 +417,27 @@ def test_merge_complete_enforces_page_budget_and_clears_stale_weak_note(monkeypa
     assert not any(note.startswith("Weak match") for note in out["notes"])
 
 
+def test_merge_complete_marks_unconfirmed_pages_without_hiding_other_evidence():
+    base = {
+        "query": "retention time in a separator",
+        "pages": [dict(code="R-00001", pdf_page=1, text="direct method")],
+        "matches": [],
+        "notes": [],
+    }
+    supplement = {
+        "pages": [dict(code="R-00002", pdf_page=44, text="historical table", requested_caption_status="unconfirmed")],
+        "matches": [],
+        "notes": [
+            "Requested table caption not confirmed. Treat these pages as leads only. Check the original before citing a row."
+        ],
+    }
+    out = context.merge_complete(base, [supplement], "balanced")
+    assert out["evidence_status"] == "pages_available_with_leads"
+    assert out["unconfirmed_pages"] == [["R-00002", 44]]
+    assert out["next_action"] == "verify_original_or_report_missing"
+    assert out["pages"] and not any(note.startswith("Requested table caption") for note in out["notes"])
+
+
 def test_pipeline_coverage_requires_velocity_and_multiphase_limits():
     query = "\u0434\u0438\u0430\u043c\u0435\u0442\u0440 \u0433\u0430\u0437\u043e\u043f\u0440\u043e\u0432\u043e\u0434\u0430"
     pages = [

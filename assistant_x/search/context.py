@@ -634,6 +634,14 @@ def merge_complete(base, supplements, mode):
         "page_chars": sum(len(p.get("text") or "") for p in pages),
         "limits": {"k": limits["matches"], "pages": limits["pages"], "max_chars": limits["max_chars"]},
     }
+    unconfirmed = [[p["code"], p["pdf_page"]] for p in pages if p.get("requested_caption_status") == "unconfirmed"]
+    if unconfirmed:
+        out["evidence_status"] = "pages_available_with_leads"
+        out["unconfirmed_pages"] = unconfirmed
+        out["next_action"] = "verify_original_or_report_missing"
+        out["stop_reason"] = "requested_caption_not_confirmed"
+        out["notes"] = [note for note in out["notes"] if not note.startswith("Requested table caption not confirmed")]
+        out["notes"].append(f"Unconfirmed table captions: {unconfirmed}. Verify the original before citing those rows.")
     coverage = coverage_contract(out.get("query") or "", pages)
     if coverage:
         out["coverage"] = coverage
