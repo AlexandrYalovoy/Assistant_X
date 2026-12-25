@@ -4,6 +4,7 @@
 
 import importlib.util
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("release_check", ROOT / "scripts" / "release_check.py")
@@ -41,3 +42,13 @@ def test_release_document_versions():
     )
     assert len(bad) == 3
     assert "CHANGELOG.md" in bad[0] and "SECURITY.md" in bad[-1]
+
+
+def test_ruff_uses_tracked_python_files_only():
+    with patch.object(
+        release_check.subprocess, "check_output", return_value="assistant_x/module.py\ntests/test_module.py\n"
+    ):
+        assert release_check.ruff_targets() == [
+            str(ROOT / "assistant_x" / "module.py"),
+            str(ROOT / "tests" / "test_module.py"),
+        ]

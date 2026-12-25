@@ -31,6 +31,15 @@ def run(cmd, env):
     return subprocess.run([str(x) for x in cmd], cwd=ROOT, env=env).returncode
 
 
+def ruff_targets():
+    """Check tracked Python sources, not unrelated untracked material beside the project."""
+    try:
+        files = subprocess.check_output(["git", "ls-files", "*.py"], cwd=ROOT, text=True).splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return [ROOT]
+    return [str(ROOT / path) for path in files] or [ROOT]
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--fast", action="store_true", help="exclude tests marked slow")
@@ -64,7 +73,8 @@ def main(argv=None):
     if bad:
         return 1
     py = sys.executable
-    for cmd in ([py, "-m", "ruff", "check", ROOT], [py, "-m", "ruff", "format", "--check", ROOT]):
+    targets = ruff_targets()
+    for cmd in ([py, "-m", "ruff", "check", *targets], [py, "-m", "ruff", "format", "--check", *targets]):
         if run(cmd, env):
             return 1
     if not a.skip_tests:
