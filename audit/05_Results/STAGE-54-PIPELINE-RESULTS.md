@@ -115,13 +115,13 @@ A separate 45-document panel had been visually reviewed for retrieval but not us
 | 2,400 px | 25/45 | 35/45 | 0.8974 | 0.9670 |
 | 3,200 px | 23/45 | 32/45 | 0.8898 | 0.9658 |
 
-At 3,200 px there were no improvements and two CPU / three CUDA regressions. The regression-set gain therefore did not transfer. On 33 ordinary documents the 2,400-pixel route found 23 phrases on CPU and 24 on CUDA; on 12 drawings it found 2 on CPU and 11 on CUDA. This supports selective GPU reading of drawings and rejects a global resolution increase.
+At 3,200 px there were no improvements and two CPU / three CUDA regressions. The regression-set gain therefore did not transfer. A secondary compact comparison that ignores whitespace and punctuation found 27 CPU / 37 CUDA targets at 2,400 and 25 / 35 at 3,200; the direction did not change. On 33 ordinary documents the 2,400-pixel route found 23 phrases on CPU and 24 on CUDA; on 12 drawings it found 2 on CPU and 11 on CUDA. This supports selective GPU reading of drawings and rejects a global resolution increase.
 
 ## Current Markdown route
 
 The same 45 target pages were processed through the current PDF-to-Markdown route with the verified Tesseract hook. The direct CPU-only OCR panel found 25 target phrases; the full 300-dpi route found 36. Thirteen targets were recovered through the complete route, while two direct CPU matches were lost. Native text and different OCR routing contribute to this difference, so it is not a pure layout-ablation measurement.
 
-The 400-dpi variant also found 36 phrases, with no improvements or regressions against 300 dpi. Total time was 383.399 s at 300 and 388.255 s at 400. Ordinary pages took 29.349 / 30.132 s, while drawings took 354.050 / 358.122 s. There is no evidence for a global 400-dpi setting; the drawing/layout path dominates this selected panel.
+The 400-dpi variant also found 36 phrases, with no improvements or regressions against 300 dpi. A secondary compact normalization found 40/40 at both settings and showed that two apparent losses included whitespace/soft-hyphen differences rather than missing content. Total time was 383.399 s at 300 and 388.255 s at 400. Ordinary pages took 29.349 / 30.132 s, while drawings took 354.050 / 358.122 s. There is no evidence for a global 400-dpi setting; the drawing/layout path dominates this selected panel.
 
 ## Working form of the conveyor
 
@@ -140,6 +140,12 @@ The evidence supports a routed conveyor rather than one engine for every page:
 Commit `4ccb89a` replaces immediate `busy` on the shared OCR lease with a 90-second bounded wait; `07938fa` adds failure logging and `27d3f54` covers it with a test. Six candidate runs retained byte-identical texts and had no `busy` outcome. Five checked all four eligible pages; one earlier run had two `unavailable_or_invalid` results before the additional logging was present. The three later diagnostic runs all checked 4/4.
 
 Across all six candidates, median intake was 52.194 s and the complete cycle was 66.020 s, compared with the previous 48.404 and 61.186 s. The measured overhead is therefore about 7.8% for intake and 7.9% for the complete cycle, while accelerator coverage improved. The transient failure remains unresolved and the candidate is not yet accepted for long runs.
+
+## Long-load result and recovery candidate
+
+The full 20-document / 1,522-page pilot completed on both routes with identical texts. CPU took 1,002.199 s (91.12 pages/min). The initial bounded-wait CUDA comparison took 1,344.322 s (67.93 pages/min), 34.1% slower. Of 477 eligible pages, CUDA checked 292; 169 returned `unavailable_or_invalid` and five timed out. A logged `MemoryError` was followed by repeated worker `OSError` and lease failures. The 90-second candidate therefore failed the reliability gate despite preserving final text.
+
+Commit `5121e5c` adds one worker restart, a bounded 900-second lease wait and a lower-detection retry after a memory failure. Focused synthetic tests passed 48 checks. Three subsequent small intake runs all checked 4/4 pages, retained texts and had no `busy`; their median complete cycle was 54.121 s, compared with 61.186 s for the original comparison route. Acceptance still requires another full pilot; no production use is authorized by these tests.
 
 ## Open gates
 
