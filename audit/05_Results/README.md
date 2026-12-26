@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 54 · Pipeline baseline measurements
+
+The [pipeline baseline](STAGE-54-PIPELINE-RESULTS.md) reproduces the known 93-field OCR regression, measures direct CPU/CUDA timing, three complete small intake pairs, raster-resolution variants, chunk truncation and fixed BGE-M3 batch throughput. It identifies GPU worker contention and 101 over-limit chunks. All quality panels remain known regression data; no independent accuracy, production rebuild or RAG/storage comparison is claimed.
+
 ## Stage 53 · Complete engineering evidence and answer review
 
 The [stage 53 review](STAGE-53-COMPLETE-ANSWERS.md) adds complementary three-mode evidence bundles. The separation package includes the RD, conceptual method, company method and reference example with water-cut percentages and source status; the pipeline package includes the numerical velocity limit, hydraulic and multiphase constraints. The complete route has no hit regressions on the 60-case set and retains 100% on the final 20. Two authored engineering answers pass citation checks. Independent post-update chats remain open.

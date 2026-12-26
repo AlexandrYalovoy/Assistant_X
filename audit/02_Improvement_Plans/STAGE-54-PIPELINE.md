@@ -173,6 +173,6 @@ Use Pareto fronts for quality, throughput, memory, disk and review effort. Do no
 
 ## Current status
 
-The protocol and local hardware inspection are prepared. No new OCR recognition series, model download, DirectML installation, throughput benchmark, production change or full rebuild has been performed. AMD and discrete Intel measurements require suitable available hardware; integrated Intel results must not be presented as discrete-GPU evidence.
+The protocol, local hardware inspection and [baseline measurements](../05_Results/STAGE-54-PIPELINE-RESULTS.md) are prepared. The first cycle covers known OCR regression fields, repeated small intake, raster resolution, chunk geometry and the fixed embedding runtime. Independent OCR quality, a longer source rebuild, AMD and discrete Intel measurements remain open; integrated Intel results must not be presented as discrete-GPU evidence. No model download, DirectML installation, production change or full rebuild has been performed.
 
 [Release plan](RELEASE-0.9.0.md) · [Test methodology](../04_Test_Methodology/README.md) · [Audit index](../README.md)

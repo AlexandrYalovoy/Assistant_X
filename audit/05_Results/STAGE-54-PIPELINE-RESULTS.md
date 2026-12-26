@@ -1,0 +1,126 @@
+English | [Русский](STAGE-54-PIPELINE-RESULTS.ru.md)
+
+# Stage 54 · Pipeline baseline measurements
+
+December 26, 2026. Branch `kimi/pipeline-rebuild-qualification`. Product code and the operating library were unchanged during these baseline trials. The [experiment protocol](../02_Improvement_Plans/STAGE-54-PIPELINE.md) defines the wider route; this report covers only source preparation, OCR, Markdown-related inputs, chunk geometry and the currently installed embedding model. It does not evaluate a new RAG model, vector storage or retrieval algorithm.
+
+## Evidence boundaries
+
+The OCR panel is the preserved, visually reviewed set of 20 documents and 93 fields used in earlier tuning. It is a regression set, not an independent accuracy estimate. The intake panel contains four raster PDFs, eight pages and 28 resulting fragments. Chunk measurements use 40 preserved real documents with 2,996 pages. The fixed-model embedding benchmark uses 64 real fragments stratified by token length.
+
+No production rebuild, model download, AMD/Intel DirectML trial or live answer session was performed. No private question, source excerpt or local path is included here.
+
+## OCR quality
+
+The current source reproduced the primary historical regression exactly. The relaxed comparison preserves the earlier normalization of spaces, decimal commas, dashes and explicitly permitted visually identical identifier letters.
+
+| Reading route | CPU exact fields | CUDA exact fields | Correct in at least one engine | CPU/CUDA disagreements |
+| --- | ---: | ---: | ---: | ---: |
+| Whole pages | 61/93 | 86/93 | 88/93 | 34/93 |
+| Explicit crops | 82/93 | 88/93 | 90/93 | 13/93 |
+
+| Field class | Whole CPU | Whole CUDA | Crop CPU | Crop CUDA |
+| --- | ---: | ---: | ---: | ---: |
+| Tables, 64 | 52 | 62 | 60 | 62 |
+| Cable schedules and drawings, 16 | 9 | 16 | 16 | 16 |
+| Title blocks, 8 | 0 | 8 | 4 | 8 |
+| Formulas, 5 | 0 | 0 | 2 | 2 |
+
+Explicit crops improve both engines and reduce disagreements, but require correct region selection and complete context. Agreement was not wrong in this tuned set; this does not justify automatic acceptance on new documents. The formula route remains unresolved.
+
+## Direct OCR timing
+
+These are direct engine calls on identical rasters. They exclude rendering, Markdown assembly, indexing and answer generation.
+
+| Measure | CPU | CUDA |
+| --- | ---: | ---: |
+| Whole-page median, s | 1.0418 | 0.1387 |
+| Whole-page P95, s | 1.8587 | 0.7804 |
+| Sum over 20 pages, s | 24.0807 | 9.3641 |
+| First CUDA call, s | — | 6.1686 |
+| Median of the following 19 CUDA calls, s | — | 0.1369 |
+
+CUDA is faster on these calls, but the first-call cost and the different quality by page class must remain visible. The crop series took 13.9292 s over 20 documents for the combined review route; it is not directly comparable with a single whole-page engine call.
+
+## Raster-resolution experiment
+
+The test renderer varied its long side while keeping the fields and engines fixed. This is not a direct comparison with the intake hardcoded 300 dpi and weak-page 400 dpi retry. It supports an adaptive-resolution experiment, not an immediate global setting change.
+
+| Long side | CPU correct | CUDA correct | CPU time, s | CUDA warm median, s | Paired interpretation against 2,400 px |
+| --- | ---: | ---: | ---: | ---: | --- |
+| 1,600 | 56 | 81 | 19.9657 | 0.1341 | CPU: 2 improvements / 7 regressions; CUDA: 0 / 5 |
+| 2,400 | 61 | 86 | 24.0807 | 0.1369 | Baseline |
+| 3,200 | 72 | 86 | 27.1642 | 0.1422 | CPU: 11 improvements / 0 regressions; CUDA: no correct-field change |
+| 4,000 | 72 | 86 | 30.8856 | 0.1464 | No net quality gain over 2,400; higher cost and changed individual predictions |
+
+On this regression set, 3,200 px is the better CPU quality–time point; 4,000 px reaches a plateau. CUDA shows no net quality gain above 2,400 px. Independent documents and the actual intake renderer must confirm this before any configuration change.
+
+## Complete small intake
+
+Three alternating CPU/CUDA-comparison pairs completed successfully. Every run produced four documents, eight pages, 28 fragments and zero missing vectors. All texts were byte-identical within each pair and to the preserved previous run.
+
+| Median over three runs | CPU | CUDA comparison |
+| --- | ---: | ---: |
+| Intake, s | 43.3421 | 48.4043 |
+| Reindex with the fixed embedding model, s | 40.7335 | 12.4758 |
+| Metadata and apply, s | 1.0311 | 1.0447 |
+| Complete cycle, s | 84.6669 | 61.1859 |
+| Pages/min, including process starts and indexing | 5.6693 | 7.8449 |
+
+The complete-cycle reduction from the median CPU to CUDA run is 27.7%. It is mostly an embedding/runtime effect, not an OCR-quality improvement. Intake itself was 11.7% slower in comparison mode, and every final text remained Tesseract.
+
+With two outer workers, two of four eligible pages were checked by CUDA and two returned `busy`. With one worker, CUDA checked all four, but intake took 76.4341 s in the measured run instead of the two-worker comparison median of 48.4043 s. This isolates a coordination defect: parallel outer workers contend for the single per-process GPU worker lease. Reducing concurrency removes the skipped checks but sacrifices too much throughput. A shared coordinator or an explicitly tested bounded-wait route is required.
+
+## Chunk geometry and truncation
+
+No coverage, overlap or page-content errors were found. The current character target does not control every token-dense table or formula block.
+
+| Variant | Chunks | Chunks/page | Median tokens | P95 tokens | Over 1,024 tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Current target 900 / limit 2,000 / cut 1,800 | 7,400 | 2.470 | 270 | 681 | 101 (1.365%) |
+| Target 600, other current limits | 9,732 | 3.248 | 200 | 600 | 101 |
+| Target 1,200, other current limits | 6,213 | 2.074 | 332 | 732 | 101 |
+| Cut 1,200, current target/limit | 7,709 | 2.573 | 268 | 643 | 48 |
+| Limit 1,200 / cut 1,100 | 8,142 | 2.718 | 265 | 569 | 2 |
+| Limit 800 / cut 750 / target 700 | 10,873 | 3.629 | 212 | 419 | 1 |
+
+Changing only the target does not split the long blocks responsible for truncation. Lowering the block limit reduces the excess, but the remaining cases include token-dense table rows that must not be cut arbitrarily. The next candidate needs a token-aware budget with structural exceptions, explicit truncation flags and answer-span checks. Retrieval quality was not measured in this report.
+
+## Fixed BGE-M3 runtime benchmark
+
+The current model remained BGE-M3 with 1,024 dimensions and a 1,024-token input limit. CPU used FP32 and 24 Torch threads; CUDA used FP16 and the pipeline's two feeding threads. Each batch ran three times on the same 64 fragments.
+
+| Batch | CPU median fragments/s | CUDA median fragments/s | CUDA peak allocated memory, GiB |
+| --- | ---: | ---: | ---: |
+| 8 | 2.134 | 143.954 | 1.269 |
+| 16 | 1.643 | 119.103 | 1.449 |
+| 32 | 1.156 | 88.002 | 1.808 |
+| 64, current default | 0.836 | 60.391 | 2.527 |
+| 128 | 0.835 | 60.131 | 2.527 |
+
+Batch 8 was the fastest tested point on the first 64-fragment sample: 2.55 times the CPU throughput and 2.38 times the CUDA throughput of batch 64. CPU/CUDA vectors retained a minimum cosine of 0.9999726 across the comparisons. This is a numerical diagnostic, not a retrieval-equivalence claim.
+
+A separate 128-fragment series tested batches 4, 8, 16 and 64. Batch 4 gave 2.371 fragments/s on CPU and 130.869 on CUDA, while batch 64 gave 1.214 and 77.231 respectively. The best point therefore moved from 8 to 4: batch 4 was 1.95 times faster on CPU and 1.69 times faster on CUDA. This confirms the small-batch direction but not a universal fixed optimum. An actual `embed` command sweep remains required before changing the default.
+
+## Working form of the conveyor
+
+The evidence supports a routed conveyor rather than one engine for every page:
+
+1. Preserve valid native text without unnecessary OCR.
+2. Keep the ordinary CPU OCR path and measure its actual rendering/retry settings.
+3. Use page- and region-level second-engine reading for difficult tables, drawings, stamps and faint scans; retain both observations.
+4. Keep formulas and ambiguous identifiers in explicit review when exact structure is not established.
+5. Coordinate GPU work across outer workers so that parallel intake cannot silently skip accelerator checks.
+6. Measure model tokens during chunking, preserve table-row integrity and flag every actual truncation.
+7. Tune the fixed embedding runtime only after a larger paired benchmark; model and storage selection remain a separate future work package.
+
+## Open gates
+
+- Freeze a new independent OCR panel and verify Markdown assembly, not only direct engine output.
+- Test the GPU coordination correction on the repeated raster intake and on longer documents.
+- Verify the batch result on a larger sample and through the real embedding command.
+- Test the actual adaptive-resolution route inside intake, including 300/400 dpi retries and Markdown losses.
+- Evaluate chunk candidates against answer spans and, in the separate future RAG work, retrieval and storage quality.
+- Run a representative source-to-index pilot before requesting approval for a full rebuild.
+
+[Protocol](../02_Improvement_Plans/STAGE-54-PIPELINE.md) · [Results index](README.md) · [Audit index](../README.md)
