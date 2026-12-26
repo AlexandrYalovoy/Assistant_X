@@ -147,6 +147,16 @@ The full 20-document / 1,522-page pilot completed on both routes with identical 
 
 Commit `5121e5c` adds one worker restart, a bounded 900-second lease wait and a lower-detection retry after a memory failure. Focused synthetic tests passed 48 checks. Three subsequent small intake runs all checked 4/4 pages, retained texts and had no `busy`; their median complete cycle was 54.121 s, compared with 61.186 s for the original comparison route. Acceptance still requires another full pilot; no production use is authorized by these tests.
 
+## Full recovery and selective comparison
+
+The complete recovery candidate then checked 477/477 eligible pages with no `unavailable_or_invalid` or `timeout`, retaining identical texts. It took 1,937.708 s, or 1.93 times the CPU baseline. Reliability improved, but full comparison is not a throughput optimization.
+
+Commit `ad5c1a9` adds selective whole-page comparison: strong CPU pages are not sent to the second engine. The selective full pilot checked 86 pages and skipped 391, with no worker errors and identical texts. It took 1,290.718 s: 33.4% faster than full recovery, but still 28.8% slower than CPU. This supports the selective mechanism, not a claim of superiority over the ordinary route. A persistent shared GPU service is the next architectural candidate to reduce repeated model loading and process coordination.
+
+## Verification
+
+The final fast project check passed 2,474 tests, skipped 3 and deselected 11 in 418.47 s. Ruff and formatting passed for 397 tracked Python files. This verifies the candidate code package, not independent content quality, other hardware or a production rebuild.
+
 ## Open gates
 
 - Freeze a new independent OCR panel and verify Markdown assembly, not only direct engine output.
