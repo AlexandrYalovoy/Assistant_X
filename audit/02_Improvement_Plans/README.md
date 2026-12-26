@@ -1,6 +1,18 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 48
+# Improvement plan after stage 53
+
+## Live answer acceptance
+
+Apply the registered plugin update through the maintainer's normal Update action, then run fresh Kimi Work questions without codes or expected answers. Grade complete engineering answers, numerical limits, source-status reporting and false assertions separately from direct retrieval. Record cold and warm latency, calls and tokens; the stage 53 medians are slower and no speedup is established. Propose `0.9.1` only after the live gate and the normal release procedure, without changing `main` or the operating library prematurely.
+
+## Live answer acceptance
+
+Apply the registered plugin update through the maintainer's normal Update action, then run fresh Kimi Work questions without codes or expected answers. Grade complete engineering answers, source-status reporting and false assertions separately from direct retrieval. Record cold and warm latency, calls and tokens; the stage 52 medians are slower and no speedup is established. Propose `0.9.1` only after the live gate and the normal release procedure, without changing `main` or the operating library prematurely.
+
+## Engineering answer-quality corrections
+
+Implement the [stage 51 correction plan](../05_Results/STAGE-51-ANSWER-QUALITY.md) on a separate branch. First require medium compatibility and question-specific key-norm ranking, then preserve distinct direct pages before adjacent expansion. Add the engineering coverage gate and explicit document-status presentation. Use the frozen separation case only as a regression. Run 20 new natural Kimi Work questions after focused retrieval tests; require zero false claims and missed source-status contradictions, at least 17 first-pair required-page hits and the existing latency/token targets without higher P95. Do not claim improvement from direct CLI evidence alone.
 
 ## Major release plan
 

@@ -562,7 +562,7 @@ def answer_context(
     else:
         # The first answer must not become a word-only guess while the semantic model is still loading.
         wait_models(REFERENCE_WAIT)
-    result = context.build(query, *context.MODES[mode], sections=sections, codes=codes, light=light)
+    result = context.build_complete(query, mode=mode, sections=sections, codes=codes, light=light)
     return context.for_agent(result)
 
 
@@ -856,9 +856,24 @@ def find_fragments(
     room = jur.room() if jur and not codes else 0
     primary = dict(kw, selective=True) if selective else kw
     # An internal code plus a PDF page is an exact evidence address, not another full-text search term.
+    detected = not codes
     codes = list(codes) if codes else query_codes(query)
-    named = [] if codes else getattr(lib(), "designations_in", lambda query: [])(query)
+    designated = getattr(lib(), "designations_in", lambda query: [])(query) if detected else []
+    if codes and designated and not any(lib().doc(code) for code in codes):
+        # A designation suffix can resemble an internal code; the verified card designation wins over that false code.
+        codes = []
+    named = designated if not codes else []
     res = lib().search(query, k=min(k + room, 25), sections=sections, codes=codes or named, stats=stats, **primary)
+    if not codes and not named:
+        # A direct hit can bypass key-norm filtering. Reject only an explicit topic conflict, never a named source.
+        from assistant_x.search import key_norms
+
+        data = key_norms.load(lib().cfg) if lib().cfg.get("catalog") else {}
+        res = [
+            r
+            for r in res
+            if not r.get("page") or not key_norms.medium_conflict(data, query, r.get("text") or "", r.get("title") or "")
+        ]
     exact_project = None
     if bounded and selective and stats.get("primary_cue") == "short_project" and res:
         from assistant_x.search.project_lookup import title_in_query
@@ -1253,6 +1268,11 @@ def read_pages(code: str, start_page: int, end_page: int) -> str:
     ]
     if printed:
         txt += "\n\nPrinted pages: " + ", ".join(printed)
+    from assistant_x.search.evidence import validity_notice
+
+    validities = [f"PDF {p}: {notice['notice']}" for p, body in bodies.items() if (notice := validity_notice(body))]
+    if validities:
+        txt = "Document status: " + "; ".join(validities) + "\n\n" + txt
     if notes:
         txt = "\n".join(notes) + "\n\n" + txt
     if asked > end_page:

@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """The bounded one-command context: full best pages without duplicating their text in the search matches."""
 
-import json
+import json, os
 
 from assistant_x.search import context
 from assistant_x.server import mcp_server
@@ -73,6 +73,31 @@ def test_deep_reads_pages_beside_the_best_fragments(lib, monkeypatch):
     assert all("=== page " in p["text"] for p in out["pages"])
 
 
+def test_deep_primary_sources_precede_other_candidates(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [
+        dict(kind="text", code="K-00001", page=10, title="Generic key norm", key=True, text="retention time"),
+        dict(kind="text", code="R-00001", page=20, title="Direct method", text="retention time in a three-phase separator"),
+        dict(
+            kind="text",
+            code="R-00002",
+            page=30,
+            title="Second direct method",
+            text="retention time in a three-phase separator",
+        ),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page} with relevant evidence")
+    out = context.build("retention time in a three-phase separator", k=5, pages=5, max_chars=6000)
+    direct = [p for p in out["pages"] if not p["expanded"]]
+    expanded = [p for p in out["pages"] if p["expanded"]]
+    assert len(out["pages"]) == len(direct) + len(expanded)
+    assert [p["code"] for p in out["pages"][:2]] == ["K-00001", "R-00001"]
+    assert expanded and min(out["pages"].index(p) for p in expanded) >= 2
+    assert len(direct) + len(expanded) <= 5
+
+
 def test_deep_does_not_expand_pages_when_the_question_terms_are_missing(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
@@ -110,6 +135,22 @@ def test_key_norms_cannot_starve_ranked_search(lib, monkeypatch):
     assert len(out["matches"]) == 4 and len(out["pages"]) == 2
     assert [row["code"] for row in out["matches"]] == ["K-00000", "R-00000", "K-00001", "R-00001"]
     assert [row["code"] for row in out["pages"]] == ["K-00000", "R-00000"]
+
+
+def test_two_strong_direct_methods_get_both_full_page_slots(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [
+        dict(kind="text", code="R-00001", page=51, title="First direct method", sure=0.99),
+        dict(kind="text", code="K-00001", page=34, title="Generic key norm", key=True),
+        dict(kind="text", code="K-00002", page=6, title="Second key norm", key=True),
+        dict(kind="text", code="R-00002", page=108, title="Second direct method", sure=0.98),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page}")
+    out = context.build("retention time by density and water cut", k=4, pages=2, max_chars=4000)
+    assert [row["code"] for row in out["pages"]] == ["R-00001", "R-00002"]
+    assert [row["code"] for row in out["matches"]][:2] == ["R-00001", "R-00002"]
 
 
 def test_empty_best_page_falls_back_to_another_ranked_hit(lib, monkeypatch):
@@ -281,6 +322,135 @@ def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkey
     assert "named_source_mismatch" in other["risks"]
     assert out["evidence_status"] == "leads_only"
     assert out["requested_object_status"] == "not_confirmed"
+
+
+def test_validity_notice_is_limited_to_the_page_header():
+    from assistant_x.search.evidence import validity_notice
+
+    notice = "\u041d\u0435 \u043f\u0440\u0438\u043c\u0435\u043d\u044f\u0435\u0442\u0441\u044f \u0441 01.05.1995"
+    got = validity_notice("=== page 44 ===\nStandard\n" + notice)
+    assert got["status"] == "not_in_force" and got["notice"] == notice
+    assert validity_notice("x" * 900 + notice) == {}
+
+
+def test_parameter_selection_coverage_lists_missing_facets_without_overclaiming():
+    query = "\u043a\u0430\u043a \u0432\u044b\u0431\u0440\u0430\u0442\u044c \u0432\u0440\u0435\u043c\u044f \u0441\u0435\u043f\u0430\u0440\u0430\u0446\u0438\u0438 \u043d\u0435\u0444\u0442\u0438 \u0438 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0443 \u0442\u0440\u0435\u0445\u0444\u0430\u0437\u043d\u043e\u0433\u043e \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0430"
+    pages = [
+        dict(
+            text="\u0441\u0442\u0443\u043f\u0435\u043d\u044c, \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c \u0438 \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c",
+            edition="1.0",
+        )
+    ]
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "incomplete"
+    assert {"water_cut", "temperature", "applicability"}.issubset(out["missing_facets"])
+    assert "match-only" in out["citation_rule"]
+    pages.append(
+        dict(
+            text="\u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c, \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430, \u043f\u0440\u0438 \u043e\u0442\u0441\u0443\u0442\u0441\u0442\u0432\u0438\u0438 \u0438\u0441\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0439",
+            source_status={"status": "not_in_force"},
+        )
+    )
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "terms_present" and not out["missing_facets"]
+    targeted = "\u0432\u0440\u0435\u043c\u044f \u0432 \u0441\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0440\u0435: \u043f\u043b\u043e\u0442\u043d\u043e\u0441\u0442\u044c, \u0432\u044f\u0437\u043a\u043e\u0441\u0442\u044c, \u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0438 \u0442\u0435\u043c\u043f\u0435\u0440\u0430\u0442\u0443\u0440\u0430"
+    assert context.coverage_contract(targeted, pages)["coverage_status"] == "terms_present"
+
+
+def test_complete_mode_bundles_complementary_sources(lib, monkeypatch):
+    from assistant_x.search import key_norms as K
+
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    topic = dict(
+        id="test-separator-residence",
+        ask=[["retention"], ["separator"]],
+        entries=[dict(code="N-00001", pdf_page=1, level=5, quote="retention time")],
+        coverage_queries=["historical method", "temperature method"],
+    )
+    K.write(K.path_of(lib.cfg), {"topics": [topic]})
+    rows = {
+        "retention time in a separator": dict(
+            kind="text", code="R-00001", page=1, title="Method", doc_type="guideline", sure=0.99
+        ),
+        "historical method": dict(
+            kind="text", code="R-00002", page=2, title="Historical RD", doc_type="guideline", sure=0.98
+        ),
+        "temperature method": dict(
+            kind="text", code="R-00003", page=3, title="Temperature method", doc_type="handbook", sure=0.97
+        ),
+    }
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda query, *args, **kwargs: [rows[query]])
+    monkeypatch.setattr(
+        lib, "page_text", lambda code, page: f"{code} page {page} with retention time, density, viscosity and temperature"
+    )
+    try:
+        out = context.build_complete("retention time in a separator", mode="balanced")
+        assert out["evidence_plan"]["search_count"] == 3
+        assert [p["code"] for p in out["pages"]] == ["R-00001", "R-00002", "R-00003"]
+        assert out["pages"][0]["evidence_role"] == "methodology"
+        assert out["pages"][2]["evidence_role"] == "reference"
+        fast = context.build_complete("retention time in a separator", mode="fast")
+        assert fast["evidence_plan"]["search_count"] == 1 and len(fast["pages"]) == 1
+    finally:
+        os.remove(K.path_of(lib.cfg))
+
+
+def test_merge_complete_enforces_page_budget_and_clears_stale_weak_note(monkeypatch):
+    monkeypatch.setitem(context.COMPLETE_MODES, "balanced", {"matches": 10, "pages": 6, "max_chars": 150, "supplements": 2})
+    base = {
+        "query": "retention time in a separator",
+        "pages": [
+            dict(code="R-00001", pdf_page=1, text="x" * 100, doc_type="guideline"),
+            dict(code="R-00002", pdf_page=2, text="y" * 100, doc_type="handbook"),
+        ],
+        "matches": [],
+        "notes": ["Weak match: do not search on"],
+    }
+    supplement = {
+        "pages": [dict(code="R-00003", pdf_page=3, text="z" * 100, doc_type="handbook")],
+        "matches": [],
+        "notes": [],
+    }
+    out = context.merge_complete(base, [supplement], "balanced")
+    assert len(out["pages"]) == 1 and out["page_chars"] == 100
+    assert not any(note.startswith("Weak match") for note in out["notes"])
+
+
+def test_merge_complete_marks_unconfirmed_pages_without_hiding_other_evidence():
+    base = {
+        "query": "retention time in a separator",
+        "pages": [dict(code="R-00001", pdf_page=1, text="direct method")],
+        "matches": [],
+        "notes": [],
+    }
+    supplement = {
+        "pages": [dict(code="R-00002", pdf_page=44, text="historical table", requested_caption_status="unconfirmed")],
+        "matches": [],
+        "notes": [
+            "Requested table caption not confirmed. Treat these pages as leads only. Check the original before citing a row."
+        ],
+    }
+    out = context.merge_complete(base, [supplement], "balanced")
+    assert out["evidence_status"] == "pages_available_with_leads"
+    assert out["unconfirmed_pages"] == [["R-00002", 44]]
+    assert out["next_action"] == "verify_original_or_report_missing"
+    assert out["pages"] and not any(note.startswith("Requested table caption") for note in out["notes"])
+
+
+def test_pipeline_coverage_requires_velocity_and_multiphase_limits():
+    query = "\u0434\u0438\u0430\u043c\u0435\u0442\u0440 \u0433\u0430\u0437\u043e\u043f\u0440\u043e\u0432\u043e\u0434\u0430"
+    pages = [
+        dict(
+            text="\u0434\u0430\u0432\u043b\u0435\u043d\u0438\u0435, \u043c\u0438\u043d\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u0438 \u043c\u0430\u043a\u0441\u0438\u043c\u0430\u043b\u044c\u043d\u044b\u0439 \u0440\u0430\u0441\u0445\u043e\u0434, \u044d\u0440\u043e\u0437\u0438\u044f, \u043f\u0440\u0438\u043c\u0435\u043d\u0435\u043d\u0438\u0435",
+            edition="2024",
+        )
+    ]
+    out = context.coverage_contract(query, pages)
+    assert out["kind"] == "pipeline_design" and "velocity_limit" in out["missing_facets"]
+    pages[0]["text"] += ", \u0441\u043a\u043e\u0440\u043e\u0441\u0442\u044c 5-20 \u043c/\u0441"
+    out = context.coverage_contract(query, pages)
+    assert out["coverage_status"] == "terms_present" and not out["missing_facets"]
 
 
 def test_semantic_warmup_is_not_presented_as_finished_evidence(lib, monkeypatch):

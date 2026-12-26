@@ -1,6 +1,18 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 48
+# Audit findings through stage 53
+
+## Complete engineering answers
+
+The [stage 53 implementation](../05_Results/STAGE-53-COMPLETE-ANSWERS.md) corrects defects found in two actual answers: the separation response omitted the RD, conceptual method and numerical water-cut corrections, and the pipeline response bypassed the library and omitted the velocity limit. Complementary three-mode evidence bundles now include methodological and reference sources with explicit roles and statuses. Regression routes retain their target pages, but independent post-update answer acceptance is still required.
+
+## Engineering answer corrections
+
+The [stage 52 implementation](../05_Results/STAGE-52-ANSWER-FIXES.md) closes the confirmed key-norm, page-allocation, status and reader-contract defects. Additional review found and fixed runtime-rule, duplicate-quote, direct-medium and designation-suffix failures. The 60-case regression has no lost target hits after correction, while the final 20 retains 100% on every measure. The same-library base pair is unchanged on the general engineering set. Latency is slower on the measured medians and independent finished-answer acceptance has not run.
+
+## Engineering answer quality
+
+The [stage 51 review](../05_Results/STAGE-51-ANSWER-QUALITY.md) confirmed that a weak oil-separation answer was not caused by missing library documents. The primary RD and two direct methodological sources are present. A static key-norm route promoted an irrelevant technical-water page, and `deep` expanded that source instead of preserving distinct direct evidence. A targeted query improved matches but not all full-page delivery. Correct medium filtering, question-specific key-norm ranking, page allocation and the mandatory engineering answer contract together. No finished-answer improvement or speedup has yet been demonstrated.
 
 ## Release readiness
 

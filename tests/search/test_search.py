@@ -15,6 +15,31 @@ def test_fts_query_adds_synonyms(lib):
     assert f'"{tokens("дебит")[0]}"' in q
 
 
+def test_profile_synonyms_cover_oil_separation_terms():
+    from assistant_x.core import config
+    from assistant_x.search.retrieval import load_synonyms
+
+    groups = load_synonyms(config.profile_file("synonyms.txt", {"profile": "oil-gas-ru"}))
+
+    def linked(*terms):
+        wanted = {tuple(tokens(term)) for term in terms}
+        return any(wanted.issubset(set(group)) for group in groups)
+
+    assert linked(
+        "\u043e\u0431\u0432\u043e\u0434\u043d\u0435\u043d\u043d\u043e\u0441\u0442\u044c",
+        "\u0432\u043e\u0434\u043e\u0441\u043e\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435",
+    )
+    assert linked(
+        "\u0432\u0440\u0435\u043c\u044f \u043f\u0440\u0435\u0431\u044b\u0432\u0430\u043d\u0438\u044f",
+        "\u0432\u0440\u0435\u043c\u044f \u0443\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u044f",
+        "\u0432\u0440\u0435\u043c\u044f \u0443\u0434\u0435\u0440\u0436\u0438\u0432\u0430\u043d\u0438\u044f",
+    )
+    assert linked(
+        "\u0432\u043e\u0434\u043e\u043e\u0442\u0434\u0435\u043b\u0438\u0442\u0435\u043b\u044c",
+        "\u0433\u0430\u0437\u043e\u0432\u043e\u0434\u043e\u043e\u0442\u0434\u0435\u043b\u0438\u0442\u0435\u043b\u044c",
+    )
+
+
 def test_search_finds_document_and_page(lib):
     res = lib.search("обводнённости газового фактора", dense=False)
     assert (res[0]["code"], res[0]["page"]) == ("N-00001", 2)

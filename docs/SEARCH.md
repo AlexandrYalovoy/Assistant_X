@@ -134,9 +134,16 @@ again, compare control queries and regenerate any separate OCR review index for 
 
 `assistant-x context "question" [--mode fast|balanced|deep]` is the one-command fallback when an agent cannot call MCP. It
 prints JSON only (model logs stay out of a successful answer): matches, the best full pages, citations, source quality
-and notes, with no page text duplicated in the matches. Fast allows 3 matches, 1 page and 12 000 page characters;
-balanced allows 4, 2 and 24 000; deep allows 8, 5 and 40 000, plus neighbours of the two leading documents.
-`--code`, `--section`, `--k`, `--pages` and `--max-chars` narrow the request.
+and notes, with no page text duplicated in the matches. Fast keeps 3 matches, 1 page and 12 000 characters for a direct fact.
+Balanced allows 10 matches, 6 pages and 50 000 characters; deep allows 18, 12 and 90 000. For profile topics with complementary
+requirements, `build_complete` runs up to two additional targeted searches in the same process. The base deep search keeps
+its two leading documents and adjacent pages; supplemental searches use the focused balanced route. Explicit source filters
+and `fast` do not add other document families. `evidence_plan` records the searches, and pages distinguish standards,
+methodologies, reference books and examples. Two strong direct methods can take both initial full-page slots in balanced
+before a generic key norm. `--code`, `--section`, `--k`, `--pages` and `--max-chars` narrow the request and select the
+single-search route instead of `build_complete`.
+
+Key-norm candidates are ordered by question-specific evidence, with hierarchy and topic fit as tiebreakers. Explicit quote-medium conflicts are rejected in both key and ordinary hits without filtering an explicitly named source. Runtime topic rules apply without an operating-index rebuild. For oil-separation parameter selection, `coverage` lists missing engineering facets without treating term presence as a complete-answer proof. `source_status` preserves a validity notice found in a page header; direct `read_pages` shows the same notice.
 
 On the 19 real engineering design questions (`python tests/golden/context_cost.py --mode MODE`), balanced found 19/26
 expected pages and 11/12 values at about 3 951 tokens a context; deep found 26/26 and 12/12 at about 8 912. Use deep
