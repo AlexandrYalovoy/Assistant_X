@@ -159,3 +159,17 @@ def test_ocr_lease_wait_has_a_timeout(tmp_path, monkeypatch):
     monkeypatch.setattr(route.lock, "exclusive", lambda path: None)
     with pytest.raises(TimeoutError, match="lease wait exceeded"):
         route.acquire_lease(tmp_path / "ocr-cuda.lock", timeout=0)
+
+
+def test_gpu_worker_failure_is_logged(page, monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+
+    def fail(*args):
+        raise OSError("worker stopped")
+
+    monkeypatch.setattr(route, "request", fail)
+    calls = []
+    monkeypatch.setattr(route.debuglog, "log_error", lambda where, exc: calls.append((where, type(exc).__name__)))
+    value, trace = route.select(page[0], lambda: dict(text="source"))
+    assert value["text"] == "source" and trace["reason"] == "unavailable_or_invalid"
+    assert calls == [("CUDA OCR unavailable or invalid", "OSError")]
