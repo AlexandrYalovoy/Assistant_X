@@ -399,6 +399,15 @@ def serve(folder):
                 if size == 16 and detection_limit(pixels, size) > 1536:
                     continue
                 break
+            except MemoryError as exc:
+                from assistant_x.core import debuglog
+
+                debuglog.log_error("CUDA OCR worker memory", exc)
+                engine.torch.cuda.empty_cache()
+                out = {"error": "oom"}
+                if size == 16 and detection_limit(pixels, size) > 1536:
+                    continue
+                break
             except Exception as exc:
                 from assistant_x.core import debuglog
 

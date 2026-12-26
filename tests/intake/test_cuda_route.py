@@ -173,3 +173,33 @@ def test_gpu_worker_failure_is_logged(page, monkeypatch):
     value, trace = route.select(page[0], lambda: dict(text="source"))
     assert value["text"] == "source" and trace["reason"] == "unavailable_or_invalid"
     assert calls == [("CUDA OCR unavailable or invalid", "OSError")]
+
+
+def test_failed_worker_is_restarted_once(tmp_path, monkeypatch):
+    import hashlib
+
+    monkeypatch.setenv("AX_HEAVY_LOCK_FILE", str(tmp_path / "heavy.lock"))
+    pixels = np.ones((16, 32), dtype=np.uint8)
+    response = {"sha256": hashlib.sha256(pixels.tobytes()).hexdigest()}
+    workers = []
+
+    class FakeWorker:
+        def __init__(self, folder):
+            self.folder = folder
+            workers.append(self)
+
+        def send(self, pixels):
+            if len(workers) == 1:
+                raise OSError("worker stopped")
+            return response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(route, "Worker", FakeWorker)
+    monkeypatch.setattr(route.debuglog, "log_error", lambda *args: None)
+    monkeypatch.setattr(route, "_worker", None)
+    monkeypatch.setattr(route, "_disabled", None)
+    assert route.request(pixels, tmp_path) == response
+    assert len(workers) == 2 and route._disabled is None
+    route.close()

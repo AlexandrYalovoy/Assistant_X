@@ -169,3 +169,37 @@ def test_reject_overloaded_or_corrupt_detection_maps():
         gpu.boxes(heat, 320, 320, scipy)
     with pytest.raises(ValueError):
         gpu.boxes(heat * np.nan, 320, 320, scipy)
+
+
+def test_memory_failure_retries_with_a_smaller_detection_map(tmp_path, monkeypatch):
+    import io
+    import json
+    from types import SimpleNamespace
+
+    pixels = np.full((1940, 1370), 180, dtype=np.uint8)
+    pixels[:450] = 155
+    calls = []
+
+    class Engine:
+        torch = SimpleNamespace(cuda=SimpleNamespace(OutOfMemoryError=RuntimeError, empty_cache=lambda: None))
+
+        def __init__(self, folder):
+            pass
+
+        def read(self, pixels, batch_size):
+            calls.append(batch_size)
+            if len(calls) == 1:
+                raise MemoryError
+            return {"lines": [], "batch_size": batch_size}
+
+    monkeypatch.setattr(gpu, "Engine", Engine)
+    from assistant_x.core import debuglog
+
+    monkeypatch.setattr(debuglog, "log_error", lambda *args: None)
+    request = pixels.shape[0].to_bytes(4, "big") + pixels.shape[1].to_bytes(4, "big") + pixels.tobytes()
+    monkeypatch.setattr(gpu.sys, "stdin", SimpleNamespace(buffer=io.BytesIO(request)))
+    output = io.StringIO()
+    monkeypatch.setattr(gpu.sys, "stdout", output)
+    gpu.serve(tmp_path)
+    assert calls == [16, 8]
+    assert json.loads(output.getvalue())["batch_size"] == 8

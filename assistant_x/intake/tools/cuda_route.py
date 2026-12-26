@@ -26,7 +26,7 @@ def mode():
     return value if value in ("cuda", "compare", "cuda-review") else "cpu"
 
 
-LEASE_WAIT_S = 90
+LEASE_WAIT_S = 900
 LEASE_POLL_S = 0.1
 
 
@@ -118,21 +118,25 @@ atexit.register(close)
 def request(pixels, folder):
     global _worker, _disabled
     with _mutex, lock.heavy_task("CUDA OCR", say=lambda _: None):
-        if _disabled == folder:
-            raise OSError("Disabled after failure")
-        if _worker is not None and _worker.folder != folder:
-            close()
-        try:
-            if _worker is None:
-                _worker = Worker(folder)
-            return _worker.send(pixels)
-        except BlockingIOError:
-            raise
-        except (OSError, ValueError, RuntimeError, MemoryError) as exc:
-            debuglog.log_error("CUDA OCR request", exc)
-            close()
-            _disabled = folder
-            raise
+        for attempt in range(2):
+            if _disabled == folder:
+                raise OSError("Disabled after repeated worker failure")
+            if _worker is not None and _worker.folder != folder:
+                close()
+            try:
+                if _worker is None:
+                    _worker = Worker(folder)
+                return _worker.send(pixels)
+            except BlockingIOError:
+                raise
+            except (OSError, ValueError, RuntimeError, MemoryError) as exc:
+                debuglog.log_error(f"CUDA OCR request, attempt {attempt + 1}", exc)
+                close()
+                if attempt == 0:
+                    continue
+                _disabled = folder
+                raise
+        raise OSError("CUDA OCR retry exhausted")
 
 
 def reading(data, shape, *, allow_empty=False):
