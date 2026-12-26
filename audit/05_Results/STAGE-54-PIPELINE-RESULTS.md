@@ -100,7 +100,20 @@ The current model remained BGE-M3 with 1,024 dimensions and a 1,024-token input 
 
 Batch 8 was the fastest tested point on the first 64-fragment sample: 2.55 times the CPU throughput and 2.38 times the CUDA throughput of batch 64. CPU/CUDA vectors retained a minimum cosine of 0.9999726 across the comparisons. This is a numerical diagnostic, not a retrieval-equivalence claim.
 
-A separate 128-fragment series tested batches 4, 8, 16 and 64. Batch 4 gave 2.371 fragments/s on CPU and 130.869 on CUDA, while batch 64 gave 1.214 and 77.231 respectively. The best point therefore moved from 8 to 4: batch 4 was 1.95 times faster on CPU and 1.69 times faster on CUDA. This confirms the small-batch direction but not a universal fixed optimum. An actual `embed` command sweep remains required before changing the default.
+A separate 128-fragment series tested batches 4, 8, 16 and 64. Batch 4 gave 2.371 fragments/s on CPU and 130.869 on CUDA, while batch 64 gave 1.214 and 77.231 respectively. The best point therefore moved from 8 to 4: batch 4 was 1.95 times faster on CPU and 1.69 times faster on CUDA. This confirms the small-batch direction but not a universal fixed optimum.
+
+The actual cold `embed` command was then run on fresh copies of a current 20-document / 1,522-page database, with 160 selected fragments. Batch 4 took 70.683 s on CPU and 11.960 s on CUDA, against 110.685 and 12.652 s for batch 64. The corresponding speedups are 1.57 and 1.06. CUDA is dominated by startup and database work at this scale, so a larger command trial is needed before changing the default.
+
+## Independent OCR panel
+
+A separate 45-document panel had been visually reviewed for retrieval but not used for OCR tuning. It measures target-phrase availability after whole-page recognition, not exact cell/unit binding.
+
+| Long side | CPU phrases | CUDA phrases | CPU mean token coverage | CUDA mean token coverage |
+| --- | ---: | ---: | ---: | ---: |
+| 2,400 px | 25/45 | 35/45 | 0.8974 | 0.9670 |
+| 3,200 px | 23/45 | 32/45 | 0.8898 | 0.9658 |
+
+At 3,200 px there were no improvements and two CPU / three CUDA regressions. The regression-set gain therefore did not transfer. On 33 ordinary documents the 2,400-pixel route found 23 phrases on CPU and 24 on CUDA; on 12 drawings it found 2 on CPU and 11 on CUDA. This supports selective GPU reading of drawings and rejects a global resolution increase.
 
 ## Working form of the conveyor
 
