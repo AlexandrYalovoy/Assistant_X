@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Audit findings through stage 53
 
+## Pipeline qualification before a full rebuild
+
+The [stage 54 protocol](../02_Improvement_Plans/STAGE-54-PIPELINE.md) defines source-to-answer measurements and rebuild gates. Local inspection confirmed working CUDA through PyTorch but no installed DirectML runtime; `nvidia-smi` failed NVML initialization while CUDA remained available. Source version 0.9.0 coexists with package metadata 0.8.1 in the development environment, so every benchmark must record both the commit and the loaded module. No new OCR quality or throughput result has been produced.
+
 ## Complete engineering answers
 
 The [stage 53 implementation](../05_Results/STAGE-53-COMPLETE-ANSWERS.md) corrects defects found in two actual answers: the separation response omitted the RD, conceptual method and numerical water-cut corrections, and the pipeline response bypassed the library and omitted the velocity limit. Complementary three-mode evidence bundles now include methodological and reference sources with explicit roles and statuses. Regression routes retain their target pages, but independent post-update answer acceptance is still required.
