@@ -114,6 +114,12 @@ The evidence supports a routed conveyor rather than one engine for every page:
 6. Measure model tokens during chunking, preserve table-row integrity and flag every actual truncation.
 7. Tune the fixed embedding runtime only after a larger paired benchmark; model and storage selection remain a separate future work package.
 
+## Bounded-wait candidate
+
+Commit `4ccb89a` replaces immediate `busy` on the shared OCR lease with a 90-second bounded wait; `07938fa` adds failure logging and `27d3f54` covers it with a test. Six candidate runs retained byte-identical texts and had no `busy` outcome. Five checked all four eligible pages; one earlier run had two `unavailable_or_invalid` results before the additional logging was present. The three later diagnostic runs all checked 4/4.
+
+Across all six candidates, median intake was 52.194 s and the complete cycle was 66.020 s, compared with the previous 48.404 and 61.186 s. The measured overhead is therefore about 7.8% for intake and 7.9% for the complete cycle, while accelerator coverage improved. The transient failure remains unresolved and the candidate is not yet accepted for long runs.
+
 ## Open gates
 
 - Freeze a new independent OCR panel and verify Markdown assembly, not only direct engine output.
