@@ -203,3 +203,31 @@ def test_failed_worker_is_restarted_once(tmp_path, monkeypatch):
     assert route.request(pixels, tmp_path) == response
     assert len(workers) == 2 and route._disabled is None
     route.close()
+
+
+def test_inference_error_restarts_the_worker_once(tmp_path, monkeypatch):
+    import hashlib
+
+    monkeypatch.setenv("AX_HEAVY_LOCK_FILE", str(tmp_path / "heavy.lock"))
+    pixels = np.ones((16, 32), dtype=np.uint8)
+    response = {"sha256": hashlib.sha256(pixels.tobytes()).hexdigest()}
+    workers = []
+
+    class FakeWorker:
+        def __init__(self, folder):
+            self.folder = folder
+            workers.append(self)
+
+        def send(self, pixels):
+            return {"error": "inference_failed"} if len(workers) == 1 else response
+
+        def close(self):
+            pass
+
+    monkeypatch.setattr(route, "Worker", FakeWorker)
+    monkeypatch.setattr(route.debuglog, "log_error", lambda *args: None)
+    monkeypatch.setattr(route, "_worker", None)
+    monkeypatch.setattr(route, "_disabled", None)
+    assert route.request(pixels, tmp_path) == response
+    assert len(workers) == 2 and route._disabled is None
+    route.close()

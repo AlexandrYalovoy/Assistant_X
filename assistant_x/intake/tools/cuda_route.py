@@ -126,7 +126,14 @@ def request(pixels, folder):
             try:
                 if _worker is None:
                     _worker = Worker(folder)
-                return _worker.send(pixels)
+                response = _worker.send(pixels)
+                if response.get("error") in ("oom", "inference_failed"):
+                    if attempt == 0:
+                        debuglog.log_error("CUDA OCR response restart", RuntimeError(response["error"]))
+                        close()
+                        continue
+                    _disabled = folder
+                return response
             except BlockingIOError:
                 raise
             except (OSError, ValueError, RuntimeError, MemoryError) as exc:
