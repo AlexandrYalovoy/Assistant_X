@@ -209,6 +209,18 @@ def select(pixels, cpu):
     path = env.get("OCR_MODELS")
     if not path or not Path(path).is_absolute():
         return cpu(), dict(trace, reason="not_configured")
+    original = None
+
+    def read_cpu():
+        nonlocal original
+        if original is None:
+            original = cpu()
+        return original
+
+    if chosen == "compare" and env.get("OCR_COMPARE_SCOPE", "full").lower() == "selective":
+        measures = read_cpu().get("m")
+        if measures and not ocr_page.weak(measures):
+            return original, dict(trace, reason="skipped_by_scope")
     try:
         data = request(pixels, Path(path))
         if data.get("error") in ("oom", "inference_failed"):
@@ -250,7 +262,7 @@ def select(pixels, cpu):
     except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, MemoryError) as exc:
         debuglog.log_error("CUDA OCR unavailable or invalid", exc)
         reason = "unavailable_or_invalid"
-    original = cpu()
+    original = read_cpu()
     if trace.get("checked"):
         a, b = original["text"], gpu["text"]
         trace.update(verbatim=a == b, conflict=value_key(" ".join(a.split())) != value_key(" ".join(b.split())))

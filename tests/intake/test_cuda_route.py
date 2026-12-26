@@ -231,3 +231,24 @@ def test_inference_error_restarts_the_worker_once(tmp_path, monkeypatch):
     assert route.request(pixels, tmp_path) == response
     assert len(workers) == 2 and route._disabled is None
     route.close()
+
+
+def test_selective_scope_skips_a_strong_cpu_page(page, monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "selective")
+    monkeypatch.setattr(route, "request", lambda *args: pytest.fail("unexpected GPU"))
+    value, trace = route.select(
+        page[0],
+        lambda: dict(text="source", m=dict(tokens=100, words=100, bad=0, conf=99)),
+    )
+    assert value["text"] == "source" and trace["reason"] == "skipped_by_scope"
+
+
+def test_selective_scope_compares_a_weak_cpu_page(page, monkeypatch):
+    monkeypatch.setenv("AX_OCR_ENGINE", "compare")
+    monkeypatch.setenv("AX_OCR_COMPARE_SCOPE", "selective")
+    value, trace = route.select(
+        page[0],
+        lambda: dict(text="source", m=dict(tokens=100, words=100, bad=0, conf=0)),
+    )
+    assert value["text"] == "source" and trace["reason"] == "comparison" and trace["checked"]
