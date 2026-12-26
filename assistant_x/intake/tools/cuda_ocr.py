@@ -369,7 +369,10 @@ def serve(folder):
 
     try:
         engine = Engine(folder)
-    except Exception:
+    except Exception as exc:
+        from assistant_x.core import debuglog
+
+        debuglog.log_error("CUDA OCR worker initialization", exc)
         print('{"error":"model_unavailable"}', flush=True)
         return
     stream = sys.stdin.buffer
@@ -396,7 +399,10 @@ def serve(folder):
                 if size == 16 and detection_limit(pixels, size) > 1536:
                     continue
                 break
-            except Exception:
+            except Exception as exc:
+                from assistant_x.core import debuglog
+
+                debuglog.log_error("CUDA OCR worker inference", exc)
                 out = {"error": "inference_failed"}
                 break
         out["sha256"] = hashlib.sha256(data).hexdigest()

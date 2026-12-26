@@ -13,7 +13,7 @@ import sys
 import threading
 import time
 
-from assistant_x.core import env, lock, proc
+from assistant_x.core import debuglog, env, lock, proc
 from assistant_x.intake.tools import cuda_ocr
 
 _worker = None
@@ -128,7 +128,8 @@ def request(pixels, folder):
             return _worker.send(pixels)
         except BlockingIOError:
             raise
-        except (OSError, ValueError, RuntimeError, MemoryError):
+        except (OSError, ValueError, RuntimeError, MemoryError) as exc:
+            debuglog.log_error("CUDA OCR request", exc)
             close()
             _disabled = folder
             raise
@@ -232,9 +233,11 @@ def select(pixels, cpu):
             trace["checked"] = True
     except (lock.Busy, BlockingIOError):
         reason = "busy"
-    except TimeoutError:
+    except TimeoutError as exc:
+        debuglog.log_error("CUDA OCR timeout", exc)
         reason = "timeout"
-    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, MemoryError):
+    except (OSError, RuntimeError, ValueError, KeyError, TypeError, AttributeError, MemoryError) as exc:
+        debuglog.log_error("CUDA OCR unavailable or invalid", exc)
         reason = "unavailable_or_invalid"
     original = cpu()
     if trace.get("checked"):
