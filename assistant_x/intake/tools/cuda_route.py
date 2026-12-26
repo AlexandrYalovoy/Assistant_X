@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import sys
 import threading
+import time
 
 from assistant_x.core import env, lock, proc
 from assistant_x.intake.tools import cuda_ocr
@@ -25,12 +26,26 @@ def mode():
     return value if value in ("cuda", "compare", "cuda-review") else "cpu"
 
 
+LEASE_WAIT_S = 90
+LEASE_POLL_S = 0.1
+
+
+def acquire_lease(path, timeout=LEASE_WAIT_S):
+    """Wait for the shared CUDA OCR lease instead of silently skipping a page on another intake worker."""
+    deadline = time.monotonic() + timeout
+    while True:
+        lease = lock.exclusive(Path(path))
+        if lease is not None:
+            return lease
+        if time.monotonic() >= deadline:
+            raise TimeoutError("GPU OCR lease wait exceeded")
+        time.sleep(LEASE_POLL_S)
+
+
 class Worker:
     def __init__(self, folder):
         self.folder = folder
-        self.lease = lock.exclusive(Path(lock.lock_path()).with_name("ocr-cuda.lock"))
-        if self.lease is None:
-            raise BlockingIOError("GPU OCR busy")
+        self.lease = acquire_lease(Path(lock.lock_path()).with_name("ocr-cuda.lock"))
         try:
             self.child = proc.popen(
                 [sys.executable, "-I", str(Path(cuda_ocr.__file__).resolve()), "--worker", str(folder)],

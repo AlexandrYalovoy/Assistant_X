@@ -145,3 +145,17 @@ def test_worker_round_trip_and_wrong_page_rejection():
     assert worker.child.stdin.getvalue()[8:] == pixels.tobytes()
     with pytest.raises(ValueError, match="Different page"):
         worker.send(pixels)
+
+
+def test_ocr_lease_waits_for_another_intake_worker(tmp_path, monkeypatch):
+    lease = object()
+    attempts = iter((None, None, lease))
+    monkeypatch.setattr(route.lock, "exclusive", lambda path: next(attempts))
+    monkeypatch.setattr(route.time, "sleep", lambda seconds: None)
+    assert route.acquire_lease(tmp_path / "ocr-cuda.lock") is lease
+
+
+def test_ocr_lease_wait_has_a_timeout(tmp_path, monkeypatch):
+    monkeypatch.setattr(route.lock, "exclusive", lambda path: None)
+    with pytest.raises(TimeoutError, match="lease wait exceeded"):
+        route.acquire_lease(tmp_path / "ocr-cuda.lock", timeout=0)
