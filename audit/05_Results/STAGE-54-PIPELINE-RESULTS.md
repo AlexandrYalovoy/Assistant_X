@@ -102,7 +102,9 @@ Batch 8 was the fastest tested point on the first 64-fragment sample: 2.55 times
 
 A separate 128-fragment series tested batches 4, 8, 16 and 64. Batch 4 gave 2.371 fragments/s on CPU and 130.869 on CUDA, while batch 64 gave 1.214 and 77.231 respectively. The best point therefore moved from 8 to 4: batch 4 was 1.95 times faster on CPU and 1.69 times faster on CUDA. This confirms the small-batch direction but not a universal fixed optimum.
 
-The actual cold `embed` command was then run on fresh copies of a current 20-document / 1,522-page database, with 160 selected fragments. Batch 4 took 70.683 s on CPU and 11.960 s on CUDA, against 110.685 and 12.652 s for batch 64. The corresponding speedups are 1.57 and 1.06. CUDA is dominated by startup and database work at this scale, so a larger command trial is needed before changing the default.
+The actual cold `embed` command was then run on fresh copies of a current 20-document / 1,522-page database, with 160 selected fragments. Batch 4 took 70.683 s on CPU and 11.960 s on CUDA, against 110.685 and 12.652 s for batch 64. The corresponding speedups are 1.57 and 1.06. CUDA is dominated by startup and database work at this scale.
+
+A second real-command series used 588 fragments from another document in the same current base. Batch 4 took 161.790 s on CPU and 12.440 s on CUDA, against 252.284 and 13.292 s for batch 64. This repeats a 1.56× CPU and 1.07× CUDA improvement. For a pilot on this PC, `--batch 4` is justified as an explicit setting. The global default remains unchanged because other devices and a full-corpus run have not been tested.
 
 ## Independent OCR panel
 
@@ -114,6 +116,12 @@ A separate 45-document panel had been visually reviewed for retrieval but not us
 | 3,200 px | 23/45 | 32/45 | 0.8898 | 0.9658 |
 
 At 3,200 px there were no improvements and two CPU / three CUDA regressions. The regression-set gain therefore did not transfer. On 33 ordinary documents the 2,400-pixel route found 23 phrases on CPU and 24 on CUDA; on 12 drawings it found 2 on CPU and 11 on CUDA. This supports selective GPU reading of drawings and rejects a global resolution increase.
+
+## Current Markdown route
+
+The same 45 target pages were processed through the current PDF-to-Markdown route with the verified Tesseract hook. The direct CPU-only OCR panel found 25 target phrases; the full 300-dpi route found 36. Thirteen targets were recovered through the complete route, while two direct CPU matches were lost. Native text and different OCR routing contribute to this difference, so it is not a pure layout-ablation measurement.
+
+The 400-dpi variant also found 36 phrases, with no improvements or regressions against 300 dpi. Total time was 383.399 s at 300 and 388.255 s at 400. Ordinary pages took 29.349 / 30.132 s, while drawings took 354.050 / 358.122 s. There is no evidence for a global 400-dpi setting; the drawing/layout path dominates this selected panel.
 
 ## Working form of the conveyor
 

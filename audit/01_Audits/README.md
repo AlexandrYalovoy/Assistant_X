@@ -4,7 +4,7 @@ English | [Русский](README.ru.md)
 
 ## Pipeline qualification before a full rebuild
 
-The [stage 54 protocol](../02_Improvement_Plans/STAGE-54-PIPELINE.md) defines source-to-answer measurements and rebuild gates. The [baseline measurements](../05_Results/STAGE-54-PIPELINE-RESULTS.md) preserve the known OCR regression and identify two concrete conveyor risks: outer-worker contention skips half of the eligible CUDA checks in the small intake, and 101 of 7,400 measured chunks exceed the 1,024-token model input. The current batch-64 embedding setting was slower than batch 8 on the screening sample. These are measured regression/performance findings, not independent quality acceptance or permission to rebuild. Local inspection also retained the NVML telemetry failure and the source/package version distinction.
+The [stage 54 protocol](../02_Improvement_Plans/STAGE-54-PIPELINE.md) defines source-to-answer measurements and rebuild gates. The [baseline measurements](../05_Results/STAGE-54-PIPELINE-RESULTS.md) preserve the known OCR regression and identify two concrete conveyor risks: outer-worker contention skips half of the eligible CUDA checks in the small intake, and 101 of 7,400 measured chunks exceed the 1,024-token model input. A bounded-wait candidate removes `busy`, with one transient failure still open. Independent target-phrase OCR rejects a global resolution increase and supports selective GPU reading of drawings. Real `embed` trials repeat a 1.56× CPU improvement from batch 4 over 64, while CUDA gains only 1.07. These findings do not authorize a rebuild; local NVML telemetry and source/package version distinctions remain recorded.
 
 ## Complete engineering answers
 
