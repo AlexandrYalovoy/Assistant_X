@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Improvement plan after stage 53
 
+## Pipeline qualification before a full rebuild
+
+The [stage 54 pipeline protocol](STAGE-54-PIPELINE.md) defines the source-to-answer baseline, independent OCR and retrieval panels, hardware/backend experiments, resource measurements and rebuild gates. Run it on isolated copies before the full source rebuild; no current component is declared optimal without the local comparison.
+
 ## Live answer acceptance
 
 Apply the registered plugin update through the maintainer's normal Update action, then run fresh Kimi Work questions without codes or expected answers. Grade complete engineering answers, numerical limits, source-status reporting and false assertions separately from direct retrieval. Record cold and warm latency, calls and tokens; the stage 53 medians are slower and no speedup is established. Propose `0.9.1` only after the live gate and the normal release procedure, without changing `main` or the operating library prematurely.
