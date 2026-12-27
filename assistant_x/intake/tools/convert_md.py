@@ -14,7 +14,7 @@ A chunk holds up to TEXT_CHUNK pages of text or OCR_CHUNK scanned pages ("ocr_pa
 pages of a chunk get their first reading in one Tesseract process (ocr_page.prerecognise); a process keeps one open PDF
 per document for its chunks."""
 
-import sys, os, json, re, time
+import functools, sys, os, json, re, time
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from assistant_x.core import lang, proc
@@ -136,6 +136,8 @@ def markdown(path, shift, pages, force_ocr, use_ocr=True, scans=None):
     import pymupdf4llm
 
     hook = ocr_page.exec_ocr if use_ocr and ocr_page.tesseract_exe() else None
+    if hook and force_ocr and cuda_route.mode() == "cuda-review":
+        hook = functools.partial(ocr_page.exec_ocr, force_review=True)
     ocr_page.reset()
     ocr_page.SCAN_PAGES = None if scans is None or force_ocr else set(scans)
     doc = open_pdf(path)

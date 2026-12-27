@@ -562,7 +562,7 @@ def stamp(page, displaylist, language, tmp):
     return best
 
 
-def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
+def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False, force_review=False):
     import pymupdf
 
     language = language or lang.tesseract()
@@ -584,7 +584,9 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
         area = page.rect.width * page.rect.height
         drawing = ocr_score.is_drawing(page.parent.page_count, area) or ocr_score.is_sheet(area)
         picture = SCAN_PAGES is not None and page.number not in SCAN_PAGES  # a text page with a picture
-        if len(layer) >= MIN_WORDS or (picture and not drawing):  # a sheet of curves without a layer: a drawing
+        if not force_review and (
+            len(layer) >= MIN_WORDS or (picture and not drawing)
+        ):  # a sheet without a layer is a drawing
             psm = 11 if drawing or picture else None
             beside_layer(page, png, dpi, language, tmp, set(layer), psm, t0, MIN_WORDS if picture else 1)
             return
@@ -619,11 +621,11 @@ def exec_ocr(page, dpi=300, pixmap=None, language=None, keep_ocr_text=False):
         def cpu():
             return pre[1] if same else recognise(png, dpi, language, tmp, "v0")
 
-        if cuda_route.mode() == "cpu" or (spans and cuda_route.mode() == "cuda-review"):
+        if cuda_route.mode() == "cpu" or (spans and cuda_route.mode() == "cuda-review" and not force_review):
             first, trace = cpu(), {}
         else:
             first, trace = cuda_route.select(_array(g), cpu)
-        if trace.get("review") and not spans:
+        if trace.get("review") and (not spans or force_review):
             # Keep the transcript in reading order without placing rotated boxes in the source PDF.
             OVERRIDE[page.number] = first["plain"].strip()
             STATS[page.number] = {

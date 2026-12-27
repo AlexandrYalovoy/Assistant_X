@@ -71,6 +71,25 @@ def test_review_transcript_bypasses_rotation_retries_and_keeps_flag(monkeypatch)
     assert ocr_page.STATS[0]["rotate"] == 270 and ocr_page.STATS[0]["accelerator"]["review"]
 
 
+def test_forced_review_ignores_rejected_layer_and_layout_spans(monkeypatch):
+    monkeypatch.setattr(cuda_route, "mode", lambda: "cuda-review")
+    for key in ("STATS", "OVERRIDE", "PRE", "DOCS"):
+        monkeypatch.setattr(ocr_page, key, {})
+    monkeypatch.setattr(ocr_page, "SCAN_PAGES", None)
+    trace = dict(rotation=90, selected="cuda", review=True)
+    monkeypatch.setattr(cuda_route, "select", lambda *_: (dict(m=dict(score=75), plain="50,80 60,32"), trace))
+    monkeypatch.setattr(ocr_page, "recognise", lambda *_: pytest.fail("rejected layer must not trigger CPU reading"))
+    with fitz.open() as doc:
+        page = doc.new_page(width=200, height=100)
+        raster = page.get_pixmap(colorspace=fitz.csGRAY)
+        monkeypatch.setattr(
+            ocr_page, "page_image", lambda *_: (raster, [dict(text="old")], False, False, None, ["old"] * 100)
+        )
+        ocr_page.exec_ocr(page, dpi=72, language="eng", force_review=True)
+    assert ocr_page.OVERRIDE[0] == "50,80 60,32"
+    assert ocr_page.STATS[0]["accelerator"]["selected"] == "cuda"
+
+
 @pytest.mark.parametrize("photo", [False, True])
 def test_weak_page_checks_gpu_orientation_on_cpu(monkeypatch, photo):
     monkeypatch.setattr(cuda_route, "mode", lambda: "cuda")
