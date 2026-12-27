@@ -112,4 +112,8 @@ Before an operating rebuild:
 
 AMD/Intel, other CUDA hardware, new manual metadata and post-switch rollback were not tested in this stage. The independent validator confirmed regression arithmetic, recovery, field coverage, index integrity and protective statuses.
 
+## 8. Package verification
+
+Focused retrieval, intake, documentation, privacy and audit-regression checks: **312 tests**. Full fast control: **2,496 passed, 3 skipped, 11 deselected in 446.12 s**; Ruff and formatting passed for 397 tracked Python files. The independent experiment validator also passed. This verifies the package but does not replace full-corpus and live acceptance.
+
 [Protocol](../02_Improvement_Plans/STAGE-56-QUALITY-BLOCKERS.md) · [Stage 55](STAGE-55-REBUILD-RAG.md) · [Results index](README.md) · [Audit index](../README.md)
