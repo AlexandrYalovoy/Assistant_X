@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 53
+# Improvement plan after stage 55
+
+## Gates before a full rebuild
+
+The [stage 55 result](../05_Results/STAGE-55-REBUILD-RAG.md) admits the runtime candidate to further isolated checks, not an operating rebuild. First recover and visually verify four fields of the rotated garbled table on a copy, then close three existing graphical controls returned as `pages_available` without a protective status. Repeat the text-by-reranker four-cell ablation and previous 60/final-20 regressions, measuring candidate, delivered and citation support separately. Only after quality passes, freeze the commit, test full-corpus/ANN behaviour and request maintainer authorization. Keep the current model, storage, chunking and defaults; pass CUDA batch 8 and CPU 16-thread / batch-2 explicitly.
 
 ## Pipeline qualification before a full rebuild
 

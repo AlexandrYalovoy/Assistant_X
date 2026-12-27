@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 53
+# Audit findings through stage 55
+
+## Rebuild candidate and RAG quality
+
+[Stage 55](../05_Results/STAGE-55-REBUILD-RAG.md) confirms isolated operational integrity: 20 documents, 1,522 pages, 3,444 chunks and vectors with none missing, unchanged sources, long-CPU-intake texts, resume, dry-run and deep check. The primary runtime is CUDA batch 8, with CPU 16-thread / batch-2 fallback. Keep the current modular RAG core; a model/storage replacement, GraphRAG and semantic chunking are not justified. Nevertheless, a full rebuild is `no-go`: the rebuilt snapshot reaches 50% Recall@1, 80% Recall@2 and 70% page purity on the known panel, and four rotated-table fields are lost before chunking. Three graphical controls without `leads_only` exist on both text snapshots and require separate closure. Full corpus, ANN, other hardware, new metadata and live answers remain unaccepted.
 
 ## Pipeline qualification before a full rebuild
 

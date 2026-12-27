@@ -4,6 +4,8 @@ English | [Русский](STAGE-55-REBUILD-RAG.ru.md)
 
 December 27–28, 2026. Base: `7c2f759` on `kimi/pipeline-rebuild-qualification`. This stage links the measured pipeline candidate to a later decision about which version may rebuild the operating library. It does not authorize that rebuild, a merge, installation or a model/storage replacement.
 
+**Outcome:** the [operational pilot and RAG comparison](../05_Results/STAGE-55-REBUILD-RAG.md) are complete. The runtime candidate is qualified, but a full rebuild remains `no-go`: the rebuilt text snapshot has lower known-panel retrieval and loses four reviewed fields of a rotated table. Three graphical controls without `leads_only` are an existing risk on both snapshots. The next stage must close content and protective-status defects before requesting maintainer authorization.
+
 ## Decision and main risk
 
 Select a reproducible rebuild candidate and determine whether the current RAG organization remains adequate or needs a separate architecture change. The main risk is mixing independent improvements into an untraceable version: faster embeddings do not prove OCR correctness, and a modern RAG technique does not repair missing source text. Every direction retains its own evidence and acceptance gate.
@@ -38,6 +40,6 @@ Select a reproducible rebuild candidate and determine whether the current RAG or
 
 ## Acceptance and outputs
 
-The pilot passes only with 20 done documents, 1,522 pages, 3,379 chunks, zero missing vectors, unchanged sources, byte-identical texts to the frozen CPU pilot, successful resume/dry-run/deep check and actual FP16 CUDA metadata. Any difference is recorded and explained before acceptance.
+The pilot passes only with 20 completed documents, 1,522 pages, zero missing vectors, unchanged sources, byte-identical texts to the frozen CPU pilot, successful resume/dry-run/deep check and actual FP16 CUDA metadata. The initial 3,379-chunk expectation belonged to a different Markdown copy: the actual source-to-index index has 3,444 (3,399 text + 45 card/card_q), explained by text hashes and `chunk_doc` recomputation. Any difference is recorded and explained before acceptance. Operational acceptance does not override the separate retrieval and OCR/Markdown quality `no-go`.
 
 Research outputs distinguish measured local facts, external claims and recommendations. The final comparison links every proposed change to a defect or measured cost and specifies the smallest validation panel. Deliverables are a bilingual result report, a de-identified architecture comparison, a candidate manifest and a maintainer go/no-go checklist. No component is called optimal from these panels alone.

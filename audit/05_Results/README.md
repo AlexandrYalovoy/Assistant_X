@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 55 · Rebuild candidate and RAG architecture
+
+The [stage 55 report](STAGE-55-REBUILD-RAG.md) contains the operationally successful source-to-index pilot, two 93-field chunk-containment snapshots, four 120-record text/reranker cells and 14 primary-research RAG directions. CUDA batch 8 and CPU 16-thread / batch-2 runtimes are qualified; chunking, model and storage remain unchanged. A full rebuild is `no-go`: the rebuilt snapshot has 50% Recall@1 / 80% Recall@2 and 70% page purity, with 69/79 versus 72/82 available fields. Three unprotected graphical controls exist on both snapshots; no live answers were generated.
+
 ## Stage 54 · Pipeline baseline measurements
 
 The [pipeline baseline](STAGE-54-PIPELINE-RESULTS.md) reproduces the known 93-field OCR regression, measures direct CPU/CUDA timing, three complete small intake pairs, raster-resolution variants, chunk truncation and fixed BGE-M3 batch throughput. It identifies GPU worker contention and 101 over-limit chunks. All quality panels remain known regression data; no independent accuracy, production rebuild or RAG/storage comparison is claimed.
