@@ -11,6 +11,11 @@
   the version increment based on the actual changes and compatibility. Follow the release checks in
   `CONTRIBUTING.md` and coordinate the approved merge with that release. No push, tag, publication or installed
   application update without explicit authorization.
+- When the maintainer authorizes a push, publish the same branch and commit to every required destination:
+  GitHub `origin` (`git@github.com:AlexandrYalovoy/Assistant_X.git`), GitFlic `gitflic`
+  (`git@gitflic.ru:alexandryalovoy/assistant_x.git`), and GitVerse `gitverse`
+  (`git@gitverse.ru:AlexandrYalovoy/Assistant_X.git`). Run the pushes separately, verify each result, and report
+  any failed destination; never treat a partial push as complete.
 
 ## Audit workflow for every AI agent
 
