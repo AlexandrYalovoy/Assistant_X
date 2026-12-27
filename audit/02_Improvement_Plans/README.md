@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 55
+# Improvement plan after stage 56
+
+## Full-scale candidate acceptance
+
+[Stage 56](../05_Results/STAGE-56-QUALITY-BLOCKERS.md) closes the known fallback defects on the small panel. The next isolated run uses `b046655`, explicit `cuda-review` and CUDA batch 8 while retaining the CPU default. First repeat the long review load without manual interruption and diagnose the initial two-worker stall; then run the previous 60/final-20, full-corpus/ANN, visual GPU-page review and independent live answers. Only afterwards request authorization to rebuild the operating library. Do not mix this acceptance with a model, storage or chunking change.
 
 ## Gates before a full rebuild
 

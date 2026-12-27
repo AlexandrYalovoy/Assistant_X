@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 56 · Closing quality blockers
+
+The [stage 56 report](STAGE-56-QUALITY-BLOCKERS.md) records four code commits, wrong-graphic-part protection and guarded fallback review. The complete panel after resume has 20/20 documents, 1,522 pages, 73/83 fields versus CPU 69/79 and 3,002 vectors with none missing. Review retrieval reaches 55% Recall@1 / 80% Recall@2, with zero unprotected controls and higher latency. Candidate `b046655` is for the next isolated full-scale run; no operating rebuild is authorized.
+
 ## Stage 55 · Rebuild candidate and RAG architecture
 
 The [stage 55 report](STAGE-55-REBUILD-RAG.md) contains the operationally successful source-to-index pilot, two 93-field chunk-containment snapshots, four 120-record text/reranker cells and 14 primary-research RAG directions. CUDA batch 8 and CPU 16-thread / batch-2 runtimes are qualified; chunking, model and storage remain unchanged. A full rebuild is `no-go`: the rebuilt snapshot has 50% Recall@1 / 80% Recall@2 and 70% page purity, with 69/79 versus 72/82 available fields. Three unprotected graphical controls exist on both snapshots; no live answers were generated.

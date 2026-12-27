@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 55. The [stage 55 result](05_Results/STAGE-55-REBUILD-RAG.md) completes the isolated source-to-index pilot, chunk comparison, text-by-reranker factorial check and modern RAG review. The CPU 16-thread / batch-2 and CUDA batch-8 runtime candidates are qualified without changing defaults, model or storage. A full rebuild remains `no-go`: rebuilt Markdown reaches 50% Recall@1 / 80% Recall@2 and 70% page purity on the known 20-question panel, while field availability falls from 72/82 to 69/79. The operating library is unchanged; the latest independent finished-answer assessment remains stage 42.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 56. [Stage 56](05_Results/STAGE-56-QUALITY-BLOCKERS.md) closes the wrong-graphic-part fallback and rotated-table recovery on the known panel. Candidate `b046655` with explicit `cuda-review` and CUDA batch 8 is intended for the next isolated full-scale run; CPU and defaults are preserved. Field coverage rose from 69/79 to 73/83 and Recall@1 from 50% to 55% with Recall@2 unchanged at 80%; no unprotected controls remain. A full rebuild requires full-corpus/ANN, an uninterrupted long repeat, visual/live acceptance and separate maintainer authorization. The operating library is unchanged.
 
 | Section | Contents |
 | --- | --- |

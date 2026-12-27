@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 55
+# Audit findings through stage 56
+
+## Closed quality blockers
+
+[Stage 56](../05_Results/STAGE-56-QUALITY-BLOCKERS.md) adds a shared guard for an explicitly wrong graphic-part number and bounded fallback review that preserves the source layer. Neither snapshot loses positive hits; the rebuilt one retains only `leads_only`, while the previous one returns no control target. The complete review panel after interruption and normal resume has 20/20 documents and 1,522 pages, 73/83 fields versus CPU 69/79, with no per-document field loss. Its index has 3,002 complete FP16 vectors and reaches 55% Recall@1 / 80% Recall@2. Candidate `b046655` is admitted only to the next isolated full-scale run: the initial worker stall, full corpus/ANN, visual review and live answers remain open.
 
 ## Rebuild candidate and RAG quality
 
