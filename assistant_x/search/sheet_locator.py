@@ -44,6 +44,30 @@ NUMBER = re.compile(r"(?<![\w.,/-])\d{2,6}(?!\w|[.,/-]\d)")
 CATALOG = re.compile(r"\b(?:catalog\w*|\u043a\u0430\u0442\u0430\u043b\u043e\u0433\w*)\b", re.I)
 
 
+def drawing_request(query):
+    """The single requested graphic-part number and document part code, or None for a general question."""
+    parts = DRAWING.findall(query)
+    keys = PART_CODE.findall(query.casefold())
+    return (parts[0], keys[0]) if len(parts) == 1 and len(keys) == 1 else None
+
+
+def drawing_title_status(query, title):
+    """present/conflict/unconfirmed for a requested graphic part; other for a different document part."""
+    request = drawing_request(query)
+    if request is None:
+        return None
+    part, key = request
+    title = title or ""
+    if key not in PART_CODE.findall(title.casefold()):
+        return "other"
+    if not GRAPHIC.search(title) or REGISTER.search(title):
+        return "unconfirmed"
+    actual = DRAWING.findall(title)
+    if actual == [part]:
+        return "present"
+    return "conflict" if actual else "unconfirmed"
+
+
 def _drawing_title(lib, query, ids, filters):
     parts = DRAWING.findall(query)
     keys = PART_CODE.findall(query.casefold())

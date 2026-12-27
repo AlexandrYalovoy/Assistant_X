@@ -283,7 +283,11 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     named = stats.get("designation") or []
     table_ref = None
     table_seen = False
+    drawing_seen = False
+    drawing_rejected = False
     from assistant_x.search import sheet_locator
+
+    drawing_ref = sheet_locator.drawing_request(query)
 
     # A quoted source row may itself mention another table. Only the unquoted request identifies the requested table.
     unquoted = re.sub(r'«[^»\n]*»|“[^”\n]*”|"[^"\n]*"', " ", query)
@@ -347,6 +351,12 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         code, page = r["code"], r["page"]
         body = (r["text"] if r.get("expanded") else m.lib().page_text(code, page)) or ""
         review = r.get("ocr_review")
+        drawing_state = sheet_locator.drawing_title_status(query, r.get("title") or "") if drawing_ref else None
+        if drawing_state == "conflict":
+            drawing_rejected = True
+            rejected.add((code, page))
+            continue
+        drawing_seen |= drawing_state == "present"
         caption_state = None
         if table_ref and not review:
             caption_state = status = sheet_locator.caption_status(body, table_ref, query, named, code)
@@ -398,6 +408,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             page_rows[-1]["source_status"] = validity
         if caption_state:
             page_rows[-1]["requested_caption_status"] = caption_state
+        if drawing_state:
+            page_rows[-1]["requested_drawing_status"] = drawing_state
         if evidence:
             entry = page_rows[-1]
             entry["ocr_review"] = evidence
@@ -542,6 +554,10 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             0,
             "Excluded pages with a different table number, source or connection type. Verify the caption on the original.",
         )
+    if drawing_rejected:
+        notes.insert(0, "Excluded pages with a different graphic-part number. Verify the requested variant on the original.")
+    if drawing_ref and page_rows and not drawing_seen:
+        notes.insert(0, "Requested graphic part not confirmed. Treat these pages as leads only and verify the original.")
     if table_ref and page_rows and not table_seen:
         notes.insert(
             0,
@@ -551,11 +567,17 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes.append("Matches found, but no supporting page text was returned. Read a source page before citing.")
     evidence_status = "pages_available" if page_rows else "no_pages"
     contract = {}
-    if table_ref:
-        contract["requested_object_status"] = "confirmed" if table_seen else ("not_confirmed" if page_rows else "no_pages")
-        if page_rows and not table_seen:
-            evidence_status = "leads_only"
-            contract.update(next_action="verify_original_or_report_missing", stop_reason="requested_caption_not_confirmed")
+    if table_ref or drawing_ref:
+        confirmed = (not table_ref or table_seen) and (not drawing_ref or drawing_seen)
+        contract["requested_object_status"] = "confirmed" if confirmed else ("not_confirmed" if page_rows else "no_pages")
+        if not confirmed:
+            if page_rows:
+                evidence_status = "leads_only"
+            contract.update(next_action="verify_original_or_report_missing")
+            if drawing_ref and not drawing_seen:
+                contract["stop_reason"] = "requested_drawing_not_confirmed"
+            else:
+                contract["stop_reason"] = "requested_caption_not_confirmed"
     if named_families:
         contract.update(source_scope="named_title", source_scope_conflicts=source_scope_conflicts)
     if stats.get("dense_pending"):

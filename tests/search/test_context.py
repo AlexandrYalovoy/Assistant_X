@@ -301,6 +301,48 @@ def test_unconfirmed_requested_table_is_explicitly_leads_only(lib, monkeypatch):
     assert len(out["pages"]) == 1
 
 
+def test_graphic_part_conflict_is_rejected_in_every_normal_mode(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    query = "PR-253 River Field AB.10.21 Graphic part 2 cable rows 5K3 5K4"
+    wrong = dict(kind="text", code="A", page=1, title="PR-253 River Field AB.10.21 Graphic part 1", text="wrong variant")
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: [wrong])
+    monkeypatch.setattr(lib, "page_text", lambda *_: "5K3 and 5K4 cable rows")
+    for k, pages in ((3, 1), (4, 2), (8, 5)):
+        out = context.build(query, k=k, pages=pages)
+        assert out["evidence_status"] == "no_pages"
+        assert out["requested_object_status"] == "no_pages"
+        assert out["stop_reason"] == "requested_drawing_not_confirmed"
+        assert not out["pages"] and not out["matches"]
+        assert any("different graphic-part" in note for note in out["notes"])
+
+    correct = dict(wrong, title="PR-253 River Field AB.10.21 Graphic part 2")
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: [correct])
+    out = context.build(query)
+    assert out["evidence_status"] == "pages_available"
+    assert out["requested_object_status"] == "confirmed"
+    assert out["pages"][0]["requested_drawing_status"] == "present"
+
+
+def test_unconfirmed_graphic_part_marks_other_pages_as_leads_only(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    query = "PR-253 River Field AB.10.21 Graphic part 2 cable rows 5K3 5K4"
+    rows = [
+        dict(kind="text", code="A", page=1, title="PR-253 River Field AB.10.21 Graphic part 1", text="wrong variant"),
+        dict(kind="text", code="B", page=2, title="Unrelated cable handbook", text="possible row"),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda *_: "5K3 and 5K4 cable rows")
+    out = context.build(query)
+    assert [page["code"] for page in out["pages"]] == ["B"]
+    assert [hit["code"] for hit in out["matches"]] == ["B"]
+    assert out["evidence_status"] == "leads_only"
+    assert out["requested_object_status"] == "not_confirmed"
+    assert out["stop_reason"] == "requested_drawing_not_confirmed"
+    assert out["pages"][0]["requested_drawing_status"] == "other"
+
+
 def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
