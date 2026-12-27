@@ -206,4 +206,8 @@ After the blockers are lifted, the documented full-rebuild sequence is intake an
 4. Only after quality passes, freeze the rebuild commit, assess full-corpus runtime/ANN and request owner authorization.
 5. Keep token/structure chunks, Qwen3, visual page retrieval and ANN alternatives in separate future tracks rather than mixing them into this runtime candidate.
 
+## 9. Evidence and package verification
+
+The independent validator confirmed source hashes, pilot composition, chunk containment, arithmetic of all four 120-record retrieval runs and control statuses. Focused documentation, privacy and audit-regression checks: 181 tests. Full fast control: **2,481 passed, 3 skipped, 11 deselected in 502.52 s**; Ruff and formatting passed for 397 tracked Python files. This verifies the code/reporting package but does not lift the quality `no-go`.
+
 [Protocol](../02_Improvement_Plans/STAGE-55-REBUILD-RAG.md) · [Stage-54 pipeline results](STAGE-54-PIPELINE-RESULTS.md) · [Results index](README.md) · [Audit index](../README.md)
