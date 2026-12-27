@@ -319,3 +319,29 @@ def test_embed_on_a_card_keeps_few_processor_threads(monkeypatch):
     monkeypatch.setitem(sys.modules, "torch", fake)
     embed.gpu_threads()
     assert seen == {"intra": embed.GPU_CPU_THREADS, "inter": 1}
+
+
+def test_embed_cpu_threads_sets_only_intraop_threads(monkeypatch):
+    from assistant_x.search import embed
+
+    seen = []
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(set_num_threads=seen.append))
+    embed.cpu_threads(16)
+    assert seen == [16]
+    with pytest.raises(ValueError, match="positive"):
+        embed.cpu_threads(0)
+
+
+def test_embed_cpu_threads_option_is_explicit(own, monkeypatch):
+    from assistant_x.search import embed
+    from tests.search.fake_embedder import embed as run_embed
+
+    seen = []
+    monkeypatch.setattr(embed, "cpu_threads", seen.append)
+    config = os.path.join(own.cfg["workspace"], "assistant_x.toml")
+    run_embed(config, "--cpu", "--cpu-threads", "16")
+    assert seen == [16]
+    with pytest.raises(SystemExit):
+        run_embed(config, "--cpu-threads", "16")  # no silent device choice
+    with pytest.raises(SystemExit):
+        run_embed(config, "--cpu", "--cpu-threads", "0")

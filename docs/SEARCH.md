@@ -62,6 +62,9 @@ the cards are [`assistant_x/core/card.py`](../assistant_x/core/card.py) and the 
    the previous base to the end: the new one waits for its embeddings (its name in `library.next`), and `embed`, when it
    has computed them, switches the search to it (`library.current`); the old file is deleted once nobody holds it. The
    base is in WAL mode: the search reads while the build writes.
+   For an explicitly selected processor run, `--cpu-threads N` sets a positive Torch intraop-thread budget, for example
+   `assistant-x embed --cpu --cpu-threads 16 --batch 2`. It requires `--cpu`, affects only this embed process and leaves
+   the default thread count unchanged. It does not change CUDA, the model, the vector format or the search server.
 5. `assistant-x eval` — a check on your own control questions (`questions.md` in the workspace: a table
    `| question | code:pages; … |`, groups by `## headings`): a table of metrics by group (document and page in the top
    10, MRR, all places of the answer). `--fast` — by words only, without the model; `--check` compares with the saved

@@ -10,8 +10,9 @@ A fragment whose text the model read before takes its vector from the vector cac
 of the model; with every fragment there the model is not even loaded. The vectors of a base made before the cache are
 put into it first (once; --seed-cache does only that).
 Usage: assistant-x embed [--config assistant_x.toml] [--batch 64] [--codes L-00015 ...] [--compact] [--seed-cache]
-                         [--wait | --cpu]
---wait: the video card has less free memory than gpu_min_free_gb, wait for it; --cpu: compute on the CPU (gpu_guard.py)."""
+                         [--wait | --cpu [--cpu-threads N]]
+--wait: the video card has less free memory than gpu_min_free_gb, wait for it; --cpu: compute on the CPU (gpu_guard.py);
+--cpu-threads: an explicit positive Torch intraop-thread count for a --cpu run; the default remains unchanged."""
 
 import argparse, os, time
 import numpy as np
@@ -133,15 +134,31 @@ def gpu_threads():
         pass
 
 
+def cpu_threads(n):
+    """Set the explicit Torch intraop-thread budget of one CPU embed process, without changing the default."""
+    if n < 1:
+        raise ValueError("CPU threads must be positive")
+    import torch
+
+    torch.set_num_threads(n)
+
+
 def main():
     ap = argparse.ArgumentParser(prog="assistant-x embed")
     ap.add_argument("--config")
     ap.add_argument("--batch", type=int, default=64)
+    ap.add_argument("--cpu-threads", type=int, help="Torch intraop threads for an explicit --cpu run; default unchanged")
     ap.add_argument("--codes", nargs="*")
     ap.add_argument("--compact", action="store_true")
     ap.add_argument("--seed-cache", action="store_true", help="only put the vectors of the base into the vector cache")
     gpu_guard.add_arguments(ap)
     a = ap.parse_args()
+    if a.cpu_threads is not None:
+        if not a.cpu:
+            ap.error("--cpu-threads requires --cpu")
+        if a.cpu_threads < 1:
+            ap.error("--cpu-threads must be positive")
+        cpu_threads(a.cpu_threads)
     gpu_guard.hold_machine("embed", wait=a.wait)
     cfg = load_config(a.config)
     pending = next_db(cfg["index_dir"])  # a full rebuild waiting for its vectors: they go there, then the search switches
