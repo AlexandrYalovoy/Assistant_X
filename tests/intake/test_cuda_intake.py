@@ -8,7 +8,7 @@ import json
 import pymupdf as fitz
 import pytest
 
-from assistant_x.intake.tools import assemble_md, convert_md, cuda_route, ocr_page
+from assistant_x.intake.tools import assemble_md, convert_md, cuda_route, ocr_page, reocr_empty
 
 
 @pytest.mark.parametrize("mode", ["cpu", "cuda", "compare"])
@@ -144,3 +144,32 @@ def test_gpu_mode_skips_cpu_preread_and_closes_worker(tmp_path, monkeypatch, mod
     convert_md.write_json(jobs, str(tmp_path / "jobs.json"))
     convert_md.main([str(tmp_path / "jobs.json"), str(tmp_path / "cache"), "0"])
     assert done
+
+
+def test_cuda_review_rereads_only_conversion_fallbacks(tmp_path, monkeypatch):
+    layer = tmp_path / "layer.txt"
+    original = "Русский текст исходной страницы содержит достаточно букв для проверки"
+    converted = "English layout text has enough letters but loses the source alphabet"
+    assert not assemble_md.conversion_accepted(converted, original)
+    assert assemble_md.conversion_accepted(original, original)
+    layer.write_text(f"=== page 1 ===\n\n{original}\n", encoding="utf-8")
+    with fitz.open() as pdf:
+        pdf.new_page()
+        pdf.save(tmp_path / "source.pdf")
+    jobs = {"T0001": {"parts": [[str(tmp_path / "source.pdf"), 1]], "ocr_pages": [], "text_layer": str(layer)}}
+    (tmp_path / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
+    convert_md.write_json({1: converted}, str(tmp_path / "cache" / "T0001" / "00000.json"))
+    monkeypatch.setattr(reocr_empty, "close_all", lambda: None)
+    calls = []
+
+    def fake_run(path, shift, pages, out):
+        calls.append(pages)
+        return len(pages)
+
+    monkeypatch.setattr(reocr_empty, "run", fake_run)
+    monkeypatch.setenv("AX_OCR_ENGINE", "cuda-review")
+    reocr_empty.main([str(tmp_path / "jobs.json"), str(tmp_path / "cache"), "0"])
+    assert calls == [[0]]  # zero-based inside the PDF part
+    monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
+    reocr_empty.main([str(tmp_path / "jobs.json"), str(tmp_path / "cache"), "0"])
+    assert calls == [[0]]

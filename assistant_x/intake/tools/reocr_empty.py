@@ -1,7 +1,8 @@
 # Assistant X — Copyright (C) 2026 Alexandr Yalovoy
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """Re-run pages that converted to (almost) nothing, and the scanned pages of a job ("ocr_pages": a stamp or a header
-in the text layer of a scan) the conversion did not recognise, forcing OCR; results override the cache.
+in the text layer of a scan) the conversion did not recognise, forcing OCR; in explicit cuda-review mode also re-read
+pages whose conversion would fall back to the plain text layer; results override the cache.
 Usage: python -m assistant_x.intake.tools.reocr_empty <jobs.json> <cache_dir> [workers]
 A chunk that fails makes the exit code 1; a cache file is written whole or not at all (temporary file, then rename).
 workers 0: the chunks one after another in this process (a persistent worker of intake.py calls main()).
@@ -35,6 +36,12 @@ def main(argv):
             except (ValueError, AttributeError) as e:  # removed: the next run converts these pages again
                 os.remove(f)
                 sys.exit(f"ERROR {f}: a broken cache was deleted, the piece has to be converted again: {e!r}")
+        fallback = set()
+        if os.environ.get("AX_OCR_ENGINE", "cpu").lower() == "cuda-review" and job.get("text_layer"):
+            from assistant_x.intake.tools.assemble_md import conversion_accepted, read_pages
+
+            old = read_pages(job["text_layer"])
+            fallback = {n for n, value in new.items() if n in old and not conversion_accepted(value, old[n])}
         seen = set()  # the pages convert_md recognised by OCR already
         for f in glob.glob(f"{cache}/{code}/ocr/*.json"):
             try:
@@ -43,7 +50,7 @@ def main(argv):
             except (OSError, ValueError, AttributeError, TypeError):
                 continue
         scans = set(job.get("ocr_pages") or []) - seen
-        empty = sorted(n for n, v in new.items() if sum(c.isalpha() for c in v) < 20 or n in scans)
+        empty = sorted(n for n, v in new.items() if sum(c.isalpha() for c in v) < 20 or n in scans or n in fallback)
         for path, first in job["parts"]:
             import pymupdf
 

@@ -877,6 +877,7 @@ def _convert_jobs(job, pages=None):
         # their chunks are short, as OCR reads them (a drawing sheet too)
         "picture_pages": sorted(set(job.get("picture_pages") or []) | set(job.get("sheet_pages") or [])),
         "label_pdf": str(original if original.exists() else job["pdf"]),
+        "text_layer": str(w / "txt" / f"{tid}.txt"),
     }
     if pages:
         one["range"] = list(pages)

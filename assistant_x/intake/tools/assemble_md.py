@@ -108,6 +108,16 @@ def letters(s):
     return len(plain(s))
 
 
+def conversion_accepted(converted, layer):
+    """The single layout/text-layer guard shared by assembly and optional review re-reading."""
+    return (
+        converted is not None
+        and letters(converted) >= 0.7 * letters(layer)
+        and keeps_letters(converted, layer)
+        and converted.count("\ufffd") <= 0.1 * letters(converted)
+    )
+
+
 def read_pages(path):
     """{page: body} of the plain text of the text layer (work.prep writes it with the markers of the text format)."""
     parts = MARK.split(open(path, encoding="utf-8").read())
@@ -289,12 +299,7 @@ def main(argv):
         for n in sorted(set(old) | set(new)):
             o, m = old.get(n, ""), new.get(n)
             # a broken font encoding shows up as U+FFFD; such pages are garbled even if the letters look fine
-            if (
-                m is not None
-                and letters(m) >= 0.7 * letters(o)
-                and keeps_letters(m, o)
-                and m.count("\ufffd") <= 0.1 * letters(m)
-            ):
+            if conversion_accepted(m, o):
                 ocr = n in stats and stats[n].get("layer") != "kept"  # a kept layer is the text of the page
                 body, used, source = m, used + 1, "ocr" if ocr else "markdown"
                 if source == "ocr" and words(o) and kept(words(o), words(m)) < ocr_page.LOST_SHARE:
