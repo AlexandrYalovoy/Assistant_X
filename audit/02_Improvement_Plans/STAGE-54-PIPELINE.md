@@ -173,6 +173,6 @@ Use Pareto fronts for quality, throughput, memory, disk and review effort. Do no
 
 ## Current status
 
-The protocol, local hardware inspection and [baseline measurements](../05_Results/STAGE-54-PIPELINE-RESULTS.md) are prepared. The first cycle covers known OCR regression fields, repeated small intake, raster resolution, chunk geometry and the fixed embedding runtime. Independent OCR quality, a longer source rebuild, AMD and discrete Intel measurements remain open; integrated Intel results must not be presented as discrete-GPU evidence. No model download, DirectML installation, production change or full rebuild has been performed.
+The protocol, local hardware inspection and [pipeline measurements](../05_Results/STAGE-54-PIPELINE-RESULTS.md) cover known and independent OCR panels, Markdown routes, repeated intake, chunk geometry, fixed-model runtime and a 20-document long pilot. Stage-level embedding profiles and alternating cold commands support explicit local CPU 16-thread / batch-2 and CUDA batch-8 candidates; `9ccb13e` adds the per-process CPU option without changing defaults. A representative source rebuild, sustained-load and other-document runtime validation, AMD and discrete Intel measurements remain open; integrated Intel results must not be presented as discrete-GPU evidence. No model download, DirectML installation, production change or full rebuild has been performed.
 
 [Release plan](RELEASE-0.9.0.md) · [Test methodology](../04_Test_Methodology/README.md) · [Audit index](../README.md)

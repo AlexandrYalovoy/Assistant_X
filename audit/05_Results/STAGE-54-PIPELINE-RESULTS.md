@@ -127,7 +127,11 @@ Model loading accounted for 41.3–45.0% of complete CUDA wall time. SQLite tota
 
 A separate uninstrumented control then ran three warm `encode` repeats of every batch on one loaded model per device. CPU medians were 175.764 / 176.793 / 191.195 / 270.538 s for batch 2 / 4 / 8 / 64: batch 2 gained only 0.58% over 4, while both were about 1.53–1.54 times faster than 64. CUDA medians were 3.805 / 3.070 / 2.959 / 3.894 s: batch 8 was 3.6% faster than 4 and 1.316 times faster than 64. Every same-batch CPU repeat produced byte-identical vector hashes. The local pilot candidate is therefore explicit `--batch 4` on CPU and `--batch 8` on CUDA; batch 2 remains an equivalent CPU choice without a demonstrated practical gain. Defaults remain unchanged pending broader hardware/data coverage.
 
-The CPU-thread control at batch 2 measured 8 / 12 / 16 / 20 / 24 Torch intraop threads. Median direct-encode times were 205.009 / 149.586 / 122.254 / 126.840 / 175.765 s, respectively. Sixteen threads were fastest: 1.438 times the 24-thread throughput. Same-setting repeats retained byte-identical hashes. Cross-setting hashes differed, but the minimum cosine to the 24-thread vectors was 0.99999988 and the largest absolute component difference was 4.73×10⁻⁶. This supports testing an explicit 16-thread CPU option, not changing the global default before the batch/thread interaction and real-command validation.
+The CPU-thread control at batch 2 measured 8 / 12 / 16 / 20 / 24 Torch intraop threads. Median direct-encode times were 205.009 / 149.586 / 122.254 / 126.840 / 175.765 s, respectively. Sixteen threads were fastest: 1.438 times the 24-thread throughput. Same-setting repeats retained byte-identical hashes. Cross-setting hashes differed, but the minimum cosine to the 24-thread vectors was 0.99999988 and the largest absolute component difference was 4.73×10⁻⁶. This supports an explicit 16-thread CPU option, not a global-default change.
+
+The three-repeat interaction at 16 threads measured 143.759 / 138.749 / 145.345 s for batch 1 / 2 / 4, making batch 2 the local candidate. Absolute batch-2 time exceeded the earlier 16-thread sweep result of 122.254 s despite identical inputs and vector hashes, demonstrating cross-series drift. The 1.438× figure therefore belongs to the original sweep only; an alternating real-command pair at 16 and 24 threads must establish the practical gain.
+
+Commit `9ccb13e` adds the explicit `--cpu-threads N` option without changing defaults. Two alternating cold real-command repeats at batch 2 gave 190.852 / 199.304 s with 24 threads and 154.747 / 149.913 s with 16. Median complete time fell from 195.078 to 152.330 s: 1.281× throughput and 21.9% less time. Every run stored 588/588 vectors; same-setting hashes were byte-identical, and the minimum cosine to the previous real CPU batch-4 output was 0.99999988. The measured local pilot command is therefore `embed --cpu --cpu-threads 16 --batch 2`; the CUDA candidate is `--batch 8`. These are explicit per-run choices on this PC, not new defaults, full-corpus acceptance or retrieval-quality evidence.
 
 ## Independent OCR panel
 
@@ -178,13 +182,13 @@ Commit `ad5c1a9` adds selective whole-page comparison: strong CPU pages are not 
 
 ## Verification
 
-The final fast project check passed 2,474 tests, skipped 3 and deselected 11 in 418.47 s. Ruff and formatting passed for 397 tracked Python files. This verifies the candidate code package, not independent content quality, other hardware or a production rebuild.
+The final fast project check passed 2,476 tests, skipped 3 and deselected 11 in 465.36 s. Ruff and formatting passed for 397 tracked Python files. This verifies the candidate code package, not independent content quality, other hardware or a production rebuild.
 
 ## Open gates
 
 - Freeze a new independent OCR panel and verify Markdown assembly, not only direct engine output.
 - Test the GPU coordination correction on the repeated raster intake and on longer documents.
-- Verify the batch result on a larger sample and through the real embedding command.
+- Validate the explicit CPU 16-thread / batch-2 and CUDA batch-8 candidates on more documents, under sustained load and on other hardware before considering defaults or a full rebuild.
 - Test the actual adaptive-resolution route inside intake, including 300/400 dpi retries and Markdown losses.
 - Evaluate chunk candidates against answer spans and, in the separate future RAG work, retrieval and storage quality.
 - Run a representative source-to-index pilot before requesting approval for a full rebuild.
