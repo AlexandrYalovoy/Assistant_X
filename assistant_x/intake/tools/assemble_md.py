@@ -299,7 +299,11 @@ def main(argv):
         for n in sorted(set(old) | set(new)):
             o, m = old.get(n, ""), new.get(n)
             # a broken font encoding shows up as U+FFFD; such pages are garbled even if the letters look fine
-            if conversion_accepted(m, o):
+            review = (stats.get(n) or {}).get("accelerator", {}).get("review")
+            if m is not None and review and not conversion_accepted(m, o):
+                # A review transcript may be a numeric table with few letters. Preserve the rejected layer beside it.
+                body, used, source = (m + "\n\n" + o) if o else m, used + 1, "ocr"
+            elif conversion_accepted(m, o):
                 ocr = n in stats and stats[n].get("layer") != "kept"  # a kept layer is the text of the page
                 body, used, source = m, used + 1, "ocr" if ocr else "markdown"
                 if source == "ocr" and words(o) and kept(words(o), words(m)) < ocr_page.LOST_SHARE:

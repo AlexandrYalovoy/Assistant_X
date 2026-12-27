@@ -146,6 +146,26 @@ def test_conflict_reaches_page_information(tmp_path, monkeypatch, review):
         assert "disagree" in page_note(100, ",".join(page["flags"]))
 
 
+def test_review_fallback_preserves_transcript_and_rejected_layer(tmp_path, monkeypatch):
+    code = "T0001"
+    original = "Русский текст исходной страницы содержит достаточно букв для проверки"
+    transcript = "50,80 60,32 76,20 88,90"
+    assert not assemble_md.conversion_accepted(transcript, original)
+    (tmp_path / "old").mkdir()
+    (tmp_path / "old" / f"{code}.txt").write_text(f"=== page 1 ===\n\n{original}\n", encoding="utf-8")
+    chunk = tmp_path / "cache" / code / "00001.json"
+    convert_md.write_json({1: transcript}, str(chunk))
+    trace = dict(requested="cuda-review", selected="cuda", review=True)
+    convert_md.write_json({1: dict(accelerator=trace)}, convert_md.ocr_out(str(chunk)))
+    monkeypatch.setattr(assemble_md.ocr_score, "score_text", lambda *_: {"pages": []})
+    assemble_md.main([str(tmp_path / "old"), str(tmp_path / "cache"), str(tmp_path / "md"), code])
+    text = (tmp_path / "md" / f"{code}.md").read_text(encoding="utf-8")
+    assert transcript in text and original in text
+    meta = json.loads((tmp_path / "md" / f"{code}.pages.json").read_text(encoding="utf-8"))["pages"]["1"]
+    assert meta["source"] == "ocr" and meta["ocr_engine"] == "cuda"
+    assert "ocr_unverified" in meta["flags"]
+
+
 @pytest.mark.parametrize("mode", ["cuda", "cuda-review"])
 def test_gpu_mode_skips_cpu_preread_and_closes_worker(tmp_path, monkeypatch, mode):
     monkeypatch.setenv("AX_OCR_ENGINE", mode)
