@@ -133,6 +133,19 @@ The three-repeat interaction at 16 threads measured 143.759 / 138.749 / 145.345 
 
 Commit `9ccb13e` adds the explicit `--cpu-threads N` option without changing defaults. Two alternating cold real-command repeats at batch 2 gave 190.852 / 199.304 s with 24 threads and 154.747 / 149.913 s with 16. Median complete time fell from 195.078 to 152.330 s: 1.281× throughput and 21.9% less time. Every run stored 588/588 vectors; same-setting hashes were byte-identical, and the minimum cosine to the previous real CPU batch-4 output was 0.99999988. The measured local pilot command is therefore `embed --cpu --cpu-threads 16 --batch 2`; the CUDA candidate is `--batch 8`. These are explicit per-run choices on this PC, not new defaults, full-corpus acceptance or retrieval-quality evidence.
 
+### Twenty-document sustained validation
+
+The final runtime comparison covered all 3,379 fragments of all 20 documents in the frozen base, with no preexisting vectors. Two fresh cold commands per configuration alternated default/candidate order between repeats. All eight runs completed with 3,379/3,379 vectors, 20 document codes and finite 3,379×1,024 arrays; same-setting repeats were byte-identical.
+
+| Device | Default | Candidate | Default repeats, s | Candidate repeats, s | Median speedup | Time reduction |
+| --- | --- | --- | --- | --- | ---: | ---: |
+| CPU | batch 64, default 24 threads | 16 threads, batch 2 | 1,924.646 / 1,840.550 | 1,116.857 / 1,097.299 | 1.701× | 41.2% |
+| CUDA | batch 64 | batch 8 | 38.919 / 38.509 | 32.863 / 33.566 | 1.166× | 14.2% |
+
+Median complete time was 1,882.598 versus 1,107.078 s on CPU and 38.714 versus 33.214 s on CUDA. Every paired repeat retained the candidate win: CPU speedups were 1.723 / 1.677, CUDA 1.184 / 1.147. Relative two-run ranges were 4.47% and 1.77% for CPU default/candidate, and 1.06% / 2.11% for CUDA.
+
+Minimum candidate cosine to the first same-device default was 0.99999988 on CPU and 0.99970436 on CUDA. Matched CPU/CUDA arrays retained mean cosine 0.99999791, minimum 0.99970496 and maximum absolute component difference 0.00341797. These are integrity and numerical diagnostics, not retrieval-quality evidence. This validates the explicit candidates on a sustained 20-document workload and admits them to an isolated representative rebuild pilot. It does not establish full-corpus throughput, trained-ANN cost, other-hardware performance or a new global default.
+
 ## Independent OCR panel
 
 A separate 45-document panel had been visually reviewed for retrieval but not used for OCR tuning. It measures target-phrase availability after whole-page recognition, not exact cell/unit binding.
@@ -188,7 +201,7 @@ The final fast project check passed 2,476 tests, skipped 3 and deselected 11 in 
 
 - Freeze a new independent OCR panel and verify Markdown assembly, not only direct engine output.
 - Test the GPU coordination correction on the repeated raster intake and on longer documents.
-- Validate the explicit CPU 16-thread / batch-2 and CUDA batch-8 candidates on more documents, under sustained load and on other hardware before considering defaults or a full rebuild.
+- Use the explicit CPU 16-thread / batch-2 and CUDA batch-8 candidates in an isolated representative source-to-index pilot; full-corpus scaling, trained-ANN cost, other hardware and any default change remain separate gates.
 - Test the actual adaptive-resolution route inside intake, including 300/400 dpi retries and Markdown losses.
 - Evaluate chunk candidates against answer spans and, in the separate future RAG work, retrieval and storage quality.
 - Run a representative source-to-index pilot before requesting approval for a full rebuild.

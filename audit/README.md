@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 53. [Stage 53](05_Results/STAGE-53-COMPLETE-ANSWERS.md) assembles complete engineering evidence and checks two authored answers. The last independent answers are from stage 42. The [stage 54 pipeline results](05_Results/STAGE-54-PIPELINE-RESULTS.md) record isolated OCR, intake, chunk, fixed-model runtime and long-load recovery experiments. The selective candidate preserves texts and removes the observed worker cascade. Embedding profiles and paired cold commands support explicit local CPU 16-thread / batch-2 and CUDA batch-8 candidates without changing defaults; no operating-library rebuild has run.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 53. [Stage 53](05_Results/STAGE-53-COMPLETE-ANSWERS.md) assembles complete engineering evidence and checks two authored answers. The last independent answers are from stage 42. The [stage 54 pipeline results](05_Results/STAGE-54-PIPELINE-RESULTS.md) record isolated OCR, intake, chunk, fixed-model runtime and long-load recovery experiments. The selective candidate preserves texts and removes the observed worker cascade. Embedding profiles and paired cold commands on 20 documents support explicit local CPU 16-thread / batch-2 and CUDA batch-8 candidates and admit them to an isolated representative pilot without changing defaults; no operating-library rebuild has run.
 
 | Section | Contents |
 | --- | --- |
