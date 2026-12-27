@@ -102,9 +102,28 @@ Batch 8 was the fastest tested point on the first 64-fragment sample: 2.55 times
 
 A separate 128-fragment series tested batches 4, 8, 16 and 64. Batch 4 gave 2.371 fragments/s on CPU and 130.869 on CUDA, while batch 64 gave 1.214 and 77.231 respectively. The best point therefore moved from 8 to 4: batch 4 was 1.95 times faster on CPU and 1.69 times faster on CUDA. This confirms the small-batch direction but not a universal fixed optimum.
 
-The actual cold `embed` command was then run on fresh copies of a current 20-document / 1,522-page database, with 160 selected fragments. Batch 4 took 70.683 s on CPU and 11.960 s on CUDA, against 110.685 and 12.652 s for batch 64. The corresponding speedups are 1.57 and 1.06. CUDA is dominated by startup and database work at this scale.
+The actual cold `embed` command was then run on fresh copies of a current 20-document / 1,522-page database, with 160 selected fragments. Batch 4 took 70.683 s on CPU and 11.960 s on CUDA, against 110.685 and 12.652 s for batch 64. The corresponding speedups are 1.57 and 1.06. The stage profile below tests the respective roles of startup, model execution and database work instead of inferring them from total time.
 
 A second real-command series used 588 fragments from another document in the same current base. Batch 4 took 161.790 s on CPU and 12.440 s on CUDA, against 252.284 and 13.292 s for batch 64. This repeats a 1.56× CPU and 1.07× CUDA improvement. For a pilot on this PC, `--batch 4` is justified as an explicit setting. The global default remains unchanged because other devices and a full-corpus run have not been tested.
+
+### Stage-level profile on the same 588 fragments
+
+Two additional cold real-command repeats per device and batch used fresh database copies and private wrappers around the unchanged product path. The wrappers measured preprocessing, host-to-device transfer, forward, SQLite, vector-cache writes and ANN update separately; CUDA synchronization makes these timings a distinct instrumented series, not a direct replacement for the uninstrumented timings above. All 16 runs completed, used the requested device and stored 588/588 vectors.
+
+| Device | Batch | Complete command, median s | Forward, s | Model load, s | Useful / padded tokens | CUDA peak, GiB |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| CPU | 2 | 181.325 | 172.154 | 6.343 | 93.15% | — |
+| CPU | 4 | 185.703 | 177.209 | 6.394 | 86.76% | — |
+| CPU | 8 | 196.673 | 188.093 | 6.197 | 80.61% | — |
+| CPU | 64 | 270.758 | 262.696 | 5.994 | 58.61% | — |
+| CUDA | 2 | 14.069 | 4.345 | 6.136 | 93.15% | 1.134 |
+| CUDA | 4 | 12.969 | 3.815 | 5.659 | 86.76% | 1.179 |
+| CUDA | 8 | 12.893 | 3.785 | 5.793 | 80.61% | 1.278 |
+| CUDA | 64 | 14.138 | 5.036 | 5.837 | 58.61% | 2.527 |
+
+The same 151,305 actual tokens produced 162,432 / 174,392 / 187,704 / 258,136 padded tokens at batch 2 / 4 / 8 / 64. CPU forward consumed 1.002–1.060 s per 1,000 padded tokens across the four batches, so its near-total forward dominance and reduced padding explain the small-batch result. CUDA became more efficient per padded token as batch grew (0.02675 s at 2 versus 0.01951 s at 64), but the increasing padded volume outweighed that unit efficiency beyond batch 4–8.
+
+Model loading accounted for 41.3–45.0% of complete CUDA wall time. SQLite totaled only 0.010–0.059 s; cache writes and the small-base ANN update were also below 0.03 s. The earlier database-cost hypothesis is therefore rejected for this selection, without extending that conclusion to a full corpus with a trained ANN. CUDA batches 4 and 8 differed by only 0.076 s in median complete time and remain a statistical tie at two repeats. CPU batch 2 was fastest in this instrumented series, but an uninstrumented repeated control is required before replacing the explicit batch-4 pilot recommendation. The minimum vector cosine to the first same-device run was 0.9998681; this remains numerical diagnostics, not retrieval-quality evidence.
 
 ## Independent OCR panel
 
