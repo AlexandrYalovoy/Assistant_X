@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 58
+# Improvement plan after stage 59
+
+## Visual and live candidate acceptance
+
+[Stage 59](../05_Results/STAGE-59-PER-PID-TRACE.md) accepts the full isolated multi-worker panel after `77a6419`: lease and worker closes are balanced, with no open waits. The next stage should visually review a stratified sample of the 406 unverified GPU pages, especially tables, formulas and drawings, then run independent live answers with citation support and abstention. Do not change model, storage or defaults. A full rebuild requires separate authorization after these gates.
 
 ## Second stall after the lease fix
 

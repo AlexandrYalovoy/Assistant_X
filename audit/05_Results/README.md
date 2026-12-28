@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 59 · Per-PID tracing of the second stall
+
+The [stage 59 report](STAGE-59-PER-PID-TRACE.md) confirms the full multi-worker panel after `77a6419`: 20/20 without interruption in 1,244.593 s, 44/44 lease acquire/release, 127.484 s maximum and zero open waits. Fields remain 73/83; five OSError events are included. The isolated mode is accepted on this panel; 406 GPU pages await visual review and no operating rebuild is authorized.
+
 ## Stage 58 · Review-worker stall localization
 
 The [stage 58 report](STAGE-58-REVIEW-STALL.md) records four successful page probes, 49 long-run stacks and 37 `acquire_lease` matches. Commit `77a6419` closes the route after re-OCR, but the next run stalls again on the last document. One-worker resume completes 20/20 in 245.164 s with 73/83 fields. Multi-worker review remains `no-go`; no operating rebuild is authorized.

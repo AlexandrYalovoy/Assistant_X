@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 58
+# Audit findings through stage 59
+
+## Successful per-PID panel after the lease fix
+
+[Stage 59](../05_Results/STAGE-59-PER-PID-TRACE.md) uses separate process logs and event balance. The full `77a6419` panel completed without interruption: 20/20, 1,522 pages, 1,244.593 s; 44 waits, acquisitions, releases and worker closes are balanced. No open waits remain; the maximum is 127.484 s. GPU sends total 511 = 506 successful + 5 OSError. Fields remain 73/83, while 406 GPU pages stay `ocr_unverified`. Isolated multi-worker mode is admitted on this panel; universality, visual/live acceptance and operating rebuild are not accepted.
 
 ## Review-stall localization
 
