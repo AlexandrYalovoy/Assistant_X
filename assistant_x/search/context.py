@@ -72,6 +72,24 @@ def mark_named_title_scope(query, pages, matches):
     return families
 
 
+def apply_unverified_contract(result):
+    """Mark pages with unverified GPU transcripts as leads without hiding their content."""
+    pages = result.get("pages") or []
+    unverified = [[page["code"], page["pdf_page"]] for page in pages if "ocr_unverified" in (page.get("risks") or [])]
+    if not unverified:
+        return result
+    result["unverified_pages"] = unverified
+    result["next_action"] = "verify_original_or_report_missing"
+    result.setdefault("stop_reason", "ocr_unverified")
+    if result.get("evidence_status") in {"pages_available", "pages_available_with_leads"}:
+        result["evidence_status"] = "leads_only" if len(unverified) == len(pages) else "pages_available_with_leads"
+    notes = result.setdefault("notes", [])
+    note = "Unverified GPU transcripts are leads only. Read the original page image before using values or quotations."
+    if note not in notes:
+        notes.append(note)
+    return result
+
+
 def visible_hits(rows, k):
     """Keep both curated key norms and ranked search evidence inside the public result budget."""
     rows = list(rows)
@@ -331,6 +349,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                         page=page,
                         text=text,
                         label=label,
+                        flags=flags or "",
+                        page_score=score,
                         page_note=m.page_note(score, flags),
                         expanded=True,
                     )
@@ -589,7 +609,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             retry_after_seconds=10,
         )
     coverage = coverage_contract(query, page_rows)
-    return {
+    result = {
         "status": "degraded" if stats.get("dense_pending") else ("ok" if res else "not_found"),
         "evidence_status": evidence_status,
         "query": query,
@@ -604,6 +624,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         **({"coverage": coverage} if coverage else {}),
         **contract,
     }
+    return apply_unverified_contract(result)
 
 
 def evidence_role(doc_type):
@@ -667,7 +688,7 @@ def merge_complete(base, supplements, mode):
     coverage = coverage_contract(out.get("query") or "", pages)
     if coverage:
         out["coverage"] = coverage
-    return out
+    return apply_unverified_contract(out)
 
 
 def build_complete(query, mode="balanced", sections=None, codes=None, light=False):

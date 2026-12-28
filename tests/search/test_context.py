@@ -343,6 +343,55 @@ def test_unconfirmed_graphic_part_marks_other_pages_as_leads_only(lib, monkeypat
     assert out["pages"][0]["requested_drawing_status"] == "other"
 
 
+def test_unverified_gpu_page_is_explicitly_leads_only(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    row = dict(kind="text", code="A", page=1, title="Reviewed page", text="possible value", flags="ocr_unverified")
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: [row])
+    monkeypatch.setattr(lib, "page_text", lambda *_: "possible value 50.80")
+    for k, pages in ((3, 1), (4, 2), (8, 5)):
+        out = context.build("Find the possible value", k=k, pages=pages)
+        assert out["evidence_status"] == ("leads_only" if pages <= 2 else "pages_available_with_leads")
+        assert out["unverified_pages"] == [["A", 1]]
+        assert out["next_action"] == "verify_original_or_report_missing"
+        assert out["stop_reason"] == "ocr_unverified"
+        assert out["pages"][0]["text"]
+
+
+def test_unverified_gpu_page_marks_mixed_results_without_hiding_verified_pages(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    rows = [
+        dict(kind="text", code="A", page=1, title="Verified page", text="first value"),
+        dict(kind="text", code="B", page=2, title="Review page", text="second value", flags="ocr_unverified"),
+    ]
+    monkeypatch.setattr(mcp_server, "find_fragments", lambda *args, **kwargs: rows)
+    monkeypatch.setattr(lib, "page_text", lambda code, _: f"{code} page with value")
+    out = context.build("Find both values")
+    assert out["evidence_status"] == "pages_available_with_leads"
+    assert out["unverified_pages"] == [["B", 2]]
+    assert len(out["pages"]) == 2
+
+
+def test_complete_merge_preserves_unverified_gpu_contract():
+    base = {
+        "query": "retention time",
+        "evidence_status": "pages_available",
+        "pages": [dict(code="R-00001", pdf_page=1, text="direct method", risks=[])],
+        "matches": [],
+        "notes": [],
+    }
+    supplement = {
+        "pages": [dict(code="R-00002", pdf_page=44, text="GPU transcript", risks=["ocr_unverified"])],
+        "matches": [],
+        "notes": [],
+    }
+    out = context.merge_complete(base, [supplement], "balanced")
+    assert out["evidence_status"] == "pages_available_with_leads"
+    assert out["unverified_pages"] == [["R-00002", 44]]
+    assert out["next_action"] == "verify_original_or_report_missing"
+
+
 def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
