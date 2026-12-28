@@ -199,6 +199,8 @@ def test_cuda_review_rereads_only_conversion_fallbacks(tmp_path, monkeypatch):
     (tmp_path / "jobs.json").write_text(json.dumps(jobs), encoding="utf-8")
     convert_md.write_json({1: converted}, str(tmp_path / "cache" / "T0001" / "00000.json"))
     monkeypatch.setattr(reocr_empty, "close_all", lambda: None)
+    released = []
+    monkeypatch.setattr(reocr_empty.cuda_route, "close", lambda: released.append(True))
     calls = []
 
     def fake_run(path, shift, pages, out):
@@ -212,3 +214,4 @@ def test_cuda_review_rereads_only_conversion_fallbacks(tmp_path, monkeypatch):
     monkeypatch.setenv("AX_OCR_ENGINE", "cpu")
     reocr_empty.main([str(tmp_path / "jobs.json"), str(tmp_path / "cache"), "0"])
     assert calls == [[0]]
+    assert released == [True, True]

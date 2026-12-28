@@ -11,7 +11,7 @@ OCR as in convert_md (ocr_page.exec_ocr); the measures go to <cache_dir>/<code>/
 import sys, os, json, glob
 from concurrent.futures import ProcessPoolExecutor, as_completed
 
-from assistant_x.intake.tools import onnx_threads
+from assistant_x.intake.tools import cuda_route, onnx_threads
 from assistant_x.intake.tools.convert_md import OCR_CHUNK as CHUNK, close_all, markdown, ocr_out, write_json
 
 
@@ -86,6 +86,7 @@ def main(argv):
                 finished(t, lambda t=t: run(*t))
         finally:
             close_all()
+            cuda_route.close()
     if failed:
         sys.exit(f"pieces not recognized: {failed} of {len(tasks)}")
 
