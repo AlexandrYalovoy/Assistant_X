@@ -80,6 +80,10 @@ Text changes between repeats without field changes do not prove determinism. The
 
 The next stage must capture per-PID stacks for the last document and separate remaining OCR, `assemble_md`, metadata and worker shutdown. Until then, do not expand the GPU mode or rebuild the operating base.
 
-The independent validator confirmed page probes, stacks, recovery, field coverage and output boundaries. Full package control after `77a6419` is recorded separately after its actual completion.
+The independent validator confirmed page probes, stacks, recovery, field coverage and output boundaries.
+
+## 6. Package verification
+
+Focused fix checks: 45 tests; documentation/privacy/audit regressions: 211 tests. The first full run had 2,510 passes and one fresh-checkout failure because the new report was not yet tracked. After committing the documents, the repeated full control passed **2,516 tests, 3 skipped, 11 deselected in 397.64 s**; Ruff and formatting passed for 397 files. The initial failure is preserved locally and is not presented as a product defect.
 
 [Protocol](../02_Improvement_Plans/STAGE-58-REVIEW-STALL.md) · [Stage 57](STAGE-57-FULL-CORPUS.md) · [Results index](README.md) · [Audit index](../README.md)
