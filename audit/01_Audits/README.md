@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 59
+# Audit findings through stage 60
+
+## Visual gate for GPU pages failed
+
+[Stage 60](../05_Results/STAGE-60-VISUAL-ACCEPTANCE.md) reviews 24 frozen pages from 406 unverified: 2 supported, 6 minor and 16 major. Field matches do not prevent material numeric errors or lost table, formula and drawing relationships. All four recovered target values are present, but the complete page remains major. `cuda-review` is not accepted as a replacement for main text; such pages need explicit unconfirmed-lead status and original reading. No operating rebuild is authorized.
 
 ## Successful per-PID panel after the lease fix
 

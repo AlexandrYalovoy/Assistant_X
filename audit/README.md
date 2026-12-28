@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 59. [Stage 59](05_Results/STAGE-59-PER-PID-TRACE.md) confirms a full multi-worker panel after lease closure: 20/20 documents completed without interruption in 1,244.593 s, with 44/44 lease acquisitions/releases, no open waits and a 127.484 s maximum. Fields remain 73/83; five OSError events are included. The isolated candidate is `77a6419`. Visual and live acceptance remain open, so no operating rebuild is authorized. Stage-57 full-corpus/ANN results are preserved.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 60. The [stage-60 visual acceptance](05_Results/STAGE-60-VISUAL-ACCEPTANCE.md) covers 24 frozen pages from 12 documents: 2 `supported`, 6 `minor` and 16 `major`. It finds material numeric errors and lost table, formula and drawing structure. Therefore `cuda-review` cannot replace main text and remains only a restricted channel with the original. Technical candidate `77a6419` is preserved for diagnosis; no operating rebuild is authorized. The next gates are safe `ocr_unverified` delivery and independent live answers.
 
 | Section | Contents |
 | --- | --- |

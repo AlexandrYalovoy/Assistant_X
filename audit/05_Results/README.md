@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 60 · Visual acceptance of GPU pages
+
+The [stage 60 report](STAGE-60-VISUAL-ACCEPTANCE.md) records 24 frozen pages from 12 documents: 2 supported, 6 minor and 16 major. Material numeric errors and lost table, formula and drawing structure are present. `cuda-review` is not accepted as a main-text replacement; unverified pages must remain unconfirmed leads with access to originals. No operating rebuild is authorized.
+
 ## Stage 59 · Per-PID tracing of the second stall
 
 The [stage 59 report](STAGE-59-PER-PID-TRACE.md) confirms the full multi-worker panel after `77a6419`: 20/20 without interruption in 1,244.593 s, 44/44 lease acquire/release, 127.484 s maximum and zero open waits. Fields remain 73/83; five OSError events are included. The isolated mode is accepted on this panel; 406 GPU pages await visual review and no operating rebuild is authorized.

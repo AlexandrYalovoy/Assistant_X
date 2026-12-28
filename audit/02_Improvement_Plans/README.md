@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 59
+# Improvement plan after stage 60
+
+## Safe delivery of unconfirmed GPU pages
+
+[Stage 60](../05_Results/STAGE-60-VISUAL-ACCEPTANCE.md) rejects `cuda-review` as a main-text replacement: 16/24 pages are major. The next stage must ensure `ocr_unverified` produces an explicit unconfirmed status with original reading, rather than a cosmetic note. Add negative tests for numbers, tables, formulas and drawings, then run independent live answers. Do not change model, storage or defaults. A full rebuild is not authorized.
 
 ## Visual and live candidate acceptance
 
