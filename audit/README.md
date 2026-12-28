@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 56. [Stage 56](05_Results/STAGE-56-QUALITY-BLOCKERS.md) closes the wrong-graphic-part fallback and rotated-table recovery on the known panel. Candidate `b046655` with explicit `cuda-review` and CUDA batch 8 is intended for the next isolated full-scale run; CPU and defaults are preserved. Field coverage rose from 69/79 to 73/83 and Recall@1 from 50% to 55% with Recall@2 unchanged at 80%; no unprotected controls remain. A full rebuild requires full-corpus/ANN, an uninterrupted long repeat, visual/live acceptance and separate maintainer authorization. The operating library is unchanged.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 57. [Stage 57](05_Results/STAGE-57-FULL-CORPUS.md) verifies a full snapshot of 7,671 documents / 370,936 pages / 1,109,139 chunks: the 60-case panel reaches 75.56% Recall@1 and 88.89% Recall@2, final-20 retains 100%, and negative clearance is 100%. ANN has 40/40 identical first candidates and 98.675% mean recall@200. However, multi-process `cuda-review` stalls again on two scanned documents; one worker recovers the panel. Candidate `b046655` is preserved, while a full source rebuild remains unauthorized until the stall and independent acceptance are resolved.
 
 | Section | Contents |
 | --- | --- |

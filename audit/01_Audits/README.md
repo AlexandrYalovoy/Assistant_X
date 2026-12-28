@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 56
+# Audit findings through stage 57
+
+## Full corpus and operational stall
+
+[Stage 57](../05_Results/STAGE-57-FULL-CORPUS.md) verifies an isolated full-corpus copy without missing vectors or model mismatch. The complete 60/final-20 panels are stable across three passes with 100% negative clearance. ANN reaches 40/40 same-first and 98.675% mean recall@200, but 13/40 are below 99%, so exact control remains. Repeated `cuda-review` reproduces a two-long-scan stall beyond the lease timeout; one worker completes recovery in 241.137 s. Fields 73/83 and 18/20 byte-identical texts do not remove the operational `no-go` for uninterrupted review. Candidate `b046655` is not admitted to an operating rebuild before the stall and independent acceptance are resolved.
 
 ## Closed quality blockers
 

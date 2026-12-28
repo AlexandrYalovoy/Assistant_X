@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 56
+# Improvement plan after stage 57
+
+## Remove the review-worker stall
+
+[Stage 57](../05_Results/STAGE-57-FULL-CORPUS.md) accepts full-corpus retrieval but reproduces a two-scan stall in multi-process `cuda-review`. The next stage must capture step-level traces for those pages, separating GPU request, lease, CPU fallback and assembly, then verify a fix without manual interruption. Until then, run review with one outer worker as the tested workaround. Preserve the full corpus/ANN results and do not change model, storage or defaults. A full rebuild still requires separate authorization after independent acceptance.
 
 ## Full-scale candidate acceptance
 

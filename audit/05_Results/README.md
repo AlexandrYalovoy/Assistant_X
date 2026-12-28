@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 57 · Full-scale isolated acceptance
+
+The [stage 57 report](STAGE-57-FULL-CORPUS.md) records a full 7,671-document snapshot with 1,109,139 complete vectors, full 60/final-20 and 40 ANN/exact pairs. The 60-case panel reaches 75.56% / 88.89%, final-20 100%, negative clearance 100%. ANN same-first is 40/40 with 98.675% mean recall@200. Multi-process review stalls again; one worker recovers 20/20 and 73/83 fields. `b046655` remains a candidate; no operating rebuild is authorized.
+
 ## Stage 56 · Closing quality blockers
 
 The [stage 56 report](STAGE-56-QUALITY-BLOCKERS.md) records four code commits, wrong-graphic-part protection and guarded fallback review. The complete panel after resume has 20/20 documents, 1,522 pages, 73/83 fields versus CPU 69/79 and 3,002 vectors with none missing. Review retrieval reaches 55% Recall@1 / 80% Recall@2, with zero unprotected controls and higher latency. Candidate `b046655` is for the next isolated full-scale run; no operating rebuild is authorized.
