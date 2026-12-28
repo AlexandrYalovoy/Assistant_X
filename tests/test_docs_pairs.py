@@ -36,6 +36,7 @@ DOCS = [
     "audit/02_Improvement_Plans/STAGE-49-REGISTRY.md",
     "audit/02_Improvement_Plans/STAGE-54-PIPELINE.md",
     "audit/02_Improvement_Plans/STAGE-56-QUALITY-BLOCKERS.md",
+    "audit/02_Improvement_Plans/STAGE-57-FULL-CORPUS.md",
     "audit/02_Improvement_Plans/STORAGE-0.9.0.md",
     "audit/03_Development_History/README.md",
     "audit/04_Test_Methodology/README.md",
