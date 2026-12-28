@@ -38,6 +38,7 @@ DOCS = [
     "audit/02_Improvement_Plans/STAGE-56-QUALITY-BLOCKERS.md",
     "audit/02_Improvement_Plans/STAGE-57-FULL-CORPUS.md",
     "audit/02_Improvement_Plans/STAGE-58-REVIEW-STALL.md",
+    "audit/02_Improvement_Plans/STAGE-59-PER-PID-TRACE.md",
     "audit/02_Improvement_Plans/STORAGE-0.9.0.md",
     "audit/03_Development_History/README.md",
     "audit/04_Test_Methodology/README.md",
