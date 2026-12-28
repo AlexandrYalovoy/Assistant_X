@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 60
+# Improvement plan after stage 61
+
+## Independent live acceptance after Update
+
+[Stage 61](../05_Results/STAGE-61-UNVERIFIED-CONTRACT.md) implements the safe machine-readable unverified-page contract in `b187ed2`. The next gate requires the maintainer's normal Update and fresh independent questions: verify that the assistant follows `next_action`, reads originals and does not present values as confirmed. Score positive, negative/insufficient evidence, citations, latency and tokens separately. Do not change defaults or rebuild the operating base without authorization. The stage-60 visual `no-go` remains.
 
 ## Safe delivery of unconfirmed GPU pages
 

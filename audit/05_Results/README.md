@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 61 · Contract for unconfirmed GPU pages
+
+The [stage 61 report](STAGE-61-UNVERIFIED-CONTRACT.md) implements `b187ed2`: unverified pages receive leads-only or mixed protective status and mandatory original reading. On the actual review index, 24 records are affected and none violates the contract; retrieval metrics are preserved. Full control passed 2,544 tests. The visual no-go remains, and no operating rebuild is authorized.
+
 ## Stage 60 · Visual acceptance of GPU pages
 
 The [stage 60 report](STAGE-60-VISUAL-ACCEPTANCE.md) records 24 frozen pages from 12 documents: 2 supported, 6 minor and 16 major. Material numeric errors and lost table, formula and drawing structure are present. `cuda-review` is not accepted as a main-text replacement; unverified pages must remain unconfirmed leads with access to originals. No operating rebuild is authorized.

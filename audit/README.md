@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 60. The [stage-60 visual acceptance](05_Results/STAGE-60-VISUAL-ACCEPTANCE.md) covers 24 frozen pages from 12 documents: 2 `supported`, 6 `minor` and 16 `major`. It finds material numeric errors and lost table, formula and drawing structure. Therefore `cuda-review` cannot replace main text and remains only a restricted channel with the original. Technical candidate `77a6419` is preserved for diagnosis; no operating rebuild is authorized. The next gates are safe `ocr_unverified` delivery and independent live answers.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 61. [Stage 61](05_Results/STAGE-61-UNVERIFIED-CONTRACT.md) implements `b187ed2`: unverified GPU pages receive `leads_only` or `pages_available_with_leads`, a machine-readable list and mandatory original reading. In the actual review regression, 24 records contain such pages and none violates the contract; retrieval metrics are unchanged. Full control passed 2,544 tests. The stage-60 visual `no-go` remains; no operating rebuild is authorized before the maintainer's update and independent live acceptance.
 
 | Section | Contents |
 | --- | --- |

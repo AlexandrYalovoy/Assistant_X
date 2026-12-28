@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 60
+# Audit findings through stage 61
+
+## Machine-readable contract for unverified pages
+
+[Stage 61](../05_Results/STAGE-61-UNVERIFIED-CONTRACT.md) adds `b187ed2`: single GPU pages become `leads_only`, mixed results become `pages_available_with_leads`, with `unverified_pages` and original-reading action. Deep neighbours receive their own flags/score. On the actual review index, 24 records contain unverified pages and none violates the contract; Recall 55/80% and 85% negative purity are preserved. Full control passed 2,544 tests. The contract does not improve OCR or lift the visual no-go; no operating rebuild is authorized.
 
 ## Visual gate for GPU pages failed
 
