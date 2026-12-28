@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 57. [Stage 57](05_Results/STAGE-57-FULL-CORPUS.md) verifies a full snapshot of 7,671 documents / 370,936 pages / 1,109,139 chunks: the 60-case panel reaches 75.56% Recall@1 and 88.89% Recall@2, final-20 retains 100%, and negative clearance is 100%. ANN has 40/40 identical first candidates and 98.675% mean recall@200. However, multi-process `cuda-review` stalls again on two scanned documents; one worker recovers the panel. Candidate `b046655` is preserved, while a full source rebuild remains unauthorized until the stall and independent acceptance are resolved.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 58. [Stage 58](05_Results/STAGE-58-REVIEW-STALL.md) localizes waiting in `acquire_lease` and fixes route closure after re-OCR in `77a6419`. Four isolated page probes pass without timeout, but the fixed full panel stalls again on its last document; one worker recovers 20/20 in 245.164 s. Fields remain 73/83. Multi-process `cuda-review` and an operating rebuild are not admitted; the stage-57 full retrieval corpus is preserved, and the second stall needs per-PID tracing.
 
 | Section | Contents |
 | --- | --- |

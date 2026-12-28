@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 57
+# Audit findings through stage 58
+
+## Review-stall localization
+
+[Stage 58](../05_Results/STAGE-58-REVIEW-STALL.md) rejects a defect in individual pages: four probes complete in 0.845–1.112 s without GPU calls. The long panel records 49 stacks, 37 in `acquire_lease`, and completes in 2,950.278 s. Commit `77a6419` closes the route after re-OCR, but the next run still stalls on the last document after 57/60 pages. One-worker resume restores 20/20 in 245.164 s with 73/83 fields. The fix is necessary but not accepted as complete; the second stall needs per-PID tracing. No operating rebuild is authorized.
 
 ## Full corpus and operational stall
 

@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 58 · Review-worker stall localization
+
+The [stage 58 report](STAGE-58-REVIEW-STALL.md) records four successful page probes, 49 long-run stacks and 37 `acquire_lease` matches. Commit `77a6419` closes the route after re-OCR, but the next run stalls again on the last document. One-worker resume completes 20/20 in 245.164 s with 73/83 fields. Multi-worker review remains `no-go`; no operating rebuild is authorized.
+
 ## Stage 57 · Full-scale isolated acceptance
 
 The [stage 57 report](STAGE-57-FULL-CORPUS.md) records a full 7,671-document snapshot with 1,109,139 complete vectors, full 60/final-20 and 40 ANN/exact pairs. The 60-case panel reaches 75.56% / 88.89%, final-20 100%, negative clearance 100%. ANN same-first is 40/40 with 98.675% mean recall@200. Multi-process review stalls again; one worker recovers 20/20 and 73/83 fields. `b046655` remains a candidate; no operating rebuild is authorized.

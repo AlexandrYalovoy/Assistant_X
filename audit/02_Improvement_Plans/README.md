@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 57
+# Improvement plan after stage 58
+
+## Second stall after the lease fix
+
+[Stage 58](../05_Results/STAGE-58-REVIEW-STALL.md) confirms lease waiting and the need for `77a6419`, but not complete removal of the delay. The next stage must write separate per-PID stacks and events for the last document: remaining OCR, `assemble_md`, metadata and worker shutdown. Until a proven fix, use one outer worker or CPU; do not expand multi-worker review. Preserve full-corpus retrieval results. A full rebuild requires separate authorization after independent acceptance.
 
 ## Remove the review-worker stall
 
