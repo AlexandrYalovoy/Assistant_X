@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 63
+# Improvement plan after stage 64
+
+## Execute the independent live-answer series
+
+[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) passes environment and frozen-kit preflight but runs 0/30 independent answers. Follow the [stage-64 protocol](STAGE-64-LIVE-ACCEPTANCE.md) with an eligible runner: one fresh Kimi Work conversation per blind question, 10 sessions in each mode, every attempt retained, then independent blind grading. Measure completeness, false assertions, contradictions, source status, original reading, citations, latency and actual tokens. Do not substitute this development conversation, another client, direct CLI retrieval or transport checks. A smaller series is only a smoke check; the visual `no-go` and prohibition on an operating rebuild remain.
 
 ## Independent live acceptance with the installed update
 

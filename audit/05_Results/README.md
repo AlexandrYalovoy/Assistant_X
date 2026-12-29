@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 64 · Live-answer acceptance preflight
+
+The [stage 64 report](STAGE-64-LIVE-ACCEPTANCE.md) confirms the installed environment and frozen 30-question kit: manifest identity, clean local diagnosis, 8/8 transport checks and valid key/source inputs. It executes 0/30 independent live answers because the current session cannot create the required fresh conversations. Answer acceptance remains open; no operating rebuild is authorized.
+
 ## Stage 63 · Controlled GPU-failure recovery
 
 The [stage 63 report](STAGE-63-GPU-RECOVERY.md) accepts the final frozen matrix: 36/36 calls selected CUDA, all transcripts repeat and match previous raw GPU cache, with 30/30 lease and worker-close balances and no debug errors. Four earlier busy results were a harness lock-token artifact. No product fix is justified; full-panel, visual and live-answer gates remain.

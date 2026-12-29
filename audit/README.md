@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 63. [Stage 63](05_Results/STAGE-63-GPU-RECOVERY.md) passes 36/36 controlled calls on six frozen pages: every call selected CUDA, all transcripts repeat and match previous raw GPU cache, with balanced lease and worker events. No product fix is demonstrated. Full-panel and visual limits remain; no operating rebuild is authorized before independent live acceptance.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 64. [Stage 64](05_Results/STAGE-64-LIVE-ACCEPTANCE.md) passes the installed-environment and frozen-kit preflight, but executes 0/30 independent live answers. Finished-answer acceptance remains open; transport checks are not a substitute. Full-panel and visual limits remain; no operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |
