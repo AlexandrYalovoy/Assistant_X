@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 65
+# Audit findings through stage 66
+
+## Prompt-only correction fails on original identity
+
+[Stage 66](../05_Results/STAGE-66-ORIGINAL-READING.md) rejects every prompt candidate. Unified v4 completes 15/16 with one false assertion, one unconfirmed value and three original-reading violations. v5 does not open the original in three of four pilots, v6 opens all four but still miscites the incident page, and v7 also fails citation identity. A targeted formal-record query returns the correct formal page first, proving a retrieval-ranking cause rather than a need for more prompts. No candidate is installed and no operating rebuild is authorized.
 
 ## Reference correction and incomplete candidate acceptance
 

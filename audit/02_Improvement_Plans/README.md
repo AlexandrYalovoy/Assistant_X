@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 65
+# Improvement plan after stage 66
+
+## Correct formal-record ranking before live retry
+
+[Stage 66](../05_Results/STAGE-66-ORIGINAL-READING.md) rejects prompt-only correction: v4 fails at 15/16 and v5–v7 still select the wrong citation page. A targeted formal-record query returns the formal incident page first. Implement a generic preference for incident-date questions that contain a formal table, the incident-date field and the exact identifier, with unit tests and no-loss retrieval regressions. Do not install, register or publish a candidate before a same-version live regression and a new full 30-question series. Preserve the case-12 correction and do not rebuild the operating library or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

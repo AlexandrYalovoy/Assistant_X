@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 66 · Original reading and unified regression
+
+The [stage 66 report](STAGE-66-ORIGINAL-READING.md) rejects all prompt candidates. Unified v4 completes 15/16 with three original-reading violations, while v5–v7 still select the wrong citation page. A targeted formal-record query finds the correct page first, proving a retrieval-ranking cause. No candidate was registered, published or installed; no operating rebuild is authorized.
+
 ## Stage 65 · Live-answer corrections and reference adjudication
 
 The [stage 65 report](STAGE-65-LIVE-CORRECTIONS.md) independently confirms that case 12 is on printed page 24, PDF 39, not page v. Stage-64 adjusted completeness is 22/30. Candidate v1 reaches 15/16 after correction but fails; candidate v2 reaches 5/5 on content with one original-reading violation and also fails. No candidate was registered, published or installed; no operating rebuild is authorized.
