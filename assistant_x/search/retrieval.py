@@ -53,8 +53,15 @@ def query_codes(query):
     return list(dict.fromkeys(match[1].upper() for match in QUERY_CODE_RX.finditer(query or "")))
 
 
-INCIDENT_DATE_RX = re.compile(r"\bincident\s+date\b|\bдата\s+инцидента\b|\bдата\s+происшествия\b", re.I)
-FORMAL_TABLE_RX = re.compile(r"^[ \t]*(?:_{1,2}|\*{1,2})?[ \t]*(?:table|таблица|табл\.)[ \t]*\d", re.I | re.M)
+INCIDENT_DATE_RX = re.compile(
+    r"\bincident\s+date\b|\b\u0434\u0430\u0442\u0430\s+\u0438\u043d\u0446\u0438\u0434\u0435\u043d\u0442\u0430\b|"
+    r"\b\u0434\u0430\u0442\u0430\s+\u043f\u0440\u043e\u0438\u0441\u0448\u0435\u0441\u0442\u0432\u0438\u044f\b",
+    re.I,
+)
+FORMAL_TABLE_RX = re.compile(
+    r"^[ \t]*(?:_{1,2}|\*{1,2})?[ \t]*(?:table|\u0442\u0430\u0431\u043b\u0438\u0446\u0430|\u0442\u0430\u0431\u043b\.)[ \t]*\d",
+    re.I | re.M,
+)
 
 
 def formal_record_cue(query, row, exact):
