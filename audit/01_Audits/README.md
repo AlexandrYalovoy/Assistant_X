@@ -2,9 +2,9 @@ English | [Русский](README.ru.md)
 
 # Audit findings through stage 64
 
-## Live preflight passes without answer acceptance
+## Independent live acceptance fails despite delivered-page coverage
 
-[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) confirms the installed manifest, local diagnosis, eight client transport checks and the frozen 30-question kit. The key and source inputs remain unchanged, with no prohibited historical overlap. No eligible fresh current-version sessions were found in the available history and 0/30 independent answers were executed. The current development session cannot create the required fresh conversations. Answer quality, original-reading behaviour, latency and token cost remain unmeasured; no operating rebuild is authorized.
+[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) executes 30 unique fresh Kimi Work answers and 30 unique blind grader sessions. Delivered first-pair hits reach 19/22 and candidate hits 15/22, but only 21/30 answers are complete. Six cases contain false assertions, three miss contradictions and eight present unconfirmed values or targets as verified. All eight negative cases fail completeness; original reading is noncompliant in 21 cases. Only 10/30 assigned modes are confirmed because all 27 library calls use `balanced`. The full release gate fails and no operating rebuild is authorized.
 
 ## Frozen GPU recovery passes without a product change
 

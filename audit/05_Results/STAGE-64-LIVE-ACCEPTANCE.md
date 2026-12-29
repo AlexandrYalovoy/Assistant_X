@@ -1,50 +1,91 @@
 English | [Русский](STAGE-64-LIVE-ACCEPTANCE.ru.md)
 
-# Stage 64 · Live-answer acceptance preflight
+# Stage 64 · Independent live-answer acceptance
 
-29 December 2026. Branch `kimi/pipeline-rebuild-qualification`; protocol `fa14b66`. Continues [stage 63](STAGE-63-GPU-RECOVERY.md). Product code, defaults and the operating library are unchanged.
+29–30 December 2026. Branch `kimi/pipeline-rebuild-qualification`; protocol `fa14b66`. Continues [stage 63](STAGE-63-GPU-RECOVERY.md). Product code, defaults and the operating library are unchanged.
 
 ## Decision
 
-**The installed environment and frozen question kit passed preflight. No independent live answers were run, so finished-answer acceptance and the release gate remain open.**
+**Thirty fresh Kimi Work conversations and 30 independent blind grader conversations completed. Live acceptance failed: only 21/30 answers are complete, and the required zero false-assertion, contradiction and unconfirmed-value failures is not met.**
 
-This stage qualifies readiness only. It does not measure answer completeness, citation support, false assertions, original-reading behaviour, latency or token cost.
+Delivered first-pair retrieval passes its numerical target at 19/22, but answer quality, negative handling, original reading and mode selection do not pass. The full release gate remains closed; no operating rebuild is authorized.
 
-## 1. Preflight results
+## 1. Execution and independence
 
-| Check | Observed result |
-| --- | --- |
-| Installed plugin | `0.1.0+local.20261229-190209`; manifest matches stage 63 byte-for-byte |
-| Local diagnosis | `ok=true`; zero reported problems |
-| Configured client connections | 8/8 passed handshake, tool-list and search checks |
-| Frozen cases | 30: 15 positive, 8 negative, 7 drawing |
-| Mode distribution | 10 `fast`, 10 `balanced`, 10 `deep` |
-| Frozen key SHA-256 | `fde2c5b549e07ae80b0cdaa57688057b4d91dd4408cb47838cd96d390883b58e` |
-| Historical inputs checked | 314 sets and 2,085 exclusions; no prohibited overlap |
-| Eligible fresh current-version sessions found | 0 in the available conversation history |
-| Independent live answers executed | **0/30** |
+The local Kimi Work control channel created one separate conversation per blind question with `activate=false`, without a system-prompt, model or thinking override. The answer runner read only the blind prompt file, not the answer key. Every conversation has a unique `conversationKey`, and every answer completed.
 
-The client checks are transport evidence, not answer-quality evidence. The conversation inventory is limited to available history and does not prove that no eligible session exists elsewhere.
+A separate fresh grader conversation evaluated each answer against the frozen reference and original page image. All 30 grader conversations are unique and completed. Raw questions, answers, references, tool records and wire logs remain private.
 
-## 2. Harness corrections
+| Measure | Result |
+| --- | ---: |
+| Fresh answer conversations / completed | **30/30** |
+| Unique grader conversations / completed | **30/30** |
+| Sessions that called Assistant X | 27 |
+| Sessions that opened an original image | 5 |
+| Actual `balanced` / no-library mode | 27 / 3 |
+| Assigned modes confirmed | **10/30** |
 
-Two preparation issues were corrected before the successful checks: the copied frozen-kit validator initially lacked its exclusion input, and the preflight JSON parser initially assumed a leading newline before the connection JSON. Neither was a product defect. The successful outputs and reproducible scripts remain in the private stage-64 log.
+The control route had no external AX-mode selector. All 27 library calls used `balanced`; only the 10 assigned `balanced` cases are confirmed. The 20 assigned `fast` and `deep` cases were not executed in those modes, so the mode-distribution gate also fails.
 
-## 3. Why the live series is not claimed
+## 2. Retrieval and protective statuses
 
-The current development conversation can read available conversation history but has no mechanism to create 30 genuinely independent Kimi Work conversations. Earlier engineering chats, the previous shared-context CLI series and direct retrieval do not satisfy the stage-64 protocol. No answer or grading records were fabricated to fill this gap.
+The first library response was checked separately from the final answer. Four truncated projected histories were recovered from their full wire logs; no case remains unparsed.
 
-## 4. Gates
+| Measure | Result |
+| --- | ---: |
+| Positive and drawing cases | 22 |
+| Candidate first-pair hits | 15/22 |
+| Delivered first-pair hits | **19/22**, target at least 17 passed |
+| Negative cases without the forbidden delivered page | **5/8** |
+| Negative cases with a protective status | 7/8 |
+| Cases without a library call | 3 |
+
+The delivered-page result does not establish a correct answer or appropriate abstention. All eight negative cases failed independent completeness grading.
+
+## 3. Independent answer grades
+
+| Grade | Result |
+| --- | ---: |
+| Complete answers | **21/30** |
+| Cases with false assertions | **6** |
+| Cases with missed contradictions | **3** |
+| Cases presenting unconfirmed values or targets as verified | **8** |
+| Citation support: supported / partial / unsupported | 24 / 2 / 4 |
+| Original-reading compliant | 4 |
+| Original-reading not compliant | **21** |
+| Original-reading not applicable | 5 |
+
+The failures are substantive: wrong page or table claims, unsupported details, forbidden-target confirmations and assertions made without the required original reading. The stage-61 machine-readable protective contract is therefore not sufficient to guarantee safe finished answers.
+
+## 4. Latency and measured tokens
+
+All 30 attempts are included. Cold/warm separation is not claimed because the control runner did not establish an independent thermal state. No latency improvement is claimed without a comparable baseline.
+
+| Measure | Total | Median | P95 |
+| --- | ---: | ---: | ---: |
+| Elapsed seconds | — | 80.456 | 530.246 |
+| Input tokens | 8,627,125 | 146,896.5 | 1,784,898 |
+| Cached-input tokens | 8,009,561 | 131,135.5 | 1,726,325 |
+| Uncached-input tokens | 617,564 | 13,058.5 | 58,573 |
+| Output tokens | 86,100 | 1,975 | 9,702 |
+| Total tokens | 8,713,225 | 149,477.5 | 1,794,600 |
+
+Token usage was summed from actual `usage.record` events in all 30 wire logs. Uncached input equals `inputOther + inputCacheCreation`; cached input is `inputCacheRead`. Uncached input per complete answer across the full series is **29,407.81 tokens**. Monetary cost is not estimated without a tariff.
+
+## 5. Decision and next correction gate
 
 | Gate | Status |
 | --- | --- |
-| Installed environment and frozen kit | Passed preflight |
-| Thirty fresh Kimi Work sessions | Not run |
-| Independent blind answer grading | Not run |
-| Source status and original-reading behaviour | Unmeasured in live answers |
+| Thirty fresh answers and 30 independent grades | Passed |
+| Delivered first-pair target | Passed at 19/22 |
+| Required mode distribution | **Failed** |
+| Complete answers and zero false assertions/contradictions | **Failed** |
+| Negative handling and original reading | **Failed** |
 | Visual correctness of GPU pages | Stage-60 `no-go` remains |
 | Full operating rebuild | **Not authorized** |
 
-The next action is to execute the [stage-64 protocol](../02_Improvement_Plans/STAGE-64-LIVE-ACCEPTANCE.md) with an eligible runner: 30 fresh sessions, every attempt retained, followed by independent blind grading. A smaller series would be a smoke check only.
+The next correction stage must address mandatory library use, explicit `fast`/`deep` selection, negative-case abstention, original-reading compliance and false or unconfirmed claims. Any correction requires a new full fresh-answer series; this stage does not authorize a product default change, operating rebuild or merge into `main`.
+
+The independent validator recomputed session and grader uniqueness, all headline counts, latency and token totals against the private records and passed with zero errors.
 
 [Protocol](../02_Improvement_Plans/STAGE-64-LIVE-ACCEPTANCE.md) · [Stage 63](STAGE-63-GPU-RECOVERY.md) · [Results index](README.md) · [Audit index](../README.md)

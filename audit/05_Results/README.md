@@ -2,9 +2,9 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
-## Stage 64 · Live-answer acceptance preflight
+## Stage 64 · Independent live-answer acceptance
 
-The [stage 64 report](STAGE-64-LIVE-ACCEPTANCE.md) confirms the installed environment and frozen 30-question kit: manifest identity, clean local diagnosis, 8/8 transport checks and valid key/source inputs. It executes 0/30 independent live answers because the current session cannot create the required fresh conversations. Answer acceptance remains open; no operating rebuild is authorized.
+The [stage 64 report](STAGE-64-LIVE-ACCEPTANCE.md) completes 30 unique fresh answers and 30 unique blind grades. Delivered first-pair hits reach 19/22, but only 21/30 answers are complete; 6 cases contain false assertions and 8 present unconfirmed values or targets as verified. All eight negative cases fail, original reading is noncompliant in 21 cases and only 10/30 assigned modes are confirmed. Live acceptance fails; no operating rebuild is authorized.
 
 ## Stage 63 · Controlled GPU-failure recovery
 

@@ -2,9 +2,9 @@ English | [Русский](README.ru.md)
 
 # Improvement plan after stage 64
 
-## Execute the independent live-answer series
+## Correct the failed live-answer behaviours
 
-[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) passes environment and frozen-kit preflight but runs 0/30 independent answers. Follow the [stage-64 protocol](STAGE-64-LIVE-ACCEPTANCE.md) with an eligible runner: one fresh Kimi Work conversation per blind question, 10 sessions in each mode, every attempt retained, then independent blind grading. Measure completeness, false assertions, contradictions, source status, original reading, citations, latency and actual tokens. Do not substitute this development conversation, another client, direct CLI retrieval or transport checks. A smaller series is only a smoke check; the visual `no-go` and prohibition on an operating rebuild remain.
+[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) completes 30 fresh answers and 30 blind grades. It passes delivered first-pair coverage at 19/22 but fails answer acceptance: 21/30 complete, 6 false-assertion cases, 3 missed-contradiction cases and 8 unconfirmed-as-verified cases. All eight negative cases fail; original reading is noncompliant in 21 cases, and only 10/30 assigned modes are confirmed. Next address mandatory library use, explicit `fast`/`deep` selection, negative abstention, original reading and false or unconfirmed claims. Require a new full fresh series after any correction. Do not change defaults, rebuild the operating library or merge into `main`; the visual `no-go` remains.
 
 ## Independent live acceptance with the installed update
 

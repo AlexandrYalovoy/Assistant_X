@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 64. [Stage 64](05_Results/STAGE-64-LIVE-ACCEPTANCE.md) passes the installed-environment and frozen-kit preflight, but executes 0/30 independent live answers. Finished-answer acceptance remains open; transport checks are not a substitute. Full-panel and visual limits remain; no operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 64. [Stage 64](05_Results/STAGE-64-LIVE-ACCEPTANCE.md) completes 30 fresh Kimi Work answers and 30 independent blind grades. Delivered first-pair retrieval reaches 19/22, but only 21/30 answers are complete, with 6 false-assertion cases and 8 unconfirmed-as-verified cases. Live acceptance and the mode gate fail; no operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |
