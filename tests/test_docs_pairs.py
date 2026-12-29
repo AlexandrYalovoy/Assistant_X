@@ -45,6 +45,7 @@ DOCS = [
     "audit/02_Improvement_Plans/STAGE-63-GPU-RECOVERY.md",
     "audit/02_Improvement_Plans/STAGE-64-LIVE-ACCEPTANCE.md",
     "audit/02_Improvement_Plans/STAGE-65-LIVE-CORRECTIONS.md",
+    "audit/02_Improvement_Plans/STAGE-66-ORIGINAL-READING.md",
     "audit/02_Improvement_Plans/STORAGE-0.9.0.md",
     "audit/03_Development_History/README.md",
     "audit/04_Test_Methodology/README.md",
