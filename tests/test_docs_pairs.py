@@ -41,6 +41,7 @@ DOCS = [
     "audit/02_Improvement_Plans/STAGE-59-PER-PID-TRACE.md",
     "audit/02_Improvement_Plans/STAGE-60-VISUAL-ACCEPTANCE.md",
     "audit/02_Improvement_Plans/STAGE-61-UNVERIFIED-CONTRACT.md",
+    "audit/02_Improvement_Plans/STAGE-62-REVIEW-DETERMINISM.md",
     "audit/02_Improvement_Plans/STORAGE-0.9.0.md",
     "audit/03_Development_History/README.md",
     "audit/04_Test_Methodology/README.md",
