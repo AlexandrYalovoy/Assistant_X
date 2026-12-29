@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 66
+# Audit findings through stage 67
+
+## Retrieval success does not ensure formal-citation identity
+
+[Stage 67](../05_Results/STAGE-67-FORMAL-RECORD-RETRIEVAL.md) corrects formal-record ranking: the original query returns PDF 29 first, all 240 preserved records retain hits and ranks, negative clearance stays 100%, and full control passes 2,614 tests. The live answer still cites PDF 6. A grader accepts that page as an alternative source of the same date, but the frozen formal-record identity gate fails. Answer-side target selection remains open; no full series, update or operating rebuild is authorized.
 
 ## Prompt-only correction fails on original identity
 

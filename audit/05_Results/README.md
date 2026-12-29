@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 67 · Formal-record retrieval correction
+
+The [stage 67 report](STAGE-67-FORMAL-RECORD-RETRIEVAL.md) admits the retrieval correction only at the direct-search barrier: formal PDF 29 is first, all 240 preserved records have zero hit or rank losses, and full control passes 2,614 tests. The live pilot still cites PDF 6 instead of the required formal PDF 29, so the 16-case series and Update were not run. No candidate was registered, published or installed; no operating rebuild is authorized.
+
 ## Stage 66 · Original reading and unified regression
 
 The [stage 66 report](STAGE-66-ORIGINAL-READING.md) rejects all prompt candidates. Unified v4 completes 15/16 with three original-reading violations, while v5–v7 still select the wrong citation page. A targeted formal-record query finds the correct page first, proving a retrieval-ranking cause. No candidate was registered, published or installed; no operating rebuild is authorized.

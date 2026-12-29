@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 66
+# Improvement plan after stage 67
 
-## Correct formal-record ranking before live retry
+## Bind the finished answer to the confirmed formal target
 
-[Stage 66](../05_Results/STAGE-66-ORIGINAL-READING.md) rejects prompt-only correction: v4 fails at 15/16 and v5–v7 still select the wrong citation page. A targeted formal-record query returns the formal incident page first. Implement a generic preference for incident-date questions that contain a formal table, the incident-date field and the exact identifier, with unit tests and no-loss retrieval regressions. Do not install, register or publish a candidate before a same-version live regression and a new full 30-question series. Preserve the case-12 correction and do not rebuild the operating library or merge into `main`.
+[Stage 67](../05_Results/STAGE-67-FORMAL-RECORD-RETRIEVAL.md) proves that formal PDF 29 is now first in candidates and delivered pages, with zero losses across 240 preserved records and 2,614 passing full-control tests. The live answer nevertheless opens and cites PDF 6, so retrieval correction alone is insufficient. Next implement and test an answer-side target-selection contract that preserves the confirmed formal record through original reading and citation. Repeat the incident pilot before any 16-case series; require a deterministic target-page citation check alongside independent content grading. Do not install, register or publish a candidate, rebuild the operating library or merge into `main` before the same-version gates and a new full 30-question series.
 
 ## Make original-image invocation reliable before any update
 
