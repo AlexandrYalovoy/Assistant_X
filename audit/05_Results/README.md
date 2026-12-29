@@ -2,9 +2,13 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 65 · Live-answer corrections and reference adjudication
+
+The [stage 65 report](STAGE-65-LIVE-CORRECTIONS.md) independently confirms that case 12 is on printed page 24, PDF 39, not page v. Stage-64 adjusted completeness is 22/30. Candidate v1 reaches 15/16 after correction but fails; candidate v2 reaches 5/5 on content with one original-reading violation and also fails. No candidate was registered, published or installed; no operating rebuild is authorized.
+
 ## Stage 64 · Independent live-answer acceptance
 
-The [stage 64 report](STAGE-64-LIVE-ACCEPTANCE.md) completes 30 unique fresh answers and 30 unique blind grades. Delivered first-pair hits reach 19/22, but only 21/30 answers are complete; 6 cases contain false assertions and 8 present unconfirmed values or targets as verified. All eight negative cases fail, original reading is noncompliant in 21 cases and only 10/30 assigned modes are confirmed. Live acceptance fails; no operating rebuild is authorized.
+The [stage 64 report](STAGE-64-LIVE-ACCEPTANCE.md) completes 30 unique fresh answers and 30 unique blind grades. Delivered first-pair hits reach 19/22. After the case-12 correction, 22/30 answers are complete; 5 cases contain false assertions, 2 miss contradictions and 7 present unconfirmed values or targets as verified. All eight negative cases fail, original reading is noncompliant in 21 cases and only 10/30 assigned modes are confirmed. Live acceptance fails; no operating rebuild is authorized.
 
 ## Stage 63 · Controlled GPU-failure recovery
 

@@ -1,10 +1,14 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 64
+# Improvement plan after stage 65
+
+## Make original-image invocation reliable before any update
+
+[Stage 65](../05_Results/STAGE-65-LIVE-CORRECTIONS.md) corrects the reference error but does not admit a candidate. Candidate v1 fails at 15/16 after adjustment; candidate v2 has 5/5 complete answers after adjustment but one original-reading violation. Next make original-image invocation and target identity reliable and rerun a same-version targeted series. Do not install, register or publish a candidate before that gate. Afterwards require the maintainer's normal Update and a new full 30-question series. Preserve the case-12 correction and do not rebuild the operating library or merge into `main`.
 
 ## Correct the failed live-answer behaviours
 
-[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) completes 30 fresh answers and 30 blind grades. It passes delivered first-pair coverage at 19/22 but fails answer acceptance: 21/30 complete, 6 false-assertion cases, 3 missed-contradiction cases and 8 unconfirmed-as-verified cases. All eight negative cases fail; original reading is noncompliant in 21 cases, and only 10/30 assigned modes are confirmed. Next address mandatory library use, explicit `fast`/`deep` selection, negative abstention, original reading and false or unconfirmed claims. Require a new full fresh series after any correction. Do not change defaults, rebuild the operating library or merge into `main`; the visual `no-go` remains.
+[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) completes 30 fresh answers and 30 blind grades. It passes delivered first-pair coverage at 19/22 but fails answer acceptance after the case-12 adjustment: 22/30 complete, 5 false-assertion cases, 2 missed-contradiction cases and 7 unconfirmed-as-verified cases. All eight negative cases fail; original reading is noncompliant in 21 cases, and only 10/30 assigned modes are confirmed. Next address mandatory library use, explicit `fast`/`deep` selection, negative abstention, original reading and false or unconfirmed claims. Require a new full fresh series after any correction. Do not change defaults, rebuild the operating library or merge into `main`; the visual `no-go` remains.
 
 ## Independent live acceptance with the installed update
 

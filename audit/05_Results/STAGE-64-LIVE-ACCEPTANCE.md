@@ -6,9 +6,13 @@ English | [Русский](STAGE-64-LIVE-ACCEPTANCE.ru.md)
 
 ## Decision
 
-**Thirty fresh Kimi Work conversations and 30 independent blind grader conversations completed. Live acceptance failed: only 21/30 answers are complete, and the required zero false-assertion, contradiction and unconfirmed-value failures is not met.**
+**Thirty fresh Kimi Work conversations and 30 independent blind grader conversations completed. After the independent case-12 reference correction, adjusted completeness is 22/30. Live acceptance still fails: the required zero false-assertion, contradiction and unconfirmed-value failures is not met.**
 
 Delivered first-pair retrieval passes its numerical target at 19/22, but answer quality, negative handling, original reading and mode selection do not pass. The full release gate remains closed; no operating rebuild is authorized.
+
+## Reference erratum
+
+[Stage 65](STAGE-65-LIVE-CORRECTIONS.md) independently confirms that the frozen case-12 reference confused the contents page with the actual table. Table B1 is on printed page **24**, PDF **39**; printed page **v**, PDF **8**, is only the contents entry pointing to page 24. The original key and grades are preserved. Adjusted values replace 21/30 complete answers, 6 false-assertion cases, 3 missed contradictions, 8 unconfirmed-as-verified cases and 24/2/4 citation support with the values below.
 
 ## 1. Execution and independence
 
@@ -46,11 +50,11 @@ The delivered-page result does not establish a correct answer or appropriate abs
 
 | Grade | Result |
 | --- | ---: |
-| Complete answers | **21/30** |
-| Cases with false assertions | **6** |
-| Cases with missed contradictions | **3** |
-| Cases presenting unconfirmed values or targets as verified | **8** |
-| Citation support: supported / partial / unsupported | 24 / 2 / 4 |
+| Complete answers after erratum | **22/30** |
+| Cases with false assertions after erratum | **5** |
+| Cases with missed contradictions after erratum | **2** |
+| Cases presenting unconfirmed values or targets as verified after erratum | **7** |
+| Citation support after erratum: supported / partial / unsupported | 25 / 2 / 3 |
 | Original-reading compliant | 4 |
 | Original-reading not compliant | **21** |
 | Original-reading not applicable | 5 |
@@ -70,7 +74,7 @@ All 30 attempts are included. Cold/warm separation is not claimed because the co
 | Output tokens | 86,100 | 1,975 | 9,702 |
 | Total tokens | 8,713,225 | 149,477.5 | 1,794,600 |
 
-Token usage was summed from actual `usage.record` events in all 30 wire logs. Uncached input equals `inputOther + inputCacheCreation`; cached input is `inputCacheRead`. Uncached input per complete answer across the full series is **29,407.81 tokens**. Monetary cost is not estimated without a tariff.
+Token usage was summed from actual `usage.record` events in all 30 wire logs. Uncached input equals `inputOther + inputCacheCreation`; cached input is `inputCacheRead`. Uncached input per complete answer across the full series is **28,071.09 tokens** after the reference correction. Monetary cost is not estimated without a tariff.
 
 ## 5. Decision and next correction gate
 

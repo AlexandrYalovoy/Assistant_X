@@ -1,10 +1,14 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 64
+# Audit findings through stage 65
+
+## Reference correction and incomplete candidate acceptance
+
+[Stage 65](../05_Results/STAGE-65-LIVE-CORRECTIONS.md) independently confirms that case 12 belongs on printed page 24, PDF 39; page v, PDF 8, is the contents page. Stage-64 adjusted completeness is 22/30 with 5 false-assertion cases, 2 missed contradictions and 7 unconfirmed-as-verified cases, so its release gate remains failed. Candidate v1 improves to 15/16 but fails, while v2 reaches 5/5 on content with one original-reading violation and also fails the strict gate. No candidate was registered, published or installed; no operating rebuild is authorized.
 
 ## Independent live acceptance fails despite delivered-page coverage
 
-[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) executes 30 unique fresh Kimi Work answers and 30 unique blind grader sessions. Delivered first-pair hits reach 19/22 and candidate hits 15/22, but only 21/30 answers are complete. Six cases contain false assertions, three miss contradictions and eight present unconfirmed values or targets as verified. All eight negative cases fail completeness; original reading is noncompliant in 21 cases. Only 10/30 assigned modes are confirmed because all 27 library calls use `balanced`. The full release gate fails and no operating rebuild is authorized.
+[Stage 64](../05_Results/STAGE-64-LIVE-ACCEPTANCE.md) executes 30 unique fresh Kimi Work answers and 30 unique blind grader sessions. Delivered first-pair hits reach 19/22 and candidate hits 15/22. After the case-12 correction, 22/30 answers are complete. Five cases contain false assertions, two miss contradictions and seven present unconfirmed values or targets as verified. All eight negative cases fail completeness; original reading is noncompliant in 21 cases. Only 10/30 assigned modes are confirmed because all 27 library calls use `balanced`. The full release gate fails and no operating rebuild is authorized.
 
 ## Frozen GPU recovery passes without a product change
 

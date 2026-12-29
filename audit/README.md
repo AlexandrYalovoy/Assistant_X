@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 64. [Stage 64](05_Results/STAGE-64-LIVE-ACCEPTANCE.md) completes 30 fresh Kimi Work answers and 30 independent blind grades. Delivered first-pair retrieval reaches 19/22, but only 21/30 answers are complete, with 6 false-assertion cases and 8 unconfirmed-as-verified cases. Live acceptance and the mode gate fail; no operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 65. [Stage 65](05_Results/STAGE-65-LIVE-CORRECTIONS.md) independently corrects the case-12 reference: the actual table is on printed page 24, PDF 39, not page v. Adjusted stage-64 completeness is 22/30. Candidate v1 reaches 15/16 and v2 reaches 5/5 after correction, but both fail strict original-reading and targeted gates. No candidate is installed and no operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |
