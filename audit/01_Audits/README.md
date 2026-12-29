@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 62
+# Audit findings through stage 63
+
+## Frozen GPU recovery passes without a product change
+
+[Stage 63](../05_Results/STAGE-63-GPU-RECOVERY.md) completes 36/36 controlled calls on six frozen pages with CUDA, zero failed processes or timeouts, balanced 30/30 lease and worker events, and 36/36 successful sends. Every new transcript matches both its repetitions and previous raw GPU cache. Earlier full-panel failures are not erased, and six pages do not establish whole-document stability or visual correctness. No product-code fix is demonstrated. Independent live answers remain the next gate; an operating rebuild is not authorized.
 
 ## Text variation follows OCR-route switching
 

@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 62
+# Improvement plan after stage 63
+
+## Independent live acceptance with the installed update
+
+[Stage 63](../05_Results/STAGE-63-GPU-RECOVERY.md) passes frozen GPU recovery without a product change, and the installed plugin version is confirmed. Run fresh independent Kimi Work questions without internal codes or expected answers. Grade whether the assistant follows `next_action`, reads originals, reports source status and avoids presenting unconfirmed values as verified. Record positive and insufficient-evidence cases, citations, cold/warm latency and tokens separately. Do not substitute direct CLI retrieval for finished answers, change defaults or rebuild the operating library. The stage-60 visual no-go remains.
 
 ## Reproduce transient GPU fallback
 

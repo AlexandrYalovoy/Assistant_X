@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 63 · Controlled GPU-failure recovery
+
+The [stage 63 report](STAGE-63-GPU-RECOVERY.md) accepts the final frozen matrix: 36/36 calls selected CUDA, all transcripts repeat and match previous raw GPU cache, with 30/30 lease and worker-close balances and no debug errors. Four earlier busy results were a harness lock-token artifact. No product fix is justified; full-panel, visual and live-answer gates remain.
+
 ## Stage 62 · Review-text reproducibility
 
 The [stage 62 report](STAGE-62-REVIEW-DETERMINISM.md) compares four preserved panels with identical source hashes. Across 1,522 pages, 1,500 are identical everywhere; all 22 remaining pages switch OCR route, with zero same-route text conflicts. Debug logs record transient GPU failures and CPU fallback. No product-code fix is justified; the visual no-go and prohibition on an operating rebuild remain.

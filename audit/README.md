@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 62. [Stage 62](05_Results/STAGE-62-REVIEW-DETERMINISM.md) compares four preserved panels: 1,500 of 1,522 pages are identical everywhere, while all 22 remaining pages switch OCR route and have zero same-route text conflicts. Transient GPU failures need controlled reproduction. The stage-60 visual `no-go` remains; no operating rebuild is authorized before independent live acceptance.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 63. [Stage 63](05_Results/STAGE-63-GPU-RECOVERY.md) passes 36/36 controlled calls on six frozen pages: every call selected CUDA, all transcripts repeat and match previous raw GPU cache, with balanced lease and worker events. No product fix is demonstrated. Full-panel and visual limits remain; no operating rebuild is authorized before independent live acceptance.
 
 | Section | Contents |
 | --- | --- |
