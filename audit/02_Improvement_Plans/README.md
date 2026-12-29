@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 61
+# Improvement plan after stage 62
+
+## Reproduce transient GPU fallback
+
+[Stage 62](../05_Results/STAGE-62-REVIEW-DETERMINISM.md) localizes every changed page to an OCR-route switch and finds zero same-route text conflicts. Freeze the affected pages and inputs, repeat the failing requests in an isolated worker, and record error class, retry, worker restart and final selected engine. Measure whether recovery restores identical GPU text without increasing failure latency or bypassing `ocr_unverified`. Keep CPU fallback, current defaults and the visual no-go; do not rebuild the operating library. Independently install the registered plugin Update before live answer acceptance.
 
 ## Independent live acceptance after Update
 

@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 61
+# Audit findings through stage 62
+
+## Text variation follows OCR-route switching
+
+[Stage 62](../05_Results/STAGE-62-REVIEW-DETERMINISM.md) compares four 20-document panels with identical source hashes. Of 1,522 pages, 1,500 have identical text in every run; all 22 remaining pages change CUDA/Tesseract/fallback route. No same-source, same-engine, same-layer text conflict exists. Debug records show transient GPU failures and CPU continuation, so complete GPU coverage is not reproducible. Controlled failure reproduction remains open. No new assembly defect or product fix is demonstrated; visual and live acceptance and operating-rebuild prohibitions remain.
 
 ## Machine-readable contract for unverified pages
 

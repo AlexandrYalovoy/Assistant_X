@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 62 · Review-text reproducibility
+
+The [stage 62 report](STAGE-62-REVIEW-DETERMINISM.md) compares four preserved panels with identical source hashes. Across 1,522 pages, 1,500 are identical everywhere; all 22 remaining pages switch OCR route, with zero same-route text conflicts. Debug logs record transient GPU failures and CPU fallback. No product-code fix is justified; the visual no-go and prohibition on an operating rebuild remain.
+
 ## Stage 61 · Contract for unconfirmed GPU pages
 
 The [stage 61 report](STAGE-61-UNVERIFIED-CONTRACT.md) implements `b187ed2`: unverified pages receive leads-only or mixed protective status and mandatory original reading. On the actual review index, 24 records are affected and none violates the contract; retrieval metrics are preserved. Full control passed 2,544 tests. The visual no-go remains, and no operating rebuild is authorized.
