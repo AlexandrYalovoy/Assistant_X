@@ -911,7 +911,7 @@ def find_fragments(
             reserved = ocr_index.reserve_pages(query, res, stats)
             protected = {(r["code"], r["page"]) for r in reserved}
             first = reserved + [r for r in first if (r["code"], r["page"]) not in protected]
-        if stats.get("agreed_page"):
+        if stats.get("agreed_page") and not stats.get("formal_record"):
             agreed = stats["agreed_page"]
             merged = [r for r in res if [r["code"], r.get("page")] == agreed] + first + res
             seen = set()

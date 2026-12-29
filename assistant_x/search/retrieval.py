@@ -53,6 +53,30 @@ def query_codes(query):
     return list(dict.fromkeys(match[1].upper() for match in QUERY_CODE_RX.finditer(query or "")))
 
 
+INCIDENT_DATE_RX = re.compile(r"\bincident\s+date\b|\bдата\s+инцидента\b|\bдата\s+происшествия\b", re.I)
+FORMAL_TABLE_RX = re.compile(r"^[ \t]*(?:_{1,2}|\*{1,2})?[ \t]*(?:table|таблица|табл\.)[ \t]*\d", re.I | re.M)
+
+
+def formal_record_cue(query, row, exact):
+    """Prefer a formal incident record only when the table, date field and exact identifiers all agree."""
+    if not INCIDENT_DATE_RX.search(query or ""):
+        return False
+    text = row.get("text") or ""
+    if "incident date" not in text.casefold() or not FORMAL_TABLE_RX.search(text):
+        return False
+
+    folded = text.casefold()
+
+    def has_identifier(phrase):
+        folded_phrase = tuple(part.casefold() for part in phrase)
+        if not exact_parts(folded, folded_phrase):
+            return False
+        literal = " ".join(folded_phrase)
+        return re.search(r"(?<![\w-])" + re.escape(literal) + r"(?![\w-])", folded) is not None
+
+    return all(has_identifier(phrase) for phrase in exact)
+
+
 # the weight of the fragments of each kind in the fusion: a card says what a document is about but cites no page
 KIND_WEIGHT = {"text": 1.0, "card": 0.7, "card_q": 0.85, "unit": 1.0}
 GARBLED_WEIGHT = 0.7  # a page whose recognition is garbled (page flag): its fragments weigh less in the answer
@@ -653,6 +677,32 @@ class Library:
             )
         }
 
+    def formal_record_candidates(self, query, flt, exact):
+        """Find formal incident-record chunks outside the model's current candidate pool."""
+        if not exact:
+            return []
+        sql = (
+            "SELECT c.id FROM chunks c JOIN docs d ON d.code=c.code "
+            "JOIN pages p ON p.code=c.code AND p.page=c.page WHERE c.kind='text' AND p.text LIKE ?"
+        )
+        args = ["%Incident Date%"]
+        for phrase in exact:
+            for token in phrase:
+                sql += " AND p.text LIKE ?"
+                args.append(f"%{token}%")
+        fsql, fargs = self._filter_sql(**flt)
+        sql += fsql
+        args.extend(fargs)
+        # Source position breaks ties deterministically without inventing a new relevance score.
+        sql += " ORDER BY c.code, c.page, c.n, c.id"
+        rows = self._search_rows([row[0] for row in self.con.execute(sql, args).fetchall()])
+        preferred = []
+        for cid, row in rows.items():
+            page_text = self.page_text(row["code"], row["page"]) or ""
+            if formal_record_cue(query, dict(row, text=page_text), exact):
+                preferred.append(cid)
+        return preferred
+
     def search(
         self, query, k=10, dense=None, rerank=None, max_per_doc=None, stats=None, max_cards=None, selective=False, **flt
     ):
@@ -809,6 +859,14 @@ class Library:
                 stats.update(rerank=False, rerank_error=type(exc).__name__)
                 stats.pop("rerank_top", None)
                 stats.pop("sure", None)
+        if INCIDENT_DATE_RX.search(query or ""):
+            exact = self.exact_terms(query)
+            formal = self.formal_record_candidates(query, flt, exact)
+            formal += [i for i in order if i not in formal and formal_record_cue(query, rows[i], exact)]
+            if formal:
+                rows.update(self._search_rows([i for i in formal if i not in rows]))
+                order = formal + [i for i in order if i not in formal]
+                stats["formal_record"] = len(formal)
         if (
             selective
             and review_path
