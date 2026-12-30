@@ -120,10 +120,34 @@ class Maps:
             if kind not in KIND_NAME or re.match(r"[\d.\-]", unquoted[match.end() :]):
                 continue
             marks = ",".join("?" * len(codes))
-            rows = self.con.execute(
-                f"SELECT code,page FROM objects WHERE kind=? AND num=? AND code IN ({marks}) ORDER BY code,page",
-                [kind, num, *codes],
+            rows = list(
+                self.con.execute(
+                    f"SELECT code,page FROM objects WHERE kind=? AND num=? AND code IN ({marks}) ORDER BY code,page",
+                    [kind, num, *codes],
+                )
             )
+            if kind == "t":
+                from assistant_x.search import sheet_evidence, sheet_locator
+
+                if sheet_locator.PRINTED_PAGE_CUE.search(query):
+                    texts = {
+                        (row["code"], row["page"]): self.con.execute(
+                            "SELECT text FROM pages WHERE code=? AND page=?", (row["code"], row["page"])
+                        ).fetchone()[0]
+                        for row in rows
+                    }
+                    ordinary = [row for row in rows if not sheet_evidence.contents_page(texts[row["code"], row["page"]])]
+                    if ordinary:
+                        rows = ordinary
+                    elif rows:
+                        # A contents-only map entry is a locator, not the printed table page. Recover only from an actual caption.
+                        rows = [
+                            row
+                            for row in self.con.execute(
+                                f"SELECT code,page,text FROM pages WHERE code IN ({marks}) ORDER BY code,page", codes
+                            )
+                            if num in sheet_evidence.captions(row["text"]) and not sheet_evidence.contents_page(row["text"])
+                        ]
             for row in rows:
                 target = (row["code"], row["page"])
                 if target not in out:

@@ -145,7 +145,10 @@ def captions(text):
 
 def contents_page(text):
     """Recognize an explicit contents/list heading, including OCR that lost dot leaders."""
-    return bool(re.search(rf"(?im)^[# *_\t]*(?:{lang.alt('toc_words')})\s*$", text or ""))
+    return bool(
+        re.search(rf"(?im)^[# *_\t]*(?:{lang.alt('toc_words')})\s*$", text or "")
+        or re.search(r"(?im)^[# *_\t]*tables\s*$", text or "")
+    )
 
 
 TYPE = re.compile(

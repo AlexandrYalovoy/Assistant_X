@@ -12,6 +12,9 @@ from assistant_x.search.source_identity import QUOTED
 PRINTED = re.compile(
     r"\b(?:printed\s+(?:page|p\.?)|\u043f\u0435\u0447\u0430\u0442\u043d\w*\s+\u0441\u0442\u0440\w*\.?)\s*(\d{1,5})\b", re.I
 )
+PRINTED_PAGE_CUE = re.compile(
+    r"\bprinted\s+(?:page|p\.?)\b|\u043f\u0435\u0447\u0430\u0442\u043d\w*\s+\u0441\u0442\u0440\w*\.?", re.I
+)
 TABLE = re.compile(
     r"\b(?:t[ \t]*a[ \t]*b[ \t]*l[ \t]*e|\u0442[ \t]*\u0430[ \t]*\u0431[ \t]*\u043b[ \t]*\u0438[ \t]*\u0446[ \t]*[\u0430\u0435\u044b\u0443])\s+([^\W\d_]?[.]?\d+(?:\.\d+)*)\b",
     re.I,
@@ -296,7 +299,7 @@ def wrong_connection(query, text, reference):
 
 def caption_status(text, reference, query, named, code):
     """Retain missing captions and continuations as leads. Reject an explicit conflict."""
-    numbered = evidence.captions(text)
+    numbered = {ref.casefold() for ref in evidence.captions(text)}
     if reference in numbered:
         if (len(named) == 1 and code not in named) or wrong_connection(query, text, reference):
             return "conflict"

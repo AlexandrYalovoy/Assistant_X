@@ -332,7 +332,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     # A quoted source row may itself mention another table. Only the unquoted request identifies the requested table.
     unquoted = re.sub(r'«[^»\n]*»|“[^”\n]*”|"[^"\n]*"', " ", query)
     refs = sheet_locator.TABLE.findall(unquoted.casefold())
-    if len(refs) == 1 and refs[0][0].isdigit() and stats.get("primary_cue") != "appendix_lead":
+    if len(refs) == 1 and re.search(r"\d", refs[0]) and stats.get("primary_cue") != "appendix_lead":
         # Explicit caption conflicts are unsafe in every mode, not only in the experimental selective route.
         table_ref = refs[0]
     seen = set()
@@ -402,7 +402,12 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         caption_state = None
         if table_ref and not review:
             caption_state = status = sheet_locator.caption_status(body, table_ref, query, named, code)
-            if status == "conflict" or (status == "unconfirmed" and sheet_locator.evidence.contents_page(body)):
+            printed_contents = sheet_locator.PRINTED_PAGE_CUE.search(query) and sheet_locator.evidence.contents_page(body)
+            if (
+                status == "conflict"
+                or (status == "unconfirmed" and sheet_locator.evidence.contents_page(body))
+                or (status == "present" and printed_contents)
+            ):
                 rejected.add((code, page))
                 continue
             table_seen |= status == "present"

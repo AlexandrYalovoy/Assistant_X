@@ -580,6 +580,7 @@ def test_different_table_caption_does_not_hide_a_supported_continuation():
     assert status(text, "3.1") == "present"
     assert status("End of Table 3.10\n" + text, "3.10") == "unconfirmed"
     assert status(text + "\nTable 3.10", "3.10") == "present"
+    assert status("Table B1\n|a|b|c|d|e|f|", "b1") == "present"
     assert status("No caption\n|a|b|c|d|e|f|", "3.10") == "unconfirmed"
 
 
@@ -602,6 +603,9 @@ def test_contents_page_cannot_answer_an_unconfirmed_table_request(lib, monkeypat
     monkeypatch.setattr(lib, "page_text", lambda *_: "TABLE CONTENTS\nTable 1\nStandard Finishes")
     out = context.build("Show Table 1")
     assert len(out["pages"]) == 1
+    monkeypatch.setattr(lib, "page_text", lambda *_: "Tables\nTable B1 Examples\n24")
+    out = context.build("ANSI Z535.2-2011: what printed page is Table B1 on?")
+    assert not out["pages"] and not out["matches"]
 
 
 def test_same_number_cannot_validate_another_source_or_connection():

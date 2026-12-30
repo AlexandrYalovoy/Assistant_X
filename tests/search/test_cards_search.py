@@ -121,6 +121,23 @@ def test_requested_objects_use_the_book_map_without_quoted_or_unknown_targets(li
     assert "N-00001" not in {r["code"] for r in res} and "object_pages" not in blocked
 
 
+def test_printed_table_uses_actual_caption_instead_of_contents():
+    import sqlite3
+
+    from assistant_x.search.bookmap import Maps
+
+    con = sqlite3.connect(":memory:")
+    con.row_factory = sqlite3.Row
+    con.execute("CREATE TABLE objects(code TEXT, kind TEXT, num TEXT, page INTEGER)")
+    con.execute("CREATE TABLE pages(code TEXT, page INTEGER, text TEXT)")
+    con.execute("INSERT INTO objects VALUES('N-00001','t','B1',8)")
+    con.execute(
+        "INSERT INTO pages VALUES('N-00001',8,'Tables\nTable B1 Examples\n24'),"
+        "('N-00001',39,'Page 24\nTable B1\nExamples\n|a|b|c|')"
+    )
+    assert Maps(con).requested("ANSI Z535.2-2011: what printed page is Table B1 on?", ["N-00001"]) == [("N-00001", 39)]
+
+
 def test_explicit_pdf_page_is_a_filtered_address(lib):
     stats = {}
     res = lib.search("В тестовом стандарте о дебите скважин: что сказано на PDF-странице 2?", dense=False, stats=stats)
