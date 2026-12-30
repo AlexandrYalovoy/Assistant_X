@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 81. [Stage 81](05_Results/STAGE-81-RELEASE-READINESS.md) records candidate v10 as ready for the maintainer's decision: 10/10 complete answers and independent grades, 7/7 hits, 3/3 negative clearance and zero content errors. The full 30-question series was not run, so no strict release is authorized. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` metadata conflict remain explicit.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 82. [Stage 82](05_Results/STAGE-82-RELEASE-0-9-1.md) prepares bugfix release `0.9.1`: release preflight passes 2,695 tests and commit `2936d9a` is ready for merge and push approval. Reduced independent acceptance of ten cases passes. The full 30-question series was not run; the stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain documented.
 
 | Section | Contents |
 | --- | --- |

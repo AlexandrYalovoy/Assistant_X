@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 81
+# Improvement plan after stage 82
+
+## Obtain merge and push approval for release 0.9.1
+
+[Stage 82](../05_Results/STAGE-82-RELEASE-0-9-1.md) records release `0.9.1` and successful preflight: 2,695 passed, 3 skipped, 11 deselected. Commit `2936d9a` is ready for review. With explicit maintainer approval, merge into `main`, create annotated tag `v0.9.1`, then push separately to GitHub `origin`, GitFlic `gitflic` and GitVerse `gitverse`, verifying each result. A partial push is not complete. The full 30-question series and stage-60 visual no-go remain release limitations.
 
 ## Decide on a release based on reduced evidence
 

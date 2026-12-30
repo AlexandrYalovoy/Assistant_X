@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 81
+# Audit findings through stage 82
+
+## Release 0.9.1 is prepared and passes preflight
+
+[Stage 82](../05_Results/STAGE-82-RELEASE-0-9-1.md) confirms `assistant_x.__version__` and `assistant-x --version` 0.9.1, with consistent changelog, `SECURITY`, README and generated files. `release_check.py --fast --allow-dirty` completes **2,695 passed, 3 skipped, 11 deselected**. Commit `2936d9a` contains 19 files and is ready for merge and push approval. Reduced independent acceptance passes; the full 30-question series was not run. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain documented.
 
 ## Candidate is ready for a maintainer decision, not a strict release
 

@@ -1,6 +1,10 @@
 [English](README.md) | Русский
 
-# Выводы аудита по итогам этапа 81
+# Выводы аудита по итогам этапа 82
+
+## Release 0.9.1 подготовлен и прошёл preflight
+
+[Этап 82](../05_Results/STAGE-82-RELEASE-0-9-1.ru.md) подтверждает `assistant_x.__version__` и `assistant-x --version` 0.9.1, согласованность changelog, `SECURITY`, README и generated files. `release_check.py --fast --allow-dirty` завершился **2 695 passed, 3 skipped, 11 deselected**. Коммит `2936d9a` содержит 19 файлов и готов к подтверждению merge и push. Сокращённая независимая приёмка 10 пройдена, полная серия из 30 не запускалась. Визуальный `no-go` этапа 60, пустой `mcpServerNames` и конфликт `printed_page` сохранены в release notes.
 
 ## Кандидат готов к решению владельца, но не к строгому релизу
 

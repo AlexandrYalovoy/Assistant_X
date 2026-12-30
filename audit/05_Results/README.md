@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 82 · Preparing release 0.9.1
+
+The [stage 82 report](STAGE-82-RELEASE-0-9-1.md) confirms release `0.9.1`: preflight completes 2,695 passed, 3 skipped, 11 deselected. Commit `2936d9a` contains 19 files and is ready for merge and push approval. Reduced acceptance of ten cases passes; the full 30-question series was not run. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain documented.
+
 ## Stage 81 · Release readiness after reduced acceptance
 
 The [stage 81 report](STAGE-81-RELEASE-READINESS.md) records candidate v10 as ready for the maintainer's decision: 10/10 complete answers and independent grades, 7/7 hits, 3/3 negative clearance, 10/10 modes and zero content errors. The full 30-question series was not run, so no strict release is authorized. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain explicit.
