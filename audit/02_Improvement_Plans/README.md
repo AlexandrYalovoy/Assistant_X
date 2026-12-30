@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 78
+# Improvement plan after stage 79
+
+## Close the citation-content defect before a release decision
+
+[Stage 79](../05_Results/STAGE-79-REDUCED10.md) confirms machine acceptance for ten cases, but reduced acceptance fails on the case-9 printed-page assertion of 17 instead of 18. First address printed-page identity and finished-answer verification; do not start the full 30-question series merely to prove the already established no-go. Retry case 9 or launch new model series only by maintainer decision. No push, publication or operating rebuild is authorized.
 
 ## Decide on the full 30-question series after the successful pilot
 

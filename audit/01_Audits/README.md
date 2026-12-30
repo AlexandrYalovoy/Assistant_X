@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 78
+# Audit findings through stage 79
+
+## Reduced acceptance fails on the case-9 citation
+
+[Stage 79](../05_Results/STAGE-79-REDUCED10.md) completes ten answers and ten independent grades. Machine gates pass: 7/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 7/7 `--check-answer` and zero external transitions. Every answer is complete, but the case-9 grader confirms a false printed-page assertion: 17 instead of 18. Other content errors are zero. Reduced and full release gates fail; no answers were retried.
 
 ## The v10 pilot passes completely
 

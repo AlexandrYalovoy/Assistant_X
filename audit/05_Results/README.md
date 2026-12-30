@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 79 · Reduced ten-case acceptance
+
+The [stage 79 report](STAGE-79-REDUCED10.md) completes ten answers and ten independent grades. Machine gates pass: 7/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes and 7/7 `--check-answer`. Every answer is complete, but the case-9 grader confirms printed page 17 instead of 18. Reduced acceptance fails; the full 30-question gate was not evaluated.
+
 ## Stage 78 · Successful v10 pilot
 
 The [stage 78 report](STAGE-78-V10-PILOT.md) confirms the complete pilot: 5/5 complete answers and independent grades, 4/4 candidate and delivered hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer`, and zero external transitions or content errors. Installed `0.1.0+local.20261231-004900` is confirmed. The full 30-question release gate remains a separate maintainer decision.

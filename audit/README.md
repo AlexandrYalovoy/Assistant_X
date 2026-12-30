@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 78. [Stage 78](05_Results/STAGE-78-V10-PILOT.md) passes the complete v10 pilot: 5/5 complete answers and independent grades, 4/4 candidate and delivered hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer`, and zero external transitions or content errors. Installed `0.1.0+local.20261231-004900` is confirmed. The full 30-question series remains a mandatory release gate and a separate maintainer decision.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 79. [Stage 79](05_Results/STAGE-79-REDUCED10.md) completes ten answers and ten independent grades: machine gates pass with 7/7 candidate/delivered hits, 3/3 negative clearance and 10/10 modes, but reduced acceptance fails on the case-9 citation's wrong printed page. The full 30-question gate was not evaluated; no release is authorized.
 
 | Section | Contents |
 | --- | --- |
