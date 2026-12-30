@@ -4,6 +4,7 @@
 
     assistant-x context "question" [--mode fast|balanced|deep] [--k N] [--pages N] [--max-chars N]
     assistant-x context "question" --code N-00001 --section N
+    assistant-x context "finished answer" --check-answer
 
 One local command searches, reads the best full pages and returns compact JSON: matches without duplicated full text,
 page bodies with ready citations, source quality and search notes. balanced is the default; deep allows more pages.
@@ -960,6 +961,7 @@ def attach_requested_images(result, query, folder):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="assistant-x context", description=__doc__.split("\n\n")[0])
     ap.add_argument("query")
+    ap.add_argument("--check-answer", action="store_true", help="verify this finished answer instead of searching")
     ap.add_argument("--mode", choices=tuple(MODES), default="balanced")
     ap.add_argument("--k", type=int)
     ap.add_argument("--pages", type=int)
@@ -978,12 +980,17 @@ def main(argv=None):
     noise = io.StringIO()
     try:
         with contextlib.redirect_stderr(noise):  # model INFO/progress is not answer context and must not reach an agent
-            out = (
-                build_complete(a.query, mode=a.mode, sections=a.sections, codes=a.codes)
-                if (a.k, a.pages, a.max_chars) == (None, None, None)
-                else build(a.query, k, pages, max_chars, a.sections, a.codes)
-            )
-            out = attach_requested_images(out, a.query, env.get("CONTEXT_IMAGE_DIR"))
+            if a.check_answer:
+                from assistant_x.server.mcp_server import verify_answer
+
+                out = verify_answer(a.query)
+            else:
+                out = (
+                    build_complete(a.query, mode=a.mode, sections=a.sections, codes=a.codes)
+                    if (a.k, a.pages, a.max_chars) == (None, None, None)
+                    else build(a.query, k, pages, max_chars, a.sections, a.codes)
+                )
+                out = attach_requested_images(out, a.query, env.get("CONTEXT_IMAGE_DIR"))
     except Exception:
         sys.stderr.write(noise.getvalue()[-4000:])
         raise

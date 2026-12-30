@@ -439,6 +439,14 @@ def test_short_title_requires_exact_quoting():
     assert not source_title_in_query("В документе «Адсорбционные процессы»", "Другой документ")
 
 
+def test_context_can_verify_a_finished_answer(monkeypatch, capsys):
+    from assistant_x.server import mcp_server
+
+    monkeypatch.setattr(mcp_server, "verify_answer", lambda answer: {"ok": False, "draft": answer})
+    assert context.main(["draft with an unsupported date", "--check-answer"]) == 0
+    assert json.loads(capsys.readouterr().out) == {"ok": False, "draft": "draft with an unsupported date"}
+
+
 def test_validity_notice_is_limited_to_the_page_header():
     from assistant_x.search.evidence import validity_notice
 
