@@ -625,15 +625,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         if not confirmed:
             if page_rows:
                 evidence_status = "leads_only"
-            contract.update(
-                next_action="verify_original_or_report_missing",
-                answer_policy={
-                    "requested_value_allowed": False,
-                    "requested_target_citation_allowed": False,
-                    "further_search_allowed": False,
-                    "allowed_actions": ["read_original", "abstain"],
-                },
-            )
+            contract.update(next_action="verify_original_or_report_missing")
             if drawing_ref and not drawing_seen:
                 contract["stop_reason"] = "requested_drawing_not_confirmed"
             else:

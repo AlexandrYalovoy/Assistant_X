@@ -298,12 +298,6 @@ def test_unconfirmed_requested_table_is_explicitly_leads_only(lib, monkeypatch):
     assert out["requested_object_status"] == "not_confirmed"
     assert out["next_action"] == "verify_original_or_report_missing"
     assert out["stop_reason"] == "requested_caption_not_confirmed"
-    assert out["answer_policy"] == {
-        "requested_value_allowed": False,
-        "requested_target_citation_allowed": False,
-        "further_search_allowed": False,
-        "allowed_actions": ["read_original", "abstain"],
-    }
     assert len(out["pages"]) == 1
 
 
