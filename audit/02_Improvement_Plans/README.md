@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 69
+# Improvement plan after stage 70
 
-## Prevent prose substitution for an unconfirmed named table
+## Verify the combined corrections in one targeted series
 
-[Stage 69](../05_Results/STAGE-69-FOCUSED-CLEARANCE.md) corrects printed Table B1 retrieval and named-cover substitution and restores the actual 16/16 modes, 7/8 delivered hits and 6/8 negative clearance. Case 18 remains the sole live failure: the model uses adjacent prose after additional searches despite the terminal lead status. Next address source-scoped abstention rather than adding another prompt field. Do not rerun a full series until that focused behavior passes; no Update, operating rebuild or merge into `main` is authorized.
+[Stage 70](../05_Results/STAGE-70-NAMED-SOURCE-ABSTENTION.md) closes the remaining case 18 with direct and independent live evidence. Preserve `evidence_target`, printed-table lookup, named-cover rejection and named-source abstention. When the budget permits, rerun the same-version targeted series and recalculate candidate/delivered hits, negative clearance, mode confirmation and answer completeness. Do not install, register or publish a candidate before that series and a subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

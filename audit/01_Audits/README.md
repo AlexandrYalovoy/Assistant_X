@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 69
+# Audit findings through stage 70
+
+## Named-source abstention removes the prose-substitution path
+
+[Stage 70](../05_Results/STAGE-70-NAMED-SOURCE-ABSTENTION.md) returns `no_pages` and empty `matches` when a named source lacks the requested table. The model no longer receives another document or lead for later prose substitution. Direct case 18 and one independent live grade pass; combined acceptance still requires a new series.
 
 ## Focused fixes do not resolve the unconfirmed-table answer
 

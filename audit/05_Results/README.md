@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 70 · Named-source abstention
+
+The [stage 70 report](STAGE-70-NAMED-SOURCE-ABSTENTION.md) resolves case 18: an unconfirmed table in a named source now yields `no_pages` and empty `matches`, preventing prose substitution. Direct checks pass 50 tests, and the live answer plus independent grader confirm complete abstention without a forbidden citation. No full series or Update is authorized.
+
 ## Stage 69 · Focused delivery and clearance review
 
 The [stage 69 report](STAGE-69-FOCUSED-CLEARANCE.md) corrects the series measurement to 16/16 modes, 7/8 delivered hits and 6/8 negative clearance. It also fixes printed Table B1 retrieval and named-cover substitution with 74 and 49 focused tests. Case 18 fails again; the ineffective answer policy was removed. No full series or Update is authorized.

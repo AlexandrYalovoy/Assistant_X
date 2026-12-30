@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 69. [Stage 69](05_Results/STAGE-69-FOCUSED-CLEARANCE.md) restores the original series metrics to 16/16 modes, 7/8 delivered hits and 6/8 negative clearance, then corrects printed Table B1 retrieval and named-cover substitution. Case 18 still fails after one live retry; the ineffective answer policy was withdrawn. No full series, Update or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 70. [Stage 70](05_Results/STAGE-70-NAMED-SOURCE-ABSTENTION.md) resolves the remaining case 18 by returning `no_pages` and empty `matches` when a named source lacks the requested table. Direct checks and one independent live grade confirm appropriate abstention without a forbidden citation. The combined series remains untested; no Update or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |
