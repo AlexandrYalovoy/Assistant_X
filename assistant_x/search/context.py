@@ -72,6 +72,28 @@ def mark_named_title_scope(query, pages, matches):
     return families
 
 
+def formal_record_contract(result):
+    """Bind original reading and citation to the formal record selected by retrieval."""
+    target = (result.get("search") or {}).get("formal_record_target")
+    if not target:
+        return result
+    page = next((p for p in result.get("pages") or [] if [p["code"], p["pdf_page"]] == target), None)
+    if page:
+        result["evidence_target"] = {
+            "code": page["code"],
+            "pdf_page": page["pdf_page"],
+            "role": "formal_incident_record",
+            "citation": page["citation"],
+            "original_required": True,
+            "citation_required": True,
+            "instruction": (
+                "Read this exact original page and cite this exact PDF page. Do not substitute a repeated header, "
+                "a narrative page or another page with the same value."
+            ),
+        }
+    return result
+
+
 def apply_unverified_contract(result):
     """Mark pages with unverified GPU transcripts as leads without hiding their content."""
     pages = result.get("pages") or []
@@ -624,7 +646,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         **({"coverage": coverage} if coverage else {}),
         **contract,
     }
-    return apply_unverified_contract(result)
+    return apply_unverified_contract(formal_record_contract(result))
 
 
 def evidence_role(doc_type):

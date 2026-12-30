@@ -72,3 +72,21 @@ def test_formal_record_survives_agreed_page_merge(lib, monkeypatch):
     monkeypatch.setattr(lib, "search", without_formal_record)
     result = mcp_server.find_fragments("What is the incident date for Well 1H-9?", 2, {})
     assert [row["page"] for row in result] == [6, 29]
+
+
+def test_formal_record_target_survives_agent_context():
+    from assistant_x.search.context import for_agent, formal_record_contract
+
+    page = dict(code="P-00579", pdf_page=29, citation="[P-00579, PDF 29]", text="Incident Date", title="Report")
+    result = {
+        "search": {"formal_record_target": ["P-00579", 29]},
+        "pages": [page],
+        "matches": [],
+    }
+    out = formal_record_contract(result)
+    target = out["evidence_target"]
+    assert target["citation"] == "[P-00579, PDF 29]"
+    assert target["original_required"] and target["citation_required"]
+    assert "Do not substitute" in target["instruction"]
+    assert for_agent(out)["evidence_target"] == target
+    assert "evidence_target" not in formal_record_contract({"pages": [], "matches": []})

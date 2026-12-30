@@ -874,6 +874,7 @@ class Library:
                 rows.update(self._search_rows([i for i in formal if i not in rows]))
                 order = formal + [i for i in order if i not in formal]
                 stats["formal_record"] = len(formal)
+                stats["formal_record_target"] = [rows[formal[0]]["code"], rows[formal[0]]["page"]]
         if (
             selective
             and review_path
