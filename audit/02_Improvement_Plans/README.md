@@ -2,9 +2,9 @@ English | [Русский](README.ru.md)
 
 # Improvement plan after stage 68
 
-## Confirm the evidence target across the targeted series
+## Correct clearance and mode delivery before another series
 
-[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) passes one live pilot with PDF 29 preserved through delivery, original reading and citation. When the budget permits, run the same-version targeted series with mandatory `evidence_target`, deterministic target-citation checks and independent content grading. Do not install, register or publish a candidate before that series and a subsequent full 30-question acceptance. Preserve the stage-67 no-loss result; do not rebuild the operating library or merge into `main`.
+[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) proves the formal target contract, but its targeted series fails at 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes, with case 18 incomplete. Preserve `evidence_target`; next isolate the three negative-clearance failures, four unconfirmed modes and three positive delivery misses with small focused checks before any new series. Do not install, register or publish a candidate, rebuild the operating library or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

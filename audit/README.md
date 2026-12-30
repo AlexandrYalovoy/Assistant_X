@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 68. [Stage 68](05_Results/STAGE-68-EVIDENCE-TARGET.md) adds a machine-readable formal evidence target and passes one live pilot with PDF 29 as candidate, delivered page, opened original and citation. Full-series acceptance remains open; no installed update or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 68. [Stage 68](05_Results/STAGE-68-EVIDENCE-TARGET.md) preserves formal PDF 29 and completes 15/16 targeted answers with zero false or unconfirmed claims, but fails the series at 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes. No Update, new 30-question series or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |

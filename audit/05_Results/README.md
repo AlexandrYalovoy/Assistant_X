@@ -4,7 +4,7 @@ English | [Русский](README.ru.md)
 
 ## Stage 68 · Formal-record evidence target
 
-The [stage 68 report](STAGE-68-EVIDENCE-TARGET.md) adds `evidence_target` and passes 48 focused tests plus one live pilot: PDF 29 is the first candidate, delivered page, opened original and citation, independently graded complete. No full panels or series were run; Update and an operating rebuild remain unauthorized.
+The [stage 68 report](STAGE-68-EVIDENCE-TARGET.md) adds `evidence_target` and passes the formal pilot, but the targeted series fails: 15/16 complete, 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes. False, missed and unconfirmed claims are zero; original-reading compliance is 16/16. No Update, new 30-question series or operating rebuild is authorized.
 
 ## Stage 67 · Formal-record retrieval correction
 

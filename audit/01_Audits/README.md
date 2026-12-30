@@ -2,9 +2,9 @@ English | [Русский](README.ru.md)
 
 # Audit findings through stage 68
 
-## A machine-readable evidence target preserves citation identity in one pilot
+## The evidence target works, but other targeted gates fail
 
-[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) adds the exact formal page and mandatory original/citation fields to the context. The live answer now opens and cites PDF 29, and both independent grading and the deterministic identity check pass. Evidence is limited to one pilot and 48 focused tests; no full-series or release claim is made.
+[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) preserves formal PDF 29 through original reading and citation. The targeted series completes 15/16 with zero false, missed or unconfirmed claims and zero original-reading violations, but fails at 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes. Case 18 is incomplete; no Update or new full series is authorized.
 
 ## Retrieval success does not ensure formal-citation identity
 
