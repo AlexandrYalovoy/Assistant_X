@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 75. [Stage 75](05_Results/STAGE-75-V9-UPDATE.md) confirms the v9 Update by version and four hashes, but the reduced ten-case targeted acceptance fails: 10/10 complete answers, 2/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 2/7 mandatory checks, one false assertion and one original-reading violation. The maintainer skipped the full 30-question series to conserve quota; no operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 76. [Stage 76](05_Results/STAGE-76-INSTALLED-ROUTE-REVIEW.md) localizes the v9 divergence: registry and installed files are correct, but the active skill index is absent in 10/10 conversations and v9 rules are absent from system context. Workspace contamination, two deep PDF-1 misses and one residual false assertion are independently confirmed. The next gate is activation preflight and a clean small pilot; product code and the operating library remain unchanged.
 
 | Section | Contents |
 | --- | --- |

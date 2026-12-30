@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 75
+# Audit findings through stage 76
+
+## The v9 divergence is localized to activation desynchronization and harness defects
+
+[Stage 76](../05_Results/STAGE-76-INSTALLED-ROUTE-REVIEW.md) uses no new model conversations and confirms that the post-Update registry declares the skill and system prompt, while the active index omits Assistant X in 10/10 cases and v9 rules are absent from system context. Stage 74 has both in 8/8 shared cases. Nine bare commands fail with exit 127 and two cases use the web. Old JSON explains case-6 PDF 6; audit history explains case-24 checks. Independently, deep first-pair misses remain for PDF 1 in cases 24/27 and case 18 has a false assertion despite manually read rules. Activation preflight and a clean harness come before further prompt iterations.
 
 ## The Update is confirmed, but reduced targeted acceptance fails
 

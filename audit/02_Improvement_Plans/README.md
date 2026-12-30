@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 75
+# Improvement plan after stage 76
+
+## Activation preflight first, then a clean small pilot
+
+[Stage 76](../05_Results/STAGE-76-INSTALLED-ROUTE-REVIEW.md) confirms registry-to-active-skill-index desynchronization after Update. Through a maintainer-supported reload/restart, verify `assistant-x:assistant-x` in the active index and v9 rules in system context before sending a blind question. Review the empty `mcpServerNames` separately. Run every case in a clean workspace without old JSON or audit history, injecting only the assigned mode. Before the live pilot, use search-only controls for PDF 29 and PDF 1 in cases 24/27. With maintainer approval, then run cases `6, 7, 18, 24, 27` with independent grades and zero content errors; the full 30-question series is the next separate gate. Do not change product code or the operating library before a reproduced defect.
 
 ## Diagnose the installed-v9 divergence before another series
 

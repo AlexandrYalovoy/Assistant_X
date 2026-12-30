@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 76 · Installed-v9 route review
+
+The [stage 76 report](STAGE-76-INSTALLED-ROUTE-REVIEW.md) localizes registry-to-active-skill-index desynchronization without new model conversations: v9 rules are absent from system context in 10/10 cases. It independently confirms nine bare-command failures, two external transitions, workspace contamination, deep PDF-1 misses in cases 24/27 and the residual case-18 false assertion. Next are activation preflight and a clean small pilot; the independent review validation passes.
+
 ## Stage 75 · v9 Update and reduced targeted acceptance
 
 The [stage 75 report](STAGE-75-V9-UPDATE.md) confirms the installed version and four hashes but rejects the ten-case targeted gate: 10/10 complete answers, 2/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 2/7 `--check-answer` coverage, one false assertion and one original-reading violation. Independent validation passes without errors. The full 30-question series was skipped to conserve quota.
