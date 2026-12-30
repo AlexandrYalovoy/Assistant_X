@@ -4,7 +4,7 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
-## 0.9.1 — unreleased
+## 0.9.1 — 2026-12-31
 
 - Explicit title-block pages keep their assigned priority when strong direct methods are reranked. Deep sheet-count questions now deliver PDF 1 in the first pair instead of displacing it with a neighbouring calculation.
 - The fallback answer verifier accepts `--check-answer` through the existing context command, and the Kimi Work skill description is quoted YAML so the updated plugin loads correctly after installation.
