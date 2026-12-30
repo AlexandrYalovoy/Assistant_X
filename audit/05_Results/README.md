@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 75 · v9 Update and reduced targeted acceptance
+
+The [stage 75 report](STAGE-75-V9-UPDATE.md) confirms the installed version and four hashes but rejects the ten-case targeted gate: 10/10 complete answers, 2/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 2/7 `--check-answer` coverage, one false assertion and one original-reading violation. Independent validation passes without errors. The full 30-question series was skipped to conserve quota.
+
 ## Stage 74 · Verified targeted series v9
 
 The [stage 74 report](STAGE-74-VERIFIED-SERIES.md) passes the complete targeted series: 16/16 answers, 8/8 candidate and delivered hits, 8/8 negative clearance and 16/16 modes, with zero false, unconfirmed or original-reading failures. All eight positive answers used `--check-answer` twice. One case-22 grading correction is documented separately. The next gates are the maintainer's Update and a new 30-question series.

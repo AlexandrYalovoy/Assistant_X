@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 74
+# Improvement plan after stage 75
+
+## Diagnose the installed-v9 divergence before another series
+
+[Stage 75](../05_Results/STAGE-75-V9-UPDATE.md) confirms the Update but rejects the ten-case targeted gate: 2/7 candidate and delivered hits, 2/7 mandatory checks, two external transitions, one false assertion and one original-reading violation. First use saved records to establish why this route diverges from stage 74 without creating new model conversations. Then propose a focused correction and repeat targeted acceptance; the full 30-question series remains required after a separate maintainer decision. No operating rebuild or merge into `main` is authorized.
 
 ## Perform the authorized Update, then a fresh full acceptance
 

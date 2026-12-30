@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 74. [Stage 74](05_Results/STAGE-74-VERIFIED-SERIES.md) passes the complete targeted series: 16/16 answers, 8/8 candidate and delivered hits, 8/8 negative clearance, 16/16 modes and zero false, unconfirmed or original-reading failures after one documented adjudication. The next gates are the maintainer's Update and a new full 30-question series; no operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 75. [Stage 75](05_Results/STAGE-75-V9-UPDATE.md) confirms the v9 Update by version and four hashes, but the reduced ten-case targeted acceptance fails: 10/10 complete answers, 2/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 2/7 mandatory checks, one false assertion and one original-reading violation. The maintainer skipped the full 30-question series to conserve quota; no operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |

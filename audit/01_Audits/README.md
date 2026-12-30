@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 74
+# Audit findings through stage 75
+
+## The Update is confirmed, but reduced targeted acceptance fails
+
+[Stage 75](../05_Results/STAGE-75-V9-UPDATE.md) confirms installed version `0.1.0+local.20261230-221441` and four SHA-256 matches with the source. All ten fresh answers and ten independent grades completed, with 10/10 complete answers. However, candidate and delivered hits are only 2/7, `--check-answer` is used in 2/7 positive cases, external web appears twice and the formal record fails. Negative clearance is 3/3 and modes are 10/10; independent grades find one false assertion and one original-reading violation, with zero missed contradictions or unconfirmed values. The full 30-question gate was not evaluated.
 
 ## The verified targeted series passes every gate
 
