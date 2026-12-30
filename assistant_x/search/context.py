@@ -94,6 +94,65 @@ def formal_record_contract(result):
     return result
 
 
+def source_title_in_query(query, title):
+    """Accept long titles normally and short titles only as an exact quoted source name."""
+    if title_in_query(query, title):
+        return True
+    key = " ".join((title or "").casefold().split())
+    if len(key.split()) < 2:
+        return False
+    quoted = any(
+        key == " ".join(part.casefold().split())
+        for match in re.findall(r'«([^»\n]+)»|“([^”\n]+)”|"([^"\n]+)"', query)
+        for part in match
+        if part
+    )
+    if quoted:
+        return True
+    marked = re.search(
+        r"(?:\u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442\w*|\u043e\u0442\u0447\u0451\u0442\w*|"
+        r"\u043a\u043d\u0438\u0433\w*|document|report|book)\s+([^,;:]+)",
+        query,
+        re.I,
+    )
+    return bool(marked and key == " ".join(marked.group(1).casefold().split()))
+
+
+def named_title_families(query, lib):
+    """Find exact document titles even when the current candidate pool omitted the named source."""
+    return {
+        row[0][:7] for row in lib.con.execute("SELECT code,title FROM docs") if source_title_in_query(query, row[1] or "")
+    }
+
+
+def apply_named_table_abstention(result, families, table_seen):
+    """Do not turn another document or later prose into a missing table in an explicitly named source."""
+    if not families or table_seen:
+        return result
+    conflicts = set()
+    for row in [*(result.get("pages") or []), *(result.get("matches") or [])]:
+        if row.get("code", "")[:7] not in families:
+            row["source_check"] = "named_title_mismatch"
+            conflicts.add((row.get("code"), row.get("pdf_page") or row.get("page")))
+    result.update(
+        pages=[],
+        matches=[],
+        evidence_status="no_pages",
+        requested_object_status="no_pages",
+        source_scope="named_title",
+        source_scope_conflicts=len(conflicts),
+        next_action="verify_original_or_report_missing",
+        stop_reason="requested_caption_not_confirmed",
+    )
+    result["notes"] = [
+        note for note in result.get("notes", []) if not note.startswith("Matches found, but no supporting page text")
+    ]
+    result["notes"].append(
+        "The named source has no confirmed requested table. Other documents and later prose are out of scope."
+    )
+    return result
+
+
 def apply_unverified_contract(result):
     """Mark pages with unverified GPU transcripts as leads without hiding their content."""
     pages = result.get("pages") or []
@@ -494,6 +553,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         notes_title = "The query contains an exact document title. Other document families are out of scope; do not transfer their values."
     else:
         notes_title = ""
+    if table_ref and not named_families:
+        named_families = named_title_families(query, m.lib())
     if table_ref and named_families:
         table_seen = any(
             page.get("requested_caption_status") == "present" and page["code"][:7] in named_families for page in page_rows
@@ -656,6 +717,8 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
         **({"coverage": coverage} if coverage else {}),
         **contract,
     }
+    if table_ref:
+        result = apply_named_table_abstention(result, named_families, table_seen)
     return apply_unverified_contract(formal_record_contract(result))
 
 

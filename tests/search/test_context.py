@@ -425,11 +425,18 @@ def test_exact_named_title_blocks_confirmation_from_another_document(lib, monkey
     )
     out = context.build(f"Show Table 51 in {title}")
     assert out["source_scope"] == "named_title" and out["source_scope_conflicts"] == 1
-    other = next(page for page in out["pages"] if page["code"] == "B")
-    assert other["source_check"] == "named_title_mismatch"
-    assert "named_source_mismatch" in other["risks"]
-    assert out["evidence_status"] == "leads_only"
-    assert out["requested_object_status"] == "not_confirmed"
+    assert out["evidence_status"] == "no_pages"
+    assert out["requested_object_status"] == "no_pages"
+    assert not out["pages"] and not out["matches"]
+
+
+def test_short_title_requires_exact_quoting():
+    from assistant_x.search.context import source_title_in_query
+
+    assert source_title_in_query("В документе «Адсорбционные процессы», Table 1.51", "Адсорбционные процессы")
+    assert source_title_in_query("В документе Адсорбционные процессы, Table 1.51", "Адсорбционные процессы")
+    assert not source_title_in_query("Адсорбционные процессы, Table 1.51", "Адсорбционные процессы")
+    assert not source_title_in_query("В документе «Адсорбционные процессы»", "Другой документ")
 
 
 def test_validity_notice_is_limited_to_the_page_header():
