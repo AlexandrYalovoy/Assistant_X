@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 71. [Stage 71](05_Results/STAGE-71-COMBINED-ACCEPTANCE.md) achieves 16/16 complete answers, 8/8 delivered hits, 8/8 negative clearance and 16/16 confirmed modes with zero original-reading violations. Acceptance still fails on an unconfirmed edition date in case 1 and a false description of the original in case 22. No Update, new 30-question series or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 72. [Stage 72](05_Results/STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects the narrow v8 final-answer instructions: case 1 loses its library-backed answer and neither pilot opens an original. Stage 71 remains the best retrieval result; further prompt iterations are stopped. No Update, new full series or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |

@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 72 · Final-answer contract v8
+
+The [stage 72 report](STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects v8 after only two pilots: case 1 loses the confirmed answer, and neither case opens an original. No grader was needed because the pilot already fails. Stage 71 remains the best retrieval result; further prompt iterations are stopped and no Update is authorized.
+
 ## Stage 71 · Combined targeted acceptance
 
 The [stage 71 report](STAGE-71-COMBINED-ACCEPTANCE.md) achieves 16/16 complete answers, 8/8 candidate and delivered hits, 8/8 negative clearance and 16/16 confirmed modes. The formal PDF 29 case passes and original-reading violations are zero. Acceptance fails only on the case-1 unconfirmed edition date and case-22 false description of the original. No Update or new full series is authorized.

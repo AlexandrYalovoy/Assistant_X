@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 71
+# Audit findings through stage 72
+
+## Additional final-answer instructions are not a reliable correction
+
+[Stage 72](../05_Results/STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects v8: two narrow rules against unsupported edition dates and descriptions of another original lead to no library-backed answer in case 1, with no original opened in either pilot. Stage 71's retrieval gains must be preserved; further prompt iterations are not justified.
 
 ## Retrieval gates pass, but two content errors remain
 

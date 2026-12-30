@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 71
+# Improvement plan after stage 72
 
-## Remove the last two content failures without weakening retrieval
+## Replace prompt patches with reliable final-answer verification
 
-[Stage 71](../05_Results/STAGE-71-COMBINED-ACCEPTANCE.md) passes all machine retrieval gates and completes 16/16 answers. Next isolate case 1's unsupported edition date and case 22's false description of the opened original with focused evidence checks only. Preserve 8/8 delivered hits, 8/8 negative clearance, 16/16 confirmed modes and zero original-reading violations. Do not install, register or publish a candidate before a clean targeted repeat and subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
+[Stage 72](../05_Results/STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects v8 after case 1 loses its confirmed answer and neither pilot opens an original. Stop prompt iteration. Preserve stage 71's 8/8 hits, 8/8 negative clearance and 16/16 modes. Next make fallback execution and final verification against returned evidence reliable, including unsupported edition dates and descriptions of another source. Do not install, register or publish a candidate, rebuild the operating library or merge into `main` before a clean targeted repeat and full 30-question acceptance.
 
 ## Make original-image invocation reliable before any update
 
