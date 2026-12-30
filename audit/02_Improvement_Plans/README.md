@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 73
+# Improvement plan after stage 74
 
-## Verify mandatory answer checks across the targeted series
+## Perform the authorized Update, then a fresh full acceptance
 
-[Stage 73](../05_Results/STAGE-73-ANSWER-VERIFICATION.md) closes the last two content errors with fallback `--check-answer` and independent grades. Next repeat the same-version targeted series with mandatory positive-draft verification, preserving 8/8 delivered hits, 8/8 negative clearance and 16/16 confirmed modes. Do not install, register or publish a candidate before a clean repeat and subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
+[Stage 74](../05_Results/STAGE-74-VERIFIED-SERIES.md) passes every targeted gate with 16/16 answers, 8/8 hits, 8/8 negative clearance and zero false, unconfirmed or original-reading failures. Next request explicit maintainer authorization for the normal v9 Update, then run a new full 30-question series without reusing answers. Do not register, publish or install before that authorization; no operating rebuild or merge into `main` is authorized.
 
 ## Make original-image invocation reliable before any update
 

@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 74 · Verified targeted series v9
+
+The [stage 74 report](STAGE-74-VERIFIED-SERIES.md) passes the complete targeted series: 16/16 answers, 8/8 candidate and delivered hits, 8/8 negative clearance and 16/16 modes, with zero false, unconfirmed or original-reading failures. All eight positive answers used `--check-answer` twice. One case-22 grading correction is documented separately. The next gates are the maintainer's Update and a new 30-question series.
+
 ## Stage 73 · Mandatory final-answer verification
 
 The [stage 73 report](STAGE-73-ANSWER-VERIFICATION.md) adds `--check-answer` to the existing fallback and passes 73 focused tests plus both remaining live cases. Case 1 used verification twice and has no unsupported edition date; case 22 appropriately abstains. Both independent grades are complete with zero false or unconfirmed claims. No full series or Update is authorized.

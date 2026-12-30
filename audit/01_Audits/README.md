@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 73
+# Audit findings through stage 74
+
+## The verified targeted series passes every gate
+
+[Stage 74](../05_Results/STAGE-74-VERIFIED-SERIES.md) completes 16/16 answers with 8/8 candidate and delivered hits, 8/8 negative clearance and 16/16 confirmed modes. All positive drafts used `--check-answer` twice. One adjudication corrects the case-22 grader error without changing the answer. Full release acceptance still requires the maintainer's Update and 30 fresh questions.
 
 ## Mandatory draft verification closes the last two content errors
 
