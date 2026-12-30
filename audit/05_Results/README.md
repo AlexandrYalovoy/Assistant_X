@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 71 · Combined targeted acceptance
+
+The [stage 71 report](STAGE-71-COMBINED-ACCEPTANCE.md) achieves 16/16 complete answers, 8/8 candidate and delivered hits, 8/8 negative clearance and 16/16 confirmed modes. The formal PDF 29 case passes and original-reading violations are zero. Acceptance fails only on the case-1 unconfirmed edition date and case-22 false description of the original. No Update or new full series is authorized.
+
 ## Stage 70 · Named-source abstention
 
 The [stage 70 report](STAGE-70-NAMED-SOURCE-ABSTENTION.md) resolves case 18: an unconfirmed table in a named source now yields `no_pages` and empty `matches`, preventing prose substitution. Direct checks pass 50 tests, and the live answer plus independent grader confirm complete abstention without a forbidden citation. No full series or Update is authorized.

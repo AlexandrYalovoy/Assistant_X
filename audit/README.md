@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 70. [Stage 70](05_Results/STAGE-70-NAMED-SOURCE-ABSTENTION.md) resolves the remaining case 18 by returning `no_pages` and empty `matches` when a named source lacks the requested table. Direct checks and one independent live grade confirm appropriate abstention without a forbidden citation. The combined series remains untested; no Update or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 71. [Stage 71](05_Results/STAGE-71-COMBINED-ACCEPTANCE.md) achieves 16/16 complete answers, 8/8 delivered hits, 8/8 negative clearance and 16/16 confirmed modes with zero original-reading violations. Acceptance still fails on an unconfirmed edition date in case 1 and a false description of the original in case 22. No Update, new 30-question series or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |

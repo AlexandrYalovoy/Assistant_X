@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 70
+# Improvement plan after stage 71
 
-## Verify the combined corrections in one targeted series
+## Remove the last two content failures without weakening retrieval
 
-[Stage 70](../05_Results/STAGE-70-NAMED-SOURCE-ABSTENTION.md) closes the remaining case 18 with direct and independent live evidence. Preserve `evidence_target`, printed-table lookup, named-cover rejection and named-source abstention. When the budget permits, rerun the same-version targeted series and recalculate candidate/delivered hits, negative clearance, mode confirmation and answer completeness. Do not install, register or publish a candidate before that series and a subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
+[Stage 71](../05_Results/STAGE-71-COMBINED-ACCEPTANCE.md) passes all machine retrieval gates and completes 16/16 answers. Next isolate case 1's unsupported edition date and case 22's false description of the opened original with focused evidence checks only. Preserve 8/8 delivered hits, 8/8 negative clearance, 16/16 confirmed modes and zero original-reading violations. Do not install, register or publish a candidate before a clean targeted repeat and subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

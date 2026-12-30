@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 70
+# Audit findings through stage 71
+
+## Retrieval gates pass, but two content errors remain
+
+[Stage 71](../05_Results/STAGE-71-COMBINED-ACCEPTANCE.md) achieves every machine retrieval target: 8/8 hits, 8/8 negative clearance, 16/16 modes and formal PDF 29. All 16 answers are complete with zero original-reading violations. Acceptance fails because case 1 adds an unconfirmed edition date and case 22 falsely describes visible original content.
 
 ## Named-source abstention removes the prose-substitution path
 
