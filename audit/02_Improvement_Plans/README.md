@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 68
+# Improvement plan after stage 69
 
-## Correct clearance and mode delivery before another series
+## Prevent prose substitution for an unconfirmed named table
 
-[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) proves the formal target contract, but its targeted series fails at 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes, with case 18 incomplete. Preserve `evidence_target`; next isolate the three negative-clearance failures, four unconfirmed modes and three positive delivery misses with small focused checks before any new series. Do not install, register or publish a candidate, rebuild the operating library or merge into `main`.
+[Stage 69](../05_Results/STAGE-69-FOCUSED-CLEARANCE.md) corrects printed Table B1 retrieval and named-cover substitution and restores the actual 16/16 modes, 7/8 delivered hits and 6/8 negative clearance. Case 18 remains the sole live failure: the model uses adjacent prose after additional searches despite the terminal lead status. Next address source-scoped abstention rather than adding another prompt field. Do not rerun a full series until that focused behavior passes; no Update, operating rebuild or merge into `main` is authorized.
 
 ## Make original-image invocation reliable before any update
 

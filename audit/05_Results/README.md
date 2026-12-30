@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 69 · Focused delivery and clearance review
+
+The [stage 69 report](STAGE-69-FOCUSED-CLEARANCE.md) corrects the series measurement to 16/16 modes, 7/8 delivered hits and 6/8 negative clearance. It also fixes printed Table B1 retrieval and named-cover substitution with 74 and 49 focused tests. Case 18 fails again; the ineffective answer policy was removed. No full series or Update is authorized.
+
 ## Stage 68 · Formal-record evidence target
 
 The [stage 68 report](STAGE-68-EVIDENCE-TARGET.md) adds `evidence_target` and passes the formal pilot, but the targeted series fails: 15/16 complete, 5/8 delivered hits, 5/8 negative clearance and 12/16 confirmed modes. False, missed and unconfirmed claims are zero; original-reading compliance is 16/16. No Update, new 30-question series or operating rebuild is authorized.

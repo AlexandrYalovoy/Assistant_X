@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 68
+# Audit findings through stage 69
+
+## Focused fixes do not resolve the unconfirmed-table answer
+
+[Stage 69](../05_Results/STAGE-69-FOCUSED-CLEARANCE.md) corrects measurement and two retrieval defects: printed Table B1 is now PDF 39 first, and named covers no longer substitute for a missing table. Case 18 still produces the forbidden value after additional searches despite a machine-readable prohibition. The policy was withdrawn; no overall acceptance is claimed.
 
 ## The evidence target works, but other targeted gates fail
 
