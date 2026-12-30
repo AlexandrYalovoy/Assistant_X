@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 80 · Citation identity and case-9 adjudication
+
+The [stage 80 report](STAGE-80-CITATION-IDENTITY.md) proves that PDF 18 has printed footer 17. The case-9 answer is correct; the earlier no-go was a grader error, not a product defect. Reduced acceptance passes after a separate adjudication: 10/10 complete answers, 7/7 hits, 3/3 negative clearance and zero false, unconfirmed or original-reading failures. The full 30-question gate remains mandatory.
+
 ## Stage 79 · Reduced ten-case acceptance
 
 The [stage 79 report](STAGE-79-REDUCED10.md) completes ten answers and ten independent grades. Machine gates pass: 7/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes and 7/7 `--check-answer`. Every answer is complete, but the case-9 grader confirms printed page 17 instead of 18. Reduced acceptance fails; the full 30-question gate was not evaluated.

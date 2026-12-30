@@ -80,6 +80,7 @@ DOCS = [
     "audit/05_Results/STAGE-77-ACTIVATION-PREFLIGHT.md",
     "audit/05_Results/STAGE-78-V10-PILOT.md",
     "audit/05_Results/STAGE-79-REDUCED10.md",
+    "audit/05_Results/STAGE-80-CITATION-IDENTITY.md",
     "audit/06_Archive/README.md",
 ]
 FENCE = re.compile(r"^```.*?^```", re.M | re.S)

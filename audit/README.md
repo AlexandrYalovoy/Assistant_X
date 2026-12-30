@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 79. [Stage 79](05_Results/STAGE-79-REDUCED10.md) completes ten answers and ten independent grades: machine gates pass with 7/7 candidate/delivered hits, 3/3 negative clearance and 10/10 modes, but reduced acceptance fails on the case-9 citation's wrong printed page. The full 30-question gate was not evaluated; no release is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 80. [Stage 80](05_Results/STAGE-80-CITATION-IDENTITY.md) proves that PDF 18 has printed footer 17: the case-9 answer and citation are correct and the earlier no-go was a grader error. Reduced acceptance passes after a separate adjudication without answer retries. The full 30-question release gate remains mandatory.
 
 | Section | Contents |
 | --- | --- |

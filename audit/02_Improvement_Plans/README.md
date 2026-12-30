@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 79
+# Improvement plan after stage 80
+
+## Move to the full release gate after correcting the evaluation
+
+[Stage 80](../05_Results/STAGE-80-CITATION-IDENTITY.md) removes the false no-go: PDF 18 has printed footer 17 and the citation is correct. Reduced acceptance passes without answer retries. Preserve the original grade and separate adjudication; do not use the metadata conflict as a reason for a global library change. The next mandatory gate is a full series of 30 fresh answers and 30 independent grades, resumable from saved records and stopped on any defect, by maintainer decision. No push, publication or operating rebuild is authorized.
 
 ## Close the citation-content defect before a release decision
 

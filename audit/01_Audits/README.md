@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 79
+# Audit findings through stage 80
+
+## Adjudication confirms the correct citation and reduced acceptance
+
+[Stage 80](../05_Results/STAGE-80-CITATION-IDENTITY.md) proves that PDF 18 has printed footer 17. The case-9 answer is correct; the original grader confused the PDF index with the printed page. After a separate adjudication: 10/10 complete answers, 7/7 candidate and delivered hits, 3/3 negative clearance and zero false, unconfirmed or original-reading failures. The `printed_page=18` metadata conflict is preserved separately without a global library change. The full 30-question gate remains mandatory.
 
 ## Reduced acceptance fails on the case-9 citation
 
