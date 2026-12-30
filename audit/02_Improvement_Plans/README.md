@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 76
+# Improvement plan after stage 77
+
+## Register the fixes and run a frugal live pilot
+
+[Stage 77](../05_Results/STAGE-77-ACTIVATION-PREFLIGHT.md) corrects the source YAML and deep `title_pages` priority, producing 3/3 search-only hits. Version `0.1.0+local.20261231-004900` is registered with read-back confirmation. The maintainer should perform the normal Update, then verify the active index and system rules without sending a question. If successful, run `6, 7, 18, 24, 27` sequentially in clean workspaces and stop on the first machine failure. Grader conversations start only after all five answers pass machine checks. The full 30-question series remains a separate release gate; no push, publication or operating rebuild is authorized.
 
 ## Activation preflight first, then a clean small pilot
 

@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 76
+# Audit findings through stage 77
+
+## YAML activation and deep priority are fixed locally, live pilot remains gated
+
+[Stage 77](../05_Results/STAGE-77-ACTIVATION-PREFLIGHT.md) proves the `AX: и` YAML error in the v9 source and installed copy; the previous version and corrected source are valid. Restart did not restore the skill. Version `0.1.0+local.20261231-004900` is registered, but the live pilot remains gated until the normal Update. The independent retrieval defect is fixed: explicit `title_pages` is no longer overridden by strong-boost. Search-only improves from 1/3 candidate and 2/3 delivered to 3/3 each. Context tests pass 41, related tests 33 and document/audit tests 333. The live pilot and full 30-question series remain gated.
 
 ## The v9 divergence is localized to activation desynchronization and harness defects
 

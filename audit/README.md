@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 76. [Stage 76](05_Results/STAGE-76-INSTALLED-ROUTE-REVIEW.md) localizes the v9 divergence: registry and installed files are correct, but the active skill index is absent in 10/10 conversations and v9 rules are absent from system context. Workspace contamination, two deep PDF-1 misses and one residual false assertion are independently confirmed. The next gate is activation preflight and a clean small pilot; product code and the operating library remain unchanged.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 77. [Stage 77](05_Results/STAGE-77-ACTIVATION-PREFLIGHT.md) confirms the `AX: и` YAML error in SKILL.md and corrects it in the source without editing the installed copy. Deep misses are fixed by preserving explicit `title_pages` ahead of strong-boost: search-only reaches 3/3 candidate and 3/3 delivered hits. Version `0.1.0+local.20261231-004900` is registered. Next are the maintainer's normal Update, activation preflight and a small pilot; the full 30-question series remains mandatory.
 
 | Section | Contents |
 | --- | --- |

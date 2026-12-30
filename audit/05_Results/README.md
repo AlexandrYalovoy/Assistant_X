@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 77 · Activation preflight and focused fixes
+
+The [stage 77 report](STAGE-77-ACTIVATION-PREFLIGHT.md) confirms the `AX: и` YAML error in SKILL.md and corrects the source without changing the installed copy. Preserving explicit `title_pages` ahead of strong-boost fixes the deep misses: search-only reaches 3/3 candidate and 3/3 delivered. Context tests pass 41, related tests 33 and document/audit tests 333. Version `0.1.0+local.20261231-004900` is registered; no live pilot ran before the normal Update.
+
 ## Stage 76 · Installed-v9 route review
 
 The [stage 76 report](STAGE-76-INSTALLED-ROUTE-REVIEW.md) localizes registry-to-active-skill-index desynchronization without new model conversations: v9 rules are absent from system context in 10/10 cases. It independently confirms nine bare-command failures, two external transitions, workspace contamination, deep PDF-1 misses in cases 24/27 and the residual case-18 false assertion. Next are activation preflight and a clean small pilot; the independent review validation passes.
