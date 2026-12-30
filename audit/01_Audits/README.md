@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 67
+# Audit findings through stage 68
+
+## A machine-readable evidence target preserves citation identity in one pilot
+
+[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) adds the exact formal page and mandatory original/citation fields to the context. The live answer now opens and cites PDF 29, and both independent grading and the deterministic identity check pass. Evidence is limited to one pilot and 48 focused tests; no full-series or release claim is made.
 
 ## Retrieval success does not ensure formal-citation identity
 

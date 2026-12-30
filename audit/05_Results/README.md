@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 68 · Formal-record evidence target
+
+The [stage 68 report](STAGE-68-EVIDENCE-TARGET.md) adds `evidence_target` and passes 48 focused tests plus one live pilot: PDF 29 is the first candidate, delivered page, opened original and citation, independently graded complete. No full panels or series were run; Update and an operating rebuild remain unauthorized.
+
 ## Stage 67 · Formal-record retrieval correction
 
 The [stage 67 report](STAGE-67-FORMAL-RECORD-RETRIEVAL.md) admits the retrieval correction only at the direct-search barrier: formal PDF 29 is first, all 240 preserved records have zero hit or rank losses, and full control passes 2,614 tests. The live pilot still cites PDF 6 instead of the required formal PDF 29, so the 16-case series and Update were not run. No candidate was registered, published or installed; no operating rebuild is authorized.

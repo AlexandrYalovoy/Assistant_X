@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 67
+# Improvement plan after stage 68
 
-## Bind the finished answer to the confirmed formal target
+## Confirm the evidence target across the targeted series
 
-[Stage 67](../05_Results/STAGE-67-FORMAL-RECORD-RETRIEVAL.md) proves that formal PDF 29 is now first in candidates and delivered pages, with zero losses across 240 preserved records and 2,614 passing full-control tests. The live answer nevertheless opens and cites PDF 6, so retrieval correction alone is insufficient. Next implement and test an answer-side target-selection contract that preserves the confirmed formal record through original reading and citation. Repeat the incident pilot before any 16-case series; require a deterministic target-page citation check alongside independent content grading. Do not install, register or publish a candidate, rebuild the operating library or merge into `main` before the same-version gates and a new full 30-question series.
+[Stage 68](../05_Results/STAGE-68-EVIDENCE-TARGET.md) passes one live pilot with PDF 29 preserved through delivery, original reading and citation. When the budget permits, run the same-version targeted series with mandatory `evidence_target`, deterministic target-citation checks and independent content grading. Do not install, register or publish a candidate before that series and a subsequent full 30-question acceptance. Preserve the stage-67 no-loss result; do not rebuild the operating library or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 67. [Stage 67](05_Results/STAGE-67-FORMAL-RECORD-RETRIEVAL.md) passes formal-record retrieval and all 240 preserved regression records without hit or rank losses, but its live pilot still cites PDF 6 instead of required formal PDF 29. Answer-side target selection is the next gate; no full series, installed update or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 68. [Stage 68](05_Results/STAGE-68-EVIDENCE-TARGET.md) adds a machine-readable formal evidence target and passes one live pilot with PDF 29 as candidate, delivered page, opened original and citation. Full-series acceptance remains open; no installed update or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |
