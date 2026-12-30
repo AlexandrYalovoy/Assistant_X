@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 80. [Stage 80](05_Results/STAGE-80-CITATION-IDENTITY.md) proves that PDF 18 has printed footer 17: the case-9 answer and citation are correct and the earlier no-go was a grader error. Reduced acceptance passes after a separate adjudication without answer retries. The full 30-question release gate remains mandatory.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 81. [Stage 81](05_Results/STAGE-81-RELEASE-READINESS.md) records candidate v10 as ready for the maintainer's decision: 10/10 complete answers and independent grades, 7/7 hits, 3/3 negative clearance and zero content errors. The full 30-question series was not run, so no strict release is authorized. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` metadata conflict remain explicit.
 
 | Section | Contents |
 | --- | --- |

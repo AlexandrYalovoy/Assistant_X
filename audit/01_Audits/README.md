@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 80
+# Audit findings through stage 81
+
+## Candidate is ready for a maintainer decision, not a strict release
+
+[Stage 81](../05_Results/STAGE-81-RELEASE-READINESS.md) confirms installed `0.1.0+local.20261231-004900` and reduced independent acceptance: 10/10 complete answers and grader evaluations, 7/7 candidate and delivered hits, 3/3 negative clearance, 10/10 modes, 7/7 `--check-answer` and zero false, missed, unconfirmed or original-reading failures. Formal PDF 29 passes. The full 30-question series was not run. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain explicit; no automatic release authorization exists.
 
 ## Adjudication confirms the correct citation and reduced acceptance
 

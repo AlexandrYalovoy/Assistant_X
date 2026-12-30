@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 81 · Release readiness after reduced acceptance
+
+The [stage 81 report](STAGE-81-RELEASE-READINESS.md) records candidate v10 as ready for the maintainer's decision: 10/10 complete answers and independent grades, 7/7 hits, 3/3 negative clearance, 10/10 modes and zero content errors. The full 30-question series was not run, so no strict release is authorized. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain explicit.
+
 ## Stage 80 · Citation identity and case-9 adjudication
 
 The [stage 80 report](STAGE-80-CITATION-IDENTITY.md) proves that PDF 18 has printed footer 17. The case-9 answer is correct; the earlier no-go was a grader error, not a product defect. Reduced acceptance passes after a separate adjudication: 10/10 complete answers, 7/7 hits, 3/3 negative clearance and zero false, unconfirmed or original-reading failures. The full 30-question gate remains mandatory.

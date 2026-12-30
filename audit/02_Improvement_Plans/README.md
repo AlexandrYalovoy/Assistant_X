@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 80
+# Improvement plan after stage 81
+
+## Decide on a release based on reduced evidence
+
+[Stage 81](../05_Results/STAGE-81-RELEASE-READINESS.md) confirms candidate v10 is ready for the maintainer's decision: reduced ten-case acceptance passes with zero content errors. Choose either a limited release explicitly marked “ten-case acceptance passed, full 30-question series not run” or defer the strict release until the full gate. Preserve the stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict in the decision. No push, publication, merge into `main`, new Update or operating rebuild is authorized.
 
 ## Move to the full release gate after correcting the evaluation
 
