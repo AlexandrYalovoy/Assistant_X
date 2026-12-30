@@ -98,6 +98,31 @@ def test_deep_primary_sources_precede_other_candidates(lib, monkeypatch):
     assert len(direct) + len(expanded) <= 5
 
 
+def test_explicit_title_page_priority_survives_strong_method_boost(lib, monkeypatch):
+    rows = [
+        dict(kind="card", code="K-00001", page=0, title="Project Drawing 01", text="Project Drawing 01", sure=0.0),
+        dict(kind="text", code="K-00001", page=1, title="Project Drawing 01", text="Title block: 10 sheets", sure=0.1),
+        dict(kind="text", code="K-00001", page=10, title="Project Drawing 01", text="Calculation", sure=0.99),
+        dict(kind="text", code="K-00001", page=11, title="Project Drawing 01", text="Calculation appendix", sure=0.8),
+    ]
+    stats = {"designation": ["K-00001"], "title_pages": [["K-00001", 1]]}
+    assert context.visible_hits(rows, 8, stats=stats)[:3] == rows[:3]
+
+    def find(query, k, current_stats, *args, **kwargs):
+        current_stats.update(stats)
+        return rows
+
+    monkeypatch.setattr(mcp_server, "find_fragments", find)
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+    monkeypatch.setattr(lib, "page_text", lambda code, page: f"{code} page {page} with title-block evidence")
+    out = context.build(
+        "In Project Drawing 01: how many sheets are listed in the title block?", k=8, pages=5, max_chars=6000
+    )
+    assert [(hit["code"], hit["pdf_page"]) for hit in out["matches"][:2]] == [("K-00001", 0), ("K-00001", 1)]
+    assert [page["pdf_page"] for page in out["pages"][:2]] == [1, 2]
+
+
 def test_deep_does_not_expand_pages_when_the_question_terms_are_missing(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())

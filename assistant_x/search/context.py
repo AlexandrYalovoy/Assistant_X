@@ -172,13 +172,13 @@ def apply_unverified_contract(result):
     return result
 
 
-def visible_hits(rows, k):
+def visible_hits(rows, k, stats=None):
     """Keep both curated key norms and ranked search evidence inside the public result budget."""
     rows = list(rows)
     keys = [row for row in rows if row.get("key")]
     ranked = [row for row in rows if not row.get("key")]
     strong = [row for row in ranked if (row.get("sure") or 0) >= 0.7]
-    if k >= 2 and len(strong) >= 2:
+    if k >= 2 and len(strong) >= 2 and not (stats or {}).get("title_pages"):
         # Two strong direct methods deserve both full-page slots before a generic key norm.
         lead = rows[0]
         second = next(row for row in strong if row is not lead)
@@ -377,7 +377,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
     res = m.find_fragments(query, k, stats, light, sections=sections, codes=codes, bounded=True, **policy)
     lang = m.answer_lang()
     # Key norms may enlarge the internal pool, but must not starve the actual ranked search results.
-    visible = visible_hits(res, k)
+    visible = visible_hits(res, k, stats=stats)
     candidates = []
     rejected = set()
     named = stats.get("designation") or []
