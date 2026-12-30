@@ -411,6 +411,11 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
                 rejected.add((code, page))
                 continue
             table_seen |= status == "present"
+        named_source = code in named or title_in_query(query, r.get("title") or "")
+        if caption_state == "unconfirmed" and page == 1 and named_source:
+            # A named source cover cannot answer a missing-table request or become a substitute target.
+            rejected.add((code, page))
+            continue
         if not body.strip() and not review:
             continue
         evidence = None
@@ -477,7 +482,7 @@ def build(query, k=4, pages=2, max_chars=24000, sections=None, codes=None, light
             "" if (r["code"], r["page"]) in returned_pages else quotes_mod.window(query, r.get("text") or "")[:700]
         )
         matches.append(item)
-    named_families = mark_named_title_scope(query, page_rows, matches)
+    named_families = mark_named_title_scope(query, [*visible, *page_rows], matches)
     source_scope_conflicts = len(
         {
             (row["code"], row.get("pdf_page") or row.get("page"))

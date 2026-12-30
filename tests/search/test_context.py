@@ -301,6 +301,23 @@ def test_unconfirmed_requested_table_is_explicitly_leads_only(lib, monkeypatch):
     assert len(out["pages"]) == 1
 
 
+def test_named_source_cover_is_not_a_missing_table_substitute(lib, monkeypatch):
+    monkeypatch.setattr(mcp_server, "_lib", lib)
+    monkeypatch.setattr(mcp_server, "_owner", object())
+
+    def fragments(query, k, stats, *args, **kwargs):
+        stats["designation"] = ["E-00003"]
+        return [dict(kind="text", code="E-00003", page=1, title="67798-17", text="cover")]
+
+    monkeypatch.setattr(mcp_server, "find_fragments", fragments)
+    monkeypatch.setattr(lib, "page_text", lambda *_: "67798-17\nNo requested table")
+    out = context.build("67798-17, Table 51: what is written?")
+    assert out["evidence_status"] == "no_pages"
+    assert out["requested_object_status"] == "no_pages"
+    assert out["next_action"] == "verify_original_or_report_missing"
+    assert not out["pages"] and not out["matches"]
+
+
 def test_graphic_part_conflict_is_rejected_in_every_normal_mode(lib, monkeypatch):
     monkeypatch.setattr(mcp_server, "_lib", lib)
     monkeypatch.setattr(mcp_server, "_owner", object())
