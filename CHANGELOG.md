@@ -4,6 +4,12 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
+## 0.9.1 — unreleased
+
+- Explicit title-block pages keep their assigned priority when strong direct methods are reranked. Deep sheet-count questions now deliver PDF 1 in the first pair instead of displacing it with a neighbouring calculation.
+- The fallback answer verifier accepts `--check-answer` through the existing context command, and the Kimi Work skill description is quoted YAML so the updated plugin loads correctly after installation.
+- Independent reduced acceptance in Kimi Work passes ten fresh answers and ten independent grader evaluations: 7/7 candidate and delivered hits, 3/3 negative clearance, 10/10 assigned modes, 7/7 mandatory answer checks and zero content errors. The formal incident-record PDF 29 passes. The full 30-question gate was not run; the stage-60 visual no-go, empty MCP server registration and `printed_page` metadata conflict remain documented.
+
 ## 0.9.0 — unreleased
 
 - Engineering evidence bundles rank key norms by question relevance, reject explicit medium conflicts and preserve direct methods, handbooks and historical sources with their roles and validity status. `build_complete` supplements fast, balanced and deep with targeted searches in one process, `evidence_plan`, `coverage` and `source_status`. AX sessions continue across follow-up questions, and direct page reading replaces match-only citations.

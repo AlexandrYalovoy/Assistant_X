@@ -3,7 +3,8 @@
 ## Git workflow for every development session
 
 - Before editing, inspect the active branch, working tree, staged diff and recent history. Continue the task's own
-  branch or create a separate `codex/<topic>` branch from the appropriate base. Never develop or commit on `main`.
+  branch or create a separate `kimi/<topic>` branch from the appropriate base. Kimi must use the `kimi/` prefix;
+  other AI agents must use their own explicit name so the branch author is identifiable. Never develop or commit on `main`.
 - After each substantial working step, run focused checks, review the staged diff, and make a local commit before
   moving on. Include the corresponding tests and documentation. Preserve unrelated files and pre-existing staged
   work. Report the branch, commit IDs, checks and outstanding changes at handoff.
@@ -47,7 +48,7 @@
 ## For agents that work on this repository or install it
 
 - The user asks you to install or connect Assistant X: follow [INSTALL_FOR_AI.md](INSTALL_FOR_AI.md) (version
-  0.9.0): one command in the background and its status, its token budget first; install the latest release
+  0.9.1): one command in the background and its status, its token budget first; install the latest release
   (https://github.com/AlexandrYalovoy/Assistant_X/releases/latest), never `main`. The rest (the steps one by one, the codes, the tools):
   [docs/INSTALL_REFERENCE.md](docs/INSTALL_REFERENCE.md).
 - The apps and their settings files: [docs/CLIENTS.md](docs/CLIENTS.md); `assistant-x connect APP|auto` writes the
