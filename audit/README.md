@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 72. [Stage 72](05_Results/STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects the narrow v8 final-answer instructions: case 1 loses its library-backed answer and neither pilot opens an original. Stage 71 remains the best retrieval result; further prompt iterations are stopped. No Update, new full series or operating rebuild is authorized.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 73. [Stage 73](05_Results/STAGE-73-ANSWER-VERIFICATION.md) adds fallback `--check-answer` verification and passes both remaining cases with independent grades. Case 1 no longer adds an unconfirmed edition date, and case 22 appropriately abstains without describing another original. A full same-version repeat is still required; no Update or operating rebuild is authorized.
 
 | Section | Contents |
 | --- | --- |

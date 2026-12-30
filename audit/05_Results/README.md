@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 73 · Mandatory final-answer verification
+
+The [stage 73 report](STAGE-73-ANSWER-VERIFICATION.md) adds `--check-answer` to the existing fallback and passes 73 focused tests plus both remaining live cases. Case 1 used verification twice and has no unsupported edition date; case 22 appropriately abstains. Both independent grades are complete with zero false or unconfirmed claims. No full series or Update is authorized.
+
 ## Stage 72 · Final-answer contract v8
 
 The [stage 72 report](STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects v8 after only two pilots: case 1 loses the confirmed answer, and neither case opens an original. No grader was needed because the pilot already fails. Stage 71 remains the best retrieval result; further prompt iterations are stopped and no Update is authorized.

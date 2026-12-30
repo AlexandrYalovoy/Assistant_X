@@ -1,10 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 72
+# Improvement plan after stage 73
 
-## Replace prompt patches with reliable final-answer verification
+## Verify mandatory answer checks across the targeted series
 
-[Stage 72](../05_Results/STAGE-72-FINAL-ANSWER-CONTRACT.md) rejects v8 after case 1 loses its confirmed answer and neither pilot opens an original. Stop prompt iteration. Preserve stage 71's 8/8 hits, 8/8 negative clearance and 16/16 modes. Next make fallback execution and final verification against returned evidence reliable, including unsupported edition dates and descriptions of another source. Do not install, register or publish a candidate, rebuild the operating library or merge into `main` before a clean targeted repeat and full 30-question acceptance.
+[Stage 73](../05_Results/STAGE-73-ANSWER-VERIFICATION.md) closes the last two content errors with fallback `--check-answer` and independent grades. Next repeat the same-version targeted series with mandatory positive-draft verification, preserving 8/8 delivered hits, 8/8 negative clearance and 16/16 confirmed modes. Do not install, register or publish a candidate before a clean repeat and subsequent full 30-question acceptance; no operating rebuild or merge into `main`.
 
 ## Make original-image invocation reliable before any update
 

@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 72
+# Audit findings through stage 73
+
+## Mandatory draft verification closes the last two content errors
+
+[Stage 73](../05_Results/STAGE-73-ANSWER-VERIFICATION.md) exposes `verify_answer` through fallback `--check-answer`. Case 1 used it twice and removed the unsupported edition date; case 22 appropriately abstains without describing another original. Independent grades confirm both answers. Combined acceptance still requires a new same-version series.
 
 ## Additional final-answer instructions are not a reliable correction
 
