@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 77
+# Improvement plan after stage 78
+
+## Decide on the full 30-question series after the successful pilot
+
+[Stage 78](../05_Results/STAGE-78-V10-PILOT.md) passes the complete v10 pilot: 5/5 complete answers, 4/4 hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer` and zero content errors. The next mandatory gate is a full series of 30 fresh answers and 30 independent grades, resumable from saved records and stopped on any defect. Start it only by a separate maintainer decision with the remaining quota in mind; the successful pilot is not a release substitute. No push, publication or operating rebuild is authorized.
 
 ## Register the fixes and run a frugal live pilot
 

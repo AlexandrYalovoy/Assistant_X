@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 77
+# Audit findings through stage 78
+
+## The v10 pilot passes completely
+
+[Stage 78](../05_Results/STAGE-78-V10-PILOT.md) confirms installation and activation of `0.1.0+local.20261231-004900`: all four hashes match and `assistant-x` is active. Five answers and five independent grades completed: 5/5 complete, 4/4 candidate and delivered hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer`, 5/5 originals opened, and zero external transitions, false assertions, missed contradictions, unconfirmed values or original-reading violations. Formal PDF 29 passes. The full 30-question set remains a mandatory release gate.
 
 ## YAML activation and deep priority are fixed locally, live pilot remains gated
 

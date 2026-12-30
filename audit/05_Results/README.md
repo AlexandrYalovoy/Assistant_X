@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 78 · Successful v10 pilot
+
+The [stage 78 report](STAGE-78-V10-PILOT.md) confirms the complete pilot: 5/5 complete answers and independent grades, 4/4 candidate and delivered hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer`, and zero external transitions or content errors. Installed `0.1.0+local.20261231-004900` is confirmed. The full 30-question release gate remains a separate maintainer decision.
+
 ## Stage 77 · Activation preflight and focused fixes
 
 The [stage 77 report](STAGE-77-ACTIVATION-PREFLIGHT.md) confirms the `AX: и` YAML error in SKILL.md and corrects the source without changing the installed copy. Preserving explicit `title_pages` ahead of strong-boost fixes the deep misses: search-only reaches 3/3 candidate and 3/3 delivered. Context tests pass 41, related tests 33 and document/audit tests 333. Version `0.1.0+local.20261231-004900` is registered; no live pilot ran before the normal Update.

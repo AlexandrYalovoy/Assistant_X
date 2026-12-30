@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 77. [Stage 77](05_Results/STAGE-77-ACTIVATION-PREFLIGHT.md) confirms the `AX: и` YAML error in SKILL.md and corrects it in the source without editing the installed copy. Deep misses are fixed by preserving explicit `title_pages` ahead of strong-boost: search-only reaches 3/3 candidate and 3/3 delivered hits. Version `0.1.0+local.20261231-004900` is registered. Next are the maintainer's normal Update, activation preflight and a small pilot; the full 30-question series remains mandatory.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 78. [Stage 78](05_Results/STAGE-78-V10-PILOT.md) passes the complete v10 pilot: 5/5 complete answers and independent grades, 4/4 candidate and delivered hits, 1/1 negative clearance, 5/5 modes, 4/4 `--check-answer`, and zero external transitions or content errors. Installed `0.1.0+local.20261231-004900` is confirmed. The full 30-question series remains a mandatory release gate and a separate maintainer decision.
 
 | Section | Contents |
 | --- | --- |
