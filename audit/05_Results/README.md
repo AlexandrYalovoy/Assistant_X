@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 83 · Local diagnostics and targeted repair
+
+The [stage 83 report](STAGE-83-LOCAL-DIAGNOSTICS.md) finds zero index errors and no input drift, so a full rebuild is not justified. Only `N-00649-85` passed content review among seven dry-run candidates. Its incremental build and embeddings completed, and exact search returns PDF 1. Six garbled readings and the remaining warnings stay targeted work.
+
 ## Stage 82 · Preparing release 0.9.1
 
 The [stage 82 report](STAGE-82-RELEASE-0-9-1.md) confirms release `0.9.1`: preflight completes 2,695 passed, 3 skipped, 11 deselected. Commit `2936d9a` contains 19 files and is ready for merge and push approval. Reduced acceptance of ten cases passes; the full 30-question series was not run. The stage-60 visual no-go, empty `mcpServerNames` and `printed_page` conflict remain documented.

@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 82
+# Improvement plan after stage 83
+
+## Review six rejected readings and remaining warnings
+
+[Stage 83](../05_Results/STAGE-83-LOCAL-DIAGNOSTICS.md) rules out a full rebuild for the current index. Continue with targeted original review and better recognition of `N-00649-76`, `N-00649-79`, `N-00649-86`, `N-00649-144`, `N-00649-147` and `N-00649-154`, then reassess the other 55 warnings. Do not apply garbled dry-run text automatically. `N-00649-85` is applied and verified.
 
 ## Obtain merge and push approval for release 0.9.1
 

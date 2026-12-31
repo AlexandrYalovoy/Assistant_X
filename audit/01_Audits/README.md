@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 82
+# Audit findings through stage 83
+
+## Local diagnostics reject a full rebuild
+
+[Stage 83](../05_Results/STAGE-83-LOCAL-DIAGNOSTICS.md) finds zero index errors and no input drift. All 32 empty text references were reviewed locally; only `N-00649-85` was clean enough to apply. Six other dry-run readings contain garbled technical labels and remain unapplied. Incremental build, embedding and exact search pass, with no new model conversations or full rebuild.
 
 ## Release 0.9.1 is prepared and passes preflight
 
