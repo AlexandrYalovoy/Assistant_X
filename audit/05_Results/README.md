@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 88 · Main-only colleague handoff
+
+The [stage 88 report](STAGE-88-MAIN-COLLEAGUE-HANDOFF.md) defines releases for colleagues as verified `main` commits with every accepted improvement, makes GitVerse the primary local `origin` and limits the handoff to `.axbase` plus Markdown. Focused checks pass 405 tests, all 176 tracked Markdown files have valid local links, and full fast control passes 2,731 tests. No base export, PDF, visualization, tag or push was performed.
+
 ## Stage 87 · GPU provenance
 
 The [stage 87 report](STAGE-87-GPU-PROVENANCE.md) proves that functional GPU code is included in release 0.9.1 and existing models run on `cuda:0`. It also preserves the visual no-go and deliberate CPU default. Current post-release changes are listed separately; full pipeline acceptance is not claimed.

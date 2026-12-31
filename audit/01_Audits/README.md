@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 87
+# Audit findings through stage 88
+
+## Colleague releases are main-only and the handoff is bounded
+
+[Stage 88](../05_Results/STAGE-88-MAIN-COLLEAGUE-HANDOFF.md) makes a verified `main` commit with every accepted improvement the only colleague-facing release route. GitVerse is the primary local `origin`; GitHub and GitFlic are mirrors. The handoff is only `.axbase` plus its Markdown guide. Documentation and full fast checks pass. The authenticated GitVerse default-branch setting, base export, tag and push remain separate actions.
 
 ## GPU work is preserved but not fully accepted
 

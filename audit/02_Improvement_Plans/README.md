@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 87
+# Improvement plan after stage 88
+
+## Merge the verified branch, then recheck main
+
+[Stage 88](../05_Results/STAGE-88-MAIN-COLLEAGUE-HANDOFF.md) admits the current branch for the maintainer-approved merge. Merge every post-release commit into `main`, then rerun documentation and consistency checks there. Do not build the base, create PDFs or visualizations, tag or push. Later, set GitVerse's web default branch to `main` in an authenticated session and configure its release channel if desired.
 
 ## Preserve provenance and test the post-release apply fix
 
