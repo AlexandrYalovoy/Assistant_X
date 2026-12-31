@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 87 · GPU provenance
+
+The [stage 87 report](STAGE-87-GPU-PROVENANCE.md) proves that functional GPU code is included in release 0.9.1 and existing models run on `cuda:0`. It also preserves the visual no-go and deliberate CPU default. Current post-release changes are listed separately; full pipeline acceptance is not claimed.
+
 ## Stage 86 · Verified GPU OCR repairs
 
 The [stage 86 report](STAGE-86-GPU-OCR-TWO-REPAIRS.md) verifies existing PP-OCRv5 models on `cuda:0` and applies two improved texts. Four lower-scoring alternatives remain unapplied. Incremental build and embeddings reach 1,149,230 vectors; exact searches and doctor pass. No model downloads or full rebuild were needed.

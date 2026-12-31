@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 86
+# Audit findings through stage 87
+
+## GPU work is preserved but not fully accepted
+
+[Stage 87](../05_Results/STAGE-87-GPU-PROVENANCE.md) proves that functional GPU commits are included in release 0.9.1 and existing PP-OCRv5 models run on `cuda:0`. The controlled 36/36 recovery is real, but the stage-60 visual no-go and CPU-default policy remain. Current branch changes after the tag are listed separately so release state cannot be confused with working-copy state.
 
 ## Existing GPU models enable two verified repairs
 

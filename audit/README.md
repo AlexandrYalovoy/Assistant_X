@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 86. [Stage 86](05_Results/STAGE-86-GPU-OCR-TWO-REPAIRS.md) verifies the existing GPU and PP-OCRv5 models on `cuda:0`, applies two improved texts and finishes with 1,149,230 vectors. Four other pages remain unchanged; the active library is healthy and both repairs are searchable.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 87. [Stage 87](05_Results/STAGE-87-GPU-PROVENANCE.md) maps the preserved GPU work: functional code is included in release 0.9.1 and existing models run on `cuda:0`, while visual no-go and opt-in review remain. The current branch also holds post-release changes. Full pipeline acceptance is not claimed.
 
 | Section | Contents |
 | --- | --- |

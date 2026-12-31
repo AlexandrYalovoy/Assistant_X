@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 86
+# Improvement plan after stage 87
+
+## Preserve provenance and test the post-release apply fix
+
+[Stage 87](../05_Results/STAGE-87-GPU-PROVENANCE.md) records the preserved GPU work and its limits. Do not repeat the pipeline merely to rediscover it. Before colleague release, test `51690eb`, distinguish tag `v0.9.1` from the working branch and keep the stage-60 visual no-go explicit. Continue the remaining four pages only with further evidence or better sources.
 
 ## Review the remaining four pages and prepare colleague materials
 
