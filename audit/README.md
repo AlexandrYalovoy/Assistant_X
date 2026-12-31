@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 83. [Stage 83](05_Results/STAGE-83-LOCAL-DIAGNOSTICS.md) finds no structural index errors or input drift, rejects a full rebuild and applies one reviewed missing text with verified incremental build, embedding and search. Release `0.9.1` remains published; six garbled candidates and other warnings stay targeted work.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 84. [Stage 84](05_Results/STAGE-84-INTAKE-EXPANSION.md) adds or updates 375 documents, finishes embeddings with 1,149,226 vectors and fixes apply verification for linked editions. The base is current and new documents are searchable. Targeted OCR review and colleague documentation remain separate work.
 
 | Section | Contents |
 | --- | --- |

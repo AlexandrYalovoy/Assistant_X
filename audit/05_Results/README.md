@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 84 · Intake expansion
+
+The [stage 84 report](STAGE-84-INTAKE-EXPANSION.md) applies 375 documents with zero intake errors. Embeddings reach 1,149,226 vectors, the base is current and exact searches pass. `51690eb` fixes apply verification for expected `other_versions` links; eight focused tests pass. Full rebuild and English translation are not prerequisites for this result.
+
 ## Stage 83 · Local diagnostics and targeted repair
 
 The [stage 83 report](STAGE-83-LOCAL-DIAGNOSTICS.md) finds zero index errors and no input drift, so a full rebuild is not justified. Only `N-00649-85` passed content review among seven dry-run candidates. Its incremental build and embeddings completed, and exact search returns PDF 1. Six garbled readings and the remaining warnings stay targeted work.

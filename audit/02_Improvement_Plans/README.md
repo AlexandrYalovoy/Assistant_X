@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 83
+# Improvement plan after stage 84
+
+## Resume targeted OCR and prepare colleague materials
+
+[Stage 84](../05_Results/STAGE-84-INTAKE-EXPANSION.md) completes intake of 375 documents and verifies search. Next, improve the six rejected readings from stage 83 and review the remaining warnings without a full rebuild. Later prepare English metadata and colleague release documentation. The apply-verification fix `51690eb` needs release testing before any publication.
 
 ## Review six rejected readings and remaining warnings
 

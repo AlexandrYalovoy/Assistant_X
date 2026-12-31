@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 83
+# Audit findings through stage 84
+
+## New documents are applied and searchable
+
+[Stage 84](../05_Results/STAGE-84-INTAKE-EXPANSION.md) applies 375 documents with zero intake errors and finishes 1,149,226 vectors. Expected `other_versions` links no longer fail apply verification. Incremental build and embeddings completed, doctor and OCR status are clean, and exact searches return the replacement and a new PDF page. English translation and a full rebuild are not required by this result.
 
 ## Local diagnostics reject a full rebuild
 
