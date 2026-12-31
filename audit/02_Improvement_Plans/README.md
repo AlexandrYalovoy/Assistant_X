@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 85
+# Improvement plan after stage 86
+
+## Review the remaining four pages and prepare colleague materials
+
+[Stage 86](../05_Results/STAGE-86-GPU-OCR-TWO-REPAIRS.md) applies two verified GPU repairs with 1,149,230 vectors. Next, reassess `N-00649-79`, `N-00649-86`, `N-00649-147` and `N-00649-154` with further GPU review or better sources; do not apply lower-scoring texts automatically. Continue colleague documentation and release testing of `51690eb` separately.
 
 ## Use better sources or GPU OCR for six pages
 

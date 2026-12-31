@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 86 · Verified GPU OCR repairs
+
+The [stage 86 report](STAGE-86-GPU-OCR-TWO-REPAIRS.md) verifies existing PP-OCRv5 models on `cuda:0` and applies two improved texts. Four lower-scoring alternatives remain unapplied. Incremental build and embeddings reach 1,149,230 vectors; exact searches and doctor pass. No model downloads or full rebuild were needed.
+
 ## Stage 85 · Six OCR alternatives rejected
 
 The [stage 85 report](STAGE-85-OCR-SIX-REVIEW.md) rejects every alternative reading as worse and leaves the active base unchanged. No text was applied and no build was needed. The earlier intake and apply fix remain committed; better scans, GPU OCR or manual review are required for the six pages.

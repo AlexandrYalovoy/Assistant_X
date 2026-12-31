@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 85
+# Audit findings through stage 86
+
+## Existing GPU models enable two verified repairs
+
+[Stage 86](../05_Results/STAGE-86-GPU-OCR-TWO-REPAIRS.md) corrects the earlier device conclusion: PP-OCRv5 runs on `cuda:0`. GPU improves `N-00649-76` and `N-00649-144` from 86.1 to 93.6, so both texts were applied. Four lower-scoring alternatives remain unapplied. Incremental build, embeddings and exact searches pass with 1,149,230 vectors.
 
 ## Six OCR alternatives are rejected without changing the library
 

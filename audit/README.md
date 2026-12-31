@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 85. [Stage 85](05_Results/STAGE-85-OCR-SIX-REVIEW.md) rejects all six alternative OCR readings as worse and leaves the active library unchanged. The 375-document intake and apply-verification fix remain committed. Better scans, GPU OCR or manual review are required for those pages.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 86. [Stage 86](05_Results/STAGE-86-GPU-OCR-TWO-REPAIRS.md) verifies the existing GPU and PP-OCRv5 models on `cuda:0`, applies two improved texts and finishes with 1,149,230 vectors. Four other pages remain unchanged; the active library is healthy and both repairs are searchable.
 
 | Section | Contents |
 | --- | --- |
