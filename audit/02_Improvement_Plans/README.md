@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 84
+# Improvement plan after stage 85
+
+## Use better sources or GPU OCR for six pages
+
+[Stage 85](../05_Results/STAGE-85-OCR-SIX-REVIEW.md) rejects every alternative reading and leaves the active base unchanged. Do not insert the six garbled texts automatically. Seek better scans, an available GPU OCR route or manual verification before any new apply. Continue colleague documentation separately; no full rebuild is required.
 
 ## Resume targeted OCR and prepare colleague materials
 

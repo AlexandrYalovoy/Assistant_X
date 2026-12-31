@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 84
+# Audit findings through stage 85
+
+## Six OCR alternatives are rejected without changing the library
+
+[Stage 85](../05_Results/STAGE-85-OCR-SIX-REVIEW.md) compares full-page, quadrant and high-resolution readings. Every alternative is worse, so no text was applied and no incremental build was needed. The active workspace remains healthy and the earlier intake and apply fix remain committed. Better scans, GPU OCR or manual review are required.
 
 ## New documents are applied and searchable
 

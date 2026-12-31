@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 85 · Six OCR alternatives rejected
+
+The [stage 85 report](STAGE-85-OCR-SIX-REVIEW.md) rejects every alternative reading as worse and leaves the active base unchanged. No text was applied and no build was needed. The earlier intake and apply fix remain committed; better scans, GPU OCR or manual review are required for the six pages.
+
 ## Stage 84 · Intake expansion
 
 The [stage 84 report](STAGE-84-INTAKE-EXPANSION.md) applies 375 documents with zero intake errors. Embeddings reach 1,149,226 vectors, the base is current and exact searches pass. `51690eb` fixes apply verification for expected `other_versions` links; eight focused tests pass. Full rebuild and English translation are not prerequisites for this result.
