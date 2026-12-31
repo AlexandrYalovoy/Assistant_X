@@ -206,18 +206,30 @@ def _outputs(cfg, pdfs, cards, texts):
                 yield step, side, cfg.index / step / side.name
 
 
-def _verify_outputs(cfg, jr, outputs):
+def _verify_outputs(cfg, jr, outputs, versions=None):
     from assistant_x.intake.prepare import sha256
     from assistant_x.core.txn import inside, is_link
 
+    linked = {}
+    for item in (versions or {}).get("linked", []):
+        linked.setdefault(item["other"], set()).add(item["code"])
     problems = []
     for step, source, target in outputs:
         if not inside(target, cfg.library if step == "copies" else cfg.index) or is_link(target):
             problems.append(f"Unsafe output path: {target.name}")
         elif not source.is_file():
             problems.append(f"Missing staged {step}: {source.name}")
-        elif jr.data and jr.done(step) and (not target.is_file() or sha256(target) != sha256(source)):
-            problems.append(f"Missing or changed {step}: {target.name}. Restore the planned copy before resuming.")
+        elif jr.data and jr.done(step):
+            if not target.is_file():
+                problems.append(f"Missing or changed {step}: {target.name}. Restore the planned copy before resuming.")
+            elif step == "cards" and target.stem in linked:
+                expected = json.loads(source.read_text(encoding="utf-8"))
+                doc = expected.get("doc") or {}
+                doc["other_versions"] = sorted(set(doc.get("other_versions") or []) | linked[target.stem])
+                if json.loads(target.read_text(encoding="utf-8")) != expected:
+                    problems.append(f"Missing or changed {step}: {target.name}. Restore the planned copy before resuming.")
+            elif sha256(target) != sha256(source):
+                problems.append(f"Missing or changed {step}: {target.name}. Restore the planned copy before resuming.")
     return problems
 
 
@@ -251,7 +263,7 @@ def _execute(cfg, state, jr, out, moves, pdfs, cards, texts, events, versions, d
         problems = resume_problems(cfg, moves, set(jr.data["moved"]), jr.data.get("originals"))
     else:
         problems = check(cfg, moves, pdfs, cards, texts, set(versions["replaced"]))
-    problems.extend(_verify_outputs(cfg, jr, outputs))
+    problems.extend(_verify_outputs(cfg, jr, outputs, versions))
     for i, mv in enumerate(moves):
         if not mv.get("tid"):
             continue  # replacement originals are covered by the journal digests
@@ -297,7 +309,7 @@ def _execute(cfg, state, jr, out, moves, pdfs, cards, texts, events, versions, d
         jr.start(date, plan=plan, originals=[mv.get("source_sha256") or sha256(resolve(cfg, mv["src"])) for mv in moves])
     run_steps(cfg, jr, out, moves, pdfs, cards, texts, events, state, date, versions)
     problems = resume_problems(cfg, moves, set(jr.data["moved"]), jr.data.get("originals"))
-    problems.extend(_verify_outputs(cfg, jr, outputs))
+    problems.extend(_verify_outputs(cfg, jr, outputs, versions))
     if problems:
         print("Apply stopped before completion:", *problems[:50], sep="\n")
         return 1

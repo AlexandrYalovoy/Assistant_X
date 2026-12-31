@@ -4,6 +4,7 @@
 uninterrupted one would (no row twice), a second apply without --resume is refused, missing index files are made."""
 
 import json
+from types import SimpleNamespace
 
 import pytest
 
@@ -123,3 +124,22 @@ def test_apply_makes_missing_index_files(project):
     assert "Updated: 2026-10-25. Documents: 3." in cat and "| L-00001 |" in cat and "| N-00001 | Старый стандарт |" in cat
     upd = (cfg.index / "sources_to_update.md").read_text(encoding="utf-8")
     assert "Open items: 0." in upd and "## Open" in upd and "## Closed" in upd
+
+
+def test_verify_outputs_accepts_expected_other_versions(tmp_path):
+    """Linking editions after copying cards must not look like an unplanned card change."""
+    cfg = SimpleNamespace(index=tmp_path, library=tmp_path / "library")
+    source = tmp_path / "staged" / "N-00001.json"
+    target = tmp_path / "N-00001.json"
+    source.parent.mkdir()
+    staged = {"doc": {"other_versions": []}}
+    source.write_text(json.dumps(staged), encoding="utf-8")
+    target.write_text(json.dumps({"doc": {"other_versions": ["N-00002"]}}), encoding="utf-8")
+    jr = SimpleNamespace(data={"steps": ["cards"]}, done=lambda name: name == "cards")
+    versions = {"linked": [{"other": "N-00001", "code": "N-00002"}]}
+    outputs = [("cards", source, target)]
+
+    assert intake_apply._verify_outputs(cfg, jr, outputs, versions) == []
+
+    target.write_text(json.dumps({"doc": {"other_versions": ["N-00003"]}}), encoding="utf-8")
+    assert intake_apply._verify_outputs(cfg, jr, outputs, versions)
