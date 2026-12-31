@@ -3,7 +3,7 @@ English | [Русский](README.ru.md)
 # Assistant X engineering audit
 
 Use this directory for audit work across branches and releases. Start with the findings and the improvement plan,
-then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 88. [Stage 88](05_Results/STAGE-88-MAIN-COLLEAGUE-HANDOFF.md) defines the main-only colleague release, GitVerse as primary source and the two-file base-and-guide handoff. Full pipeline acceptance is not claimed.
+then check the latest completed step. The current review covers retrieval, OCR, release readiness and answer quality through stage 89. [Stage 89](05_Results/STAGE-89-RELEASE-0-9-2.md) records release 0.9.2 preparation and its successful preflight. Full pipeline acceptance is not claimed.
 
 | Section | Contents |
 | --- | --- |

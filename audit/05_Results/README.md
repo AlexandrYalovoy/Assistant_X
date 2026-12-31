@@ -2,6 +2,10 @@ English | [Русский](README.ru.md)
 
 # Retrieval, OCR and answer results
 
+## Stage 89 · Preparing release 0.9.2
+
+The [stage 89 report](STAGE-89-RELEASE-0-9-2.md) prepares commit `c274263` with version 0.9.2, the apply-verification fix, GitVerse as primary source and the bilingual colleague guide. Release preflight passes **2,736 passed, 3 skipped, 11 deselected**. Previous GitHub Actions succeed on Ubuntu and Windows. Merge, tag and push await explicit approval; no base export was performed.
+
 ## Stage 88 · Main-only colleague handoff
 
 The [stage 88 report](STAGE-88-MAIN-COLLEAGUE-HANDOFF.md) defines releases for colleagues as verified `main` commits with every accepted improvement, makes GitVerse the primary local `origin` and limits the handoff to `.axbase` plus Markdown. Focused checks pass 405 tests, all 176 tracked Markdown files have valid local links, and full fast control passes 2,731 tests. No base export, PDF, visualization, tag or push was performed.

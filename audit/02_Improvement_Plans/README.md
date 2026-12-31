@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Improvement plan after stage 88
+# Improvement plan after stage 89
+
+## Obtain approval for release 0.9.2
+
+[Stage 89](../05_Results/STAGE-89-RELEASE-0-9-2.md) records successful release preflight for `c274263`. With explicit maintainer approval, merge the release and audit commits into `main`, date the changelog, create annotated tag `v0.9.2` on the verified `main` commit, and push `main` and the tag separately to GitVerse `origin`, GitHub `github` and GitFlic `gitflic`. Verify every destination and the resulting release workflow. Do not build the base or create PDFs and visualizations.
 
 ## Merge the verified branch, then recheck main
 

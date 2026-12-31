@@ -1,6 +1,10 @@
 English | [Русский](README.ru.md)
 
-# Audit findings through stage 88
+# Audit findings through stage 89
+
+## Release 0.9.2 passes preflight
+
+[Stage 89](../05_Results/STAGE-89-RELEASE-0-9-2.md) prepares commit `c274263` with version 0.9.2, the apply-verification fix, GitVerse as primary source and the two-file colleague guide. Release preflight passes **2,736 passed, 3 skipped, 11 deselected**; prior GitHub Actions pass on Ubuntu and Windows. Merge, tag and push require explicit maintainer approval. The full 30-question gate and stage-60 visual no-go remain documented.
 
 ## Colleague releases are main-only and the handoff is bounded
 
