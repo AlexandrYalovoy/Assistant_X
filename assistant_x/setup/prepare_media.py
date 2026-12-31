@@ -362,7 +362,7 @@ def gpu_wheels(packs, cuda=True, dml=True):
     return added
 
 
-REPOSITORY = "https://github.com/AlexandrYalovoy/Assistant_X"
+REPOSITORY = "https://gitverse.ru/AlexandrYalovoy/Assistant_X"
 
 
 def readme(out, cuda, dml):

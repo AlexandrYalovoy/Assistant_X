@@ -37,11 +37,12 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/AlexandrYalovoy/Assistant_X"
-Repository = "https://github.com/AlexandrYalovoy/Assistant_X"
-Issues = "https://github.com/AlexandrYalovoy/Assistant_X/issues"
+Homepage = "https://gitverse.ru/AlexandrYalovoy/Assistant_X"
+Repository = "https://gitverse.ru/AlexandrYalovoy/Assistant_X"
+Issues = "https://gitverse.ru/AlexandrYalovoy/Assistant_X/issues"
 Changelog = "https://github.com/AlexandrYalovoy/Assistant_X/blob/main/CHANGELOG.md"
-Mirror = "https://gitflic.ru/project/alexandryalovoy/assistant_x"
+MirrorGitHub = "https://github.com/AlexandrYalovoy/Assistant_X"
+MirrorGitFlic = "https://gitflic.ru/project/alexandryalovoy/assistant_x"
 
 [project.optional-dependencies]
 # the search by meaning and the reranking (torch is large: the installer takes the CPU or CUDA build)

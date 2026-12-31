@@ -164,18 +164,22 @@ DeepSeek Harness, LM Studio и любому другому MCP-клиенту. �
 ## Как получить программу
 
 **Самый короткий путь: попросите своего агента.** Скажите Kimi Work, Codex, Claude Code или DeepSeek Harness:
-«Установи мне Assistant X: https://github.com/AlexandrYalovoy/Assistant_X» — агент выполнит
+«Установи мне Assistant X: https://gitverse.ru/AlexandrYalovoy/Assistant_X» — агент выполнит
 [`INSTALL_FOR_AI.md`](INSTALL_FOR_AI.ru.md) (последний релиз, подключение ваших приложений, проверка), а вы
 подтверждаете его команды. В Kimi Work дополнительно установите или обновите персональный плагин Assistant X через
 Personal → «＋» или «Update»: обновление программы не обновляет этот плагин само, а перезапуск клиента не нужен. Codex и настольное приложение ChatGPT также
 принимают плагин из этого репозитория: `codex plugin marketplace add AlexandrYalovoy/Assistant_X`; Claude Code:
 `/plugin marketplace add AlexandrYalovoy/Assistant_X`.
 
-- **Репозиторий:** https://github.com/AlexandrYalovoy/Assistant_X (там же issues и pull requests); зеркало на
-  GitFlic: https://gitflic.ru/project/alexandryalovoy/assistant_x. Клонируйте его командой
-  `git clone https://github.com/AlexandrYalovoy/Assistant_X.git` или скачайте ZIP с кодом со страницы проекта.
+- **Основной репозиторий:** https://gitverse.ru/AlexandrYalovoy/Assistant_X (там же issues и pull requests); зеркала
+  на GitHub: https://github.com/AlexandrYalovoy/Assistant_X и GitFlic:
+  https://gitflic.ru/project/alexandryalovoy/assistant_x. Клонируйте основной командой
+  `git clone https://gitverse.ru/AlexandrYalovoy/Assistant_X.git` или скачайте ZIP с кодом со страницы проекта.
 - **Релиз:** https://github.com/AlexandrYalovoy/Assistant_X/releases — исходный код версии, wheel
-  `assistant_x-<version>-py3-none-any.whl` и описание версии (CHANGELOG).
+  `assistant_x-<version>-py3-none-any.whl` и описание версии (CHANGELOG). Файлы релизов остаются на GitHub, пока не
+  настроен канал выпуска на GitVerse.
+- **Для коллег:** [`COLLEAGUES.md`](COLLEAGUES.ru.md) задаёт их ИИ-агенту единый порядок установки, обновления
+  программы и установки базового пакета. Передаваемый комплект состоит только из `.axbase` и этого руководства.
 - **Офлайн-носитель** (Windows, интернет на ПК не нужен): папка, созданная командой `assistant-x prepare-media` на ПК
   с интернетом, — [`Setup.bat`](Setup.bat), программа в `app\` (её полный исходный код), пакеты, модели и программы
   для разбора. Скопируйте её на ПК и дважды щёлкните [`Setup.bat`](Setup.bat).

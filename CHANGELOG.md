@@ -4,6 +4,10 @@ English | [Русский](CHANGELOG.ru.md)
 
 New entries go under the version being prepared. The version number is `assistant_x.__version__` (pyproject.toml reads it).
 
+## 0.9.2 — unreleased
+
+- Intake apply verification accepts expected `other_versions` changes while rejecting unexpected ones. GitVerse is the primary source repository, with GitHub and GitFlic as mirrors. The colleague handoff is limited to a base package and its bilingual AI-guided installation and update guide; PDF reports and database visualizations require separate requests.
+
 ## 0.9.1 — 2026-12-31
 
 - Explicit title-block pages keep their assigned priority when strong direct methods are reranked. Deep sheet-count questions now deliver PDF 1 in the first pair instead of displacing it with a neighbouring calculation.

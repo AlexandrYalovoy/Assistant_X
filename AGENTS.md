@@ -12,11 +12,18 @@
   the version increment based on the actual changes and compatibility. Follow the release checks in
   `CONTRIBUTING.md` and coordinate the approved merge with that release. No push, tag, publication or installed
   application update without explicit authorization.
-- When the maintainer authorizes a push, publish the same branch and commit to every required destination:
-  GitHub `origin` (`git@github.com:AlexandrYalovoy/Assistant_X.git`), GitFlic `gitflic`
-  (`git@gitflic.ru:alexandryalovoy/assistant_x.git`), and GitVerse `gitverse`
-  (`git@gitverse.ru:AlexandrYalovoy/Assistant_X.git`). Run the pushes separately, verify each result, and report
-  any failed destination; never treat a partial push as complete.
+- A release for colleagues is only a verified commit on `main` containing every accepted improvement intended for
+  that release. Never hand over a working branch, its archive or an installed working copy as the release. Merge
+  first, verify `main`, tag that exact `main` commit, and only then distribute the release.
+- GitVerse is the primary repository and uses remote `origin`
+  (`git@gitverse.ru:AlexandrYalovoy/Assistant_X.git`). GitHub `github`
+  (`git@github.com:AlexandrYalovoy/Assistant_X.git`) and GitFlic `gitflic`
+  (`git@gitflic.ru:alexandryalovoy/assistant_x.git`) are mirrors. When the maintainer authorizes a push, publish
+  the same branch and commit to every destination. Run the pushes separately, verify each result, and report any
+  failed destination; never treat a partial push as complete.
+- The colleague handoff contains only the base package (`.axbase`) and its Markdown guide. Do not add PDF reports,
+  database visualizations or other artifacts unless the maintainer separately requests them. Build or export the
+  base only after an explicit request.
 
 ## Audit workflow for every AI agent
 

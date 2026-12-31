@@ -164,18 +164,22 @@ fallback command: [`COST.md`](docs/COST.md).
 ## Get the program
 
 **The shortest way: ask your agent.** Tell Kimi Work, Codex, Claude Code or DeepSeek Harness: "Install Assistant X for
-me: https://github.com/AlexandrYalovoy/Assistant_X" — the agent follows [`INSTALL_FOR_AI.md`](INSTALL_FOR_AI.md) (the
+me: https://gitverse.ru/AlexandrYalovoy/Assistant_X" — the agent follows [`INSTALL_FOR_AI.md`](INSTALL_FOR_AI.md) (the
 latest release, the connection of your apps, a check), and you confirm its commands. In Kimi Work, also install or update
 the personal Assistant X plugin through Personal → ＋ or Update: updating the program does not update that plugin itself,
 and no client restart is needed. Codex and
 the ChatGPT desktop app also take the plugin of this repository: `codex plugin marketplace add
 AlexandrYalovoy/Assistant_X`; Claude Code: `/plugin marketplace add AlexandrYalovoy/Assistant_X`.
 
-- **The repository:** https://github.com/AlexandrYalovoy/Assistant_X (issues and pull requests there); a mirror on
-  GitFlic: https://gitflic.ru/project/alexandryalovoy/assistant_x. Clone it with
-  `git clone https://github.com/AlexandrYalovoy/Assistant_X.git`, or download the ZIP of the code from the page.
+- **The primary repository:** https://gitverse.ru/AlexandrYalovoy/Assistant_X (issues and pull requests there);
+  mirrors on GitHub: https://github.com/AlexandrYalovoy/Assistant_X and GitFlic:
+  https://gitflic.ru/project/alexandryalovoy/assistant_x. Clone the primary with
+  `git clone https://gitverse.ru/AlexandrYalovoy/Assistant_X.git`, or download the ZIP of the code from the page.
 - **A release:** https://github.com/AlexandrYalovoy/Assistant_X/releases — the source of the version, the wheel
-  `assistant_x-<version>-py3-none-any.whl` and the notes of the version (CHANGELOG).
+  `assistant_x-<version>-py3-none-any.whl` and the notes of the version (CHANGELOG). Release assets remain on GitHub
+  until the GitVerse release channel is configured.
+- **For colleagues:** [`COLLEAGUES.md`](COLLEAGUES.md) gives their AI agent one universal route for installation,
+  program updates and base-package installation. The handoff itself is only the `.axbase` and that guide.
 - **An offline medium** (Windows, no internet needed on the PC): a folder made by `assistant-x prepare-media` on a PC
   with internet — [`Setup.bat`](Setup.bat), the program in `app\` (its complete source), the packages, the models and the programs
   of the intake. Copy it to the PC and double-click [`Setup.bat`](Setup.bat).

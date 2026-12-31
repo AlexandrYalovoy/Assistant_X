@@ -3,9 +3,10 @@ English | [Русский](CONTRIBUTING.ru.md)
 # Contributing to Assistant X
 
 Thank you for wanting to help. Proposals, questions and bug reports are welcome as issues; code, documentation,
-language packs and profiles as pull requests. The project lives at https://github.com/AlexandrYalovoy/Assistant_X:
-issues and pull requests go there (the GitFlic mirror, https://gitflic.ru/project/alexandryalovoy/assistant_x, is a
-copy for reading and cloning). Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md).
+language packs and profiles as pull requests. The primary project lives at https://gitverse.ru/AlexandrYalovoy/Assistant_X:
+issues and pull requests go there. GitHub, https://github.com/AlexandrYalovoy/Assistant_X, and GitFlic,
+https://gitflic.ru/project/alexandryalovoy/assistant_x, are mirrors. Everyone taking part follows the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Before the first pull request
 
@@ -41,6 +42,9 @@ copy for reading and cloning). Everyone taking part follows the [Code of Conduct
 
 - The version is `assistant_x.__version__` (`0.1`, later `0.2`, `0.2.1` for a fix): pyproject.toml, the wheel and
   `assistant-x --version` read it there.
+- A colleague-facing release is made only from a verified `main` commit that contains every accepted improvement
+  intended for that release. A working branch or its archive is never the handoff. Merge first, verify `main`, then
+  tag that exact commit.
 - Releases are tagged `vX.Y[.Z]` on `main` (`v0.1` for `0.1`): an annotated tag on a commit whose CI is green,
   `git tag -a v0.1 -m "Assistant X 0.1"`.
 - Until the tag the CHANGELOG heading of the version reads `## 0.1 — unreleased`; in the commit that is tagged it

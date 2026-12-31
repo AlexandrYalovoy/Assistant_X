@@ -3,10 +3,10 @@
 # Как внести вклад в Assistant X
 
 Спасибо, что хотите помочь. Предложения, вопросы и сообщения об ошибках приветствуются в виде issues; код,
-документация, языковые пакеты и профили — в виде pull requests. Проект находится по адресу
-https://github.com/AlexandrYalovoy/Assistant_X: issues и pull requests отправляйте туда (зеркало на GitFlic,
-https://gitflic.ru/project/alexandryalovoy/assistant_x, — копия для чтения и клонирования). Все участники соблюдают
-[Кодекс поведения](CODE_OF_CONDUCT.ru.md).
+документация, языковые пакеты и профили — в виде pull requests. Основной проект находится по адресу
+https://gitverse.ru/AlexandrYalovoy/Assistant_X: issues и pull requests отправляйте туда. GitHub,
+https://github.com/AlexandrYalovoy/Assistant_X, и GitFlic, https://gitflic.ru/project/alexandryalovoy/assistant_x, —
+зеркала. Все участники соблюдают [Кодекс поведения](CODE_OF_CONDUCT.ru.md).
 
 ## Перед первым pull request
 
@@ -44,6 +44,9 @@ https://gitflic.ru/project/alexandryalovoy/assistant_x, — копия для ч
 
 - Версия хранится в `assistant_x.__version__` (`0.1`, позже `0.2`, `0.2.1` для исправления): оттуда её читают
   pyproject.toml, wheel и `assistant-x --version`.
+- Выпуск для коллег создаётся только из проверенного коммита `main`, содержащего все принятые улучшения этого
+  выпуска. Рабочая ветка или её архив не являются передаваемым релизом. Сначала выполняется слияние, затем проверка
+  `main`, после чего tag ставится на этот точный коммит.
 - Релизы помечаются тегом `vX.Y[.Z]` на `main` (`v0.1` для `0.1`): аннотированный тег на коммите с зелёным CI,
   `git tag -a v0.1 -m "Assistant X 0.1"`.
 - До появления тега заголовок версии в CHANGELOG выглядит как `## 0.1 — unreleased`; в коммите, на который ставится

@@ -18,6 +18,7 @@ DOCS = [
     "CONTRIBUTING.md",
     "CODE_OF_CONDUCT.md",
     "INSTALL_FOR_AI.md",
+    "COLLEAGUES.md",
     "docs/INSTALL_REFERENCE.md",
     "docs/INTAKE.md",
     "docs/SEARCH.md",
