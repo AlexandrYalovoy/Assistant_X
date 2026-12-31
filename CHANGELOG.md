@@ -6,7 +6,9 @@ New entries go under the version being prepared. The version number is `assistan
 
 ## 0.9.2 — unreleased
 
-- Intake apply verification accepts expected `other_versions` changes while rejecting unexpected ones. GitVerse is the primary source repository, with GitHub and GitFlic as mirrors. The colleague handoff is limited to a base package and its bilingual AI-guided installation and update guide; PDF reports and database visualizations require separate requests.
+- Intake apply verification accepts expected `other_versions` changes while rejecting unexpected ones, so resumed apply completes with linked document versions.
+- GitVerse is the primary source repository, with GitHub and GitFlic as mirrors. Release and contributor documents distinguish the primary source from the current GitHub release-asset channel.
+- The colleague handoff is limited to a base package and its bilingual AI-guided installation and update guide. PDF reports and database visualizations require separate requests.
 
 ## 0.9.1 — 2026-12-31
 
